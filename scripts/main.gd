@@ -52,6 +52,7 @@ func _ready() -> void:
 	rig.setup(territory, start + Vector3(0, 0, 20))
 	rig.mode_changed.connect(_on_mode_changed)
 	build_mode.setup(territory, rig, terrain_view.overlay_material)
+	build_mode.instant = construction.instant
 	territory.plans_changed.connect(_on_plans_changed)
 	construction.wall_sites_changed.connect(plan_markers.rebuild)
 	construction.project_finished.connect(func(order_name): ui.toast("%s is finished" % order_name))
@@ -103,6 +104,8 @@ func _setup_world() -> void:
 func _process(delta: float) -> void:
 	# Time passes and the workers build.
 	var dt_days := delta * estate.speed() / Estate.SECONDS_PER_DAY
+	if construction.instant:
+		construction.complete_all()
 	if dt_days > 0.0:
 		estate.day += dt_days
 		construction.tick(dt_days)
@@ -135,6 +138,12 @@ func toggle_planning() -> void:
 func set_speed(index: int) -> void:
 	estate.speed_index = index
 	ui.refresh()
+
+
+func set_instant_build(on: bool) -> void:
+	construction.instant = on
+	build_mode.instant = on
+	ui.toast("Building instantly (testing)" if on else "Workers build over time")
 
 
 func highlight_project(id: int) -> void:

@@ -91,6 +91,12 @@ func setup(m) -> void:
 	var title := Label.new()
 	title.text = "ORDERS  (top is built first)"
 	orders_col.add_child(title)
+	var instant := CheckButton.new()
+	instant.text = "Build instantly (testing)"
+	instant.focus_mode = Control.FOCUS_NONE
+	instant.button_pressed = main.construction.instant
+	instant.toggled.connect(main.set_instant_build)
+	orders_col.add_child(instant)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(420, 0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -157,7 +163,7 @@ func setup(m) -> void:
 	toast_label.add_theme_constant_override("outline_size", 8)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(toast_label)
-	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 70)
+	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 170)
 
 	main.build_mode.tool_changed.connect(func(_t): refresh())
 	main.build_mode.brush_changed.connect(func(_s): refresh())
@@ -331,6 +337,10 @@ func _make_theme() -> Theme:
 	theme.set_color("font_hover_color", "Button", INK)
 	theme.set_color("font_pressed_color", "Button", Color(0.97, 0.93, 0.84))
 	theme.set_color("font_hover_pressed_color", "Button", Color(0.97, 0.93, 0.84))
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		theme.set_color(state, "CheckButton", INK)
+	for box in ["normal", "hover", "pressed", "hover_pressed"]:
+		theme.set_stylebox(box, "CheckButton", StyleBoxEmpty.new())
 	var bar_bg := StyleBoxFlat.new()
 	bar_bg.bg_color = Color(0.82, 0.76, 0.64)
 	bar_bg.set_corner_radius_all(3)

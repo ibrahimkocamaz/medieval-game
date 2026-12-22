@@ -25,6 +25,8 @@ var territory: Territory
 var estate: Estate
 var active_sites: Array[int] = []  # squares being worked on right now
 var active_crews: Array[int] = []  # workers at each of those squares
+## Testing setting (Ibrahim, for now): finish every order at once, free of cost.
+var instant := true
 var spare_builders := 0  # builders with nothing to build this moment (they do other work)
 
 
@@ -35,6 +37,27 @@ func _init(t: Territory, e: Estate) -> void:
 
 func _closed(p: Dictionary, i: int) -> bool:
 	return territory.project_of(i) != p.id or territory.square_done(p, i)
+
+
+## Instant mode: build (or tear down) everything that is ordered, right now.
+func complete_all() -> void:
+	var t := territory
+	if t.projects.is_empty():
+		return
+	var touched := false
+	for p in t.projects:
+		for i in p.cells:
+			if _closed(p, i):
+				continue
+			if p.type == Territory.Plan.DEMOLISH:
+				t.finish_demolition(i, false)
+			else:
+				t.set_progress(i, 1.0)
+			touched = true
+	t.prune_projects()
+	if touched:
+		t.plans_changed.emit()
+		wall_sites_changed.emit()
 
 
 func tick(dt_days: float) -> void:

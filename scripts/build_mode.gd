@@ -29,7 +29,8 @@ var rig
 var overlay: ShaderMaterial
 var tool: int = Tool.WALL
 var brush := 1  # brush width in squares
-var hover_info := ""  # size of the brush / drag shape, shown by the HUD
+var hover_info := ""
+var instant := false  # mirrors Construction.instant, so undo can take back instant buildings  # size of the brush / drag shape, shown by the HUD
 
 var _stroke_active := false
 var _stroke_erase := false
@@ -60,7 +61,7 @@ func undo() -> void:
 	if _undo_stack.is_empty():
 		message.emit("Nothing to undo")
 		return
-	territory.restore(_undo_stack.pop_back())
+	territory.restore(_undo_stack.pop_back(), instant)
 	message.emit("Undone")
 
 

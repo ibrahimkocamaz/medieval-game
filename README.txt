@@ -26,3 +26,7 @@ PEOPLE AND ARMY
   150 people. Adults (55%) farm, serve as soldiers or build.
   Farmers needed = people / 3, so everyone is fed. Builders = adults - farmers - soldiers.
   Soldiers - / + at the top: more soldiers means fewer builders.
+
+BUILD INSTANTLY (testing)
+  The "Build instantly" switch in the orders panel is on by default: everything you draw
+  is finished at once and costs nothing. Switch it off to let your people build over time.

@@ -28,6 +28,8 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
   highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).
 - Time: Pause/1x/3x/10x (Space pauses). Stone/timber stock, no production yet.
+- "Build instantly (testing)" switch, ON by default (Ibrahim: build everything instantly for now):
+  orders finish at once, free of cost; undo still works. The timed system stays behind the switch.
 - People, not workers (Ibrahim: no idle workers, realistic). Population 150 (CONFIRMED). In estate.gd:
   adults = pop x 0.55; farmers = pop / 3 (everyone fed, soldiers too); soldiers set by the lord (+/-),
   capped so farming is covered; builders = adults - farmers - soldiers. Spare builders = "other work".

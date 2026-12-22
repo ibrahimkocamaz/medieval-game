@@ -211,17 +211,19 @@ func mark_demolish(cells: Array[Vector2i], project_id: int) -> Dictionary:
 
 
 ## A demolished square becomes empty land again.
-func finish_demolition(i: int) -> void:
+func finish_demolition(i: int, notify := true) -> void:
 	plans[i] = Plan.NONE
 	demolish[i] = 0
 	set_progress(i, 0.0)
-	plans_changed.emit()
+	if notify:
+		plans_changed.emit()
 
 
-func restore(changes: Dictionary) -> void:
+## force: undo even squares the workers changed since (used when building instantly).
+func restore(changes: Dictionary, force := false) -> void:
 	for i in changes:
 		var old: Array = changes[i]
-		if progress[i] != old[3]:
+		if progress[i] != old[3] and not force:
 			continue  # workers already changed it since; leave it
 		plans[i] = old[0]
 		_set_project_of(i, old[1])
