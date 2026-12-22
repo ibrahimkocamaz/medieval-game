@@ -36,6 +36,7 @@ const MAX_UNDO := 200
 var territory: Territory
 var rig
 var overlay: ShaderMaterial
+var structure_view  # draws the real-shape preview for towers
 var tool: int = Tool.WALL
 var brush := 1  # brush width in squares
 var rotation := 0  # quarter turns for placed pieces
@@ -306,6 +307,7 @@ func _process(_delta: float) -> void:
 		return
 	if not rig.is_flat():
 		_set_hover([])
+		structure_view.clear_ghost()
 		hover_info = ""
 		return
 	var cs := Territory.CELL_SIZE
@@ -313,8 +315,15 @@ func _process(_delta: float) -> void:
 		var key := current_blueprint()
 		var cells := _footprint(mouse_cell())
 		var ok := territory.can_place(cells, TOOL_PLANS[tool])
-		_set_hover(cells)
-		overlay.set_shader_parameter("hover_color", TOOL_COLORS[tool] if ok else BLOCKED_COLOR)
+		var color: Color = TOOL_COLORS[tool] if ok else BLOCKED_COLOR
+		if tool == Tool.TOWER:
+			# Towers preview in their real shape (round, square or half-round), not as squares.
+			_set_hover([])
+			structure_view.show_ghost(cells, Blueprints.CATALOG[key].shape, Blueprints.flat_side(rotation), color)
+		else:
+			_set_hover(cells)
+			structure_view.clear_ghost()
+		overlay.set_shader_parameter("hover_color", color)
 		var s := Blueprints.size(key, rotation)
 		hover_info = "%s  %d x %d squares (%d m x %d m)%s" % [Blueprints.CATALOG[key].name, s.x, s.y,
 				s.x * cs, s.y * cs, "" if ok else "  -  can't build here"]
@@ -322,6 +331,7 @@ func _process(_delta: float) -> void:
 			hover_info += "  -  flat side faces %s" % Blueprints.DIRECTIONS[rotation]
 		return
 	var r := _shape_rect() if _stroke_active and _uses_shape() else _brush_rect(mouse_cell())
+	structure_view.clear_ghost()
 	_set_hover(_rect_cells(r))
 	overlay.set_shader_parameter("hover_color", TOOL_COLORS[Tool.ERASE if _erasing() else tool])
 	hover_info = "%d x %d squares  (%d m x %d m)" % [r.size.x, r.size.y, r.size.x * cs, r.size.y * cs]

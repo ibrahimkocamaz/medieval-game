@@ -57,6 +57,7 @@ func _ready() -> void:
 	rig.mode_changed.connect(_on_mode_changed)
 	build_mode.setup(territory, rig, terrain_view.overlay_material)
 	build_mode.instant = construction.instant
+	build_mode.structure_view = structure_view
 	territory.plans_changed.connect(_on_plans_changed)
 	construction.wall_sites_changed.connect(plan_markers.rebuild)
 	construction.project_finished.connect(func(order_name): ui.toast("%s is finished" % order_name))

@@ -34,10 +34,13 @@ var labels_visible := false:
 var _labels: Array[Label3D] = []
 var _materials := {}
 var _dirty := true
+var _ghost := Node3D.new()  # preview of a tower before it is placed, in its real shape
+var _ghost_key := ""
 
 
 func setup(t: Territory, c: Construction) -> void:
 	territory = t
+	add_child(_ghost)
 	t.plans_changed.connect(func(): _dirty = true)
 	c.wall_sites_changed.connect(func(): _dirty = true)
 
@@ -50,7 +53,8 @@ func _process(_delta: float) -> void:
 
 func _rebuild() -> void:
 	for child in get_children():
-		child.queue_free()
+		if child != _ghost:
+			child.queue_free()
 	_labels.clear()
 	var t := territory
 	var pieces := {}  # piece id -> {"plan", "cells"}
@@ -314,20 +318,52 @@ func _tower_ink(cells: Array, shape: String, flat: Vector2i, built: bool) -> voi
 	for k in tris:
 		fill.add_vertex(Vector3(outline[k].x, 0, outline[k].y))
 	_add_ink(fill.commit(), TOWER_INK, 0.75 if built else 0.25, 0.9 if built else 0.5, Vector3(centre.x, y, centre.y))
+	_add_ink(_ring_mesh(outline, 0.35), INK, 1.0, 0.0, Vector3(centre.x, y + 0.1, centre.y))
+
+
+## Shows where a tower would go, in its real shape, in the given colour (red when blocked).
+func show_ghost(cells: Array, shape: String, flat: Vector2i, color: Color) -> void:
+	var key := "%s %s %s %s" % [cells, shape, flat, color]
+	if key == _ghost_key:
+		return
+	clear_ghost()
+	_ghost_key = key
+	var r := _bounds(cells)
+	var centre := _rect_centre(r)
+	var outline := _tower_outline(cells, shape, flat)
+	var y := _ground(cells).y + TOWER_HEIGHT + 3.0
+	var fill := SurfaceTool.new()
+	fill.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in Geometry2D.triangulate_polygon(outline):
+		fill.add_vertex(Vector3(outline[k].x, 0, outline[k].y))
+	_add_ink(fill.commit(), color, 0.35, 0.0, Vector3(centre.x, y, centre.y), _ghost)
+	_add_ink(_ring_mesh(outline, 0.25), color, 1.0, 0.0, Vector3(centre.x, y + 0.1, centre.y), _ghost)
+
+
+func clear_ghost() -> void:
+	if _ghost_key == "":
+		return
+	_ghost_key = ""
+	for child in _ghost.get_children():
+		child.queue_free()
+
+
+## A band just inside an outline: the inked edge of a shape.
+func _ring_mesh(outline: PackedVector2Array, width: float) -> ArrayMesh:
 	var ring := SurfaceTool.new()
 	ring.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := outline.size()
 	for k in n:
 		var a := outline[k]
 		var b := outline[(k + 1) % n]
-		var ai := a * (1.0 - 0.35 / maxf(a.length(), 0.5))
-		var bi := b * (1.0 - 0.35 / maxf(b.length(), 0.5))
+		var ai := a * (1.0 - width / maxf(a.length(), 0.5))
+		var bi := b * (1.0 - width / maxf(b.length(), 0.5))
 		for v in [a, b, bi, a, bi, ai]:
 			ring.add_vertex(Vector3(v.x, 0, v.y))
-	_add_ink(ring.commit(), INK, 1.0, 0.0, Vector3(centre.x, y + 0.1, centre.y))
+	return ring.commit()
 
 
-func _add_ink(mesh: Mesh, color: Color, fill: float, hatching: float, pos: Vector3) -> void:
+func _add_ink(mesh: Mesh, color: Color, fill: float, hatching: float, pos: Vector3, parent: Node = self) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = InkShader
 	m.render_priority = 15  # above the planning overlay (10), below labels (30)
@@ -339,7 +375,7 @@ func _add_ink(mesh: Mesh, color: Color, fill: float, hatching: float, pos: Vecto
 	inst.material_override = m
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	inst.position = pos
-	add_child(inst)
+	parent.add_child(inst)
 
 
 ## Points spaced evenly along a closed outline (for battlements).
