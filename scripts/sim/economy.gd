@@ -9,7 +9,10 @@ extends RefCounted
 ##   newcomers who come for empty places when there are free homes,
 ## - in hard times skilled people leave first (they can find work elsewhere), peasants
 ##   last (tied to the land); idle skilled workers drift away slowly,
-## - workers produce goods into the shared stock; everyone eats; tools wear out.
+## - workers produce goods into the shared stock; everyone eats; tools wear out,
+## - woodcutters, quarrymen and miners use up the land around their workplace, nearest
+##   squares first (forest -> grass, rock -> quarry floor, iron -> gone),
+## - food is kept in the manor and granaries, other goods in the manor and storehouses.
 ## All numbers are PROPOSED placeholders for experimenting.
 
 enum Job { FARMER, FORAGER, WOODCUTTER, QUARRYMAN, MINER, SMITH, SOLDIER, BUILDER }
@@ -56,8 +59,15 @@ const LEAVING_PER_DAY := 0.01  # share of homeless people leaving per day
 const IDLE_LEAVING_PER_DAY := 0.005  # share of idle skilled workers moving away per day
 const ARRIVALS_PER_PLACE := 0.05  # skilled newcomers per empty place per day
 const BASE_HOMES := 150  # the old village around the manor
-const BASE_STORAGE := 1000.0  # per good, in the manor's stores
+const BASE_FOOD_STORAGE := 500.0  # food the manor's cellars hold
+const FOOD_PER_GRANARY := 1500.0
+const BASE_STORAGE := 1000.0  # each other good, in the manor's stores
 const STORAGE_PER_STOREHOUSE := 1000.0
+const RESERVE_TIMBER := 10.0  # per forest square
+const RESERVE_STONE := 40.0  # per rock square
+const RESERVE_IRON := 15.0  # per iron square
+## Jobs that use up the land, and what they take.
+const DEPLETES := {Job.WOODCUTTER: "forest", Job.QUARRYMAN: "rock", Job.MINER: "iron"}
 const MANOR_SOLDIERS := 10  # the lord's household guard
 const NEARBY := 12  # squares searched around a workplace for forest, rock or iron
 const FOREST_FOR_FULL := 120  # forest squares nearby for full efficiency
@@ -75,6 +85,7 @@ const WORKPLACES := {
 }
 const HOMES := {"cottage": 6, "house": 10, "longhouse": 16, "hall": 8}
 const STOREHOUSES := ["storehouse"]
+const GRANARIES := ["granary"]
 
 var territory: Territory
 var estate: Estate
@@ -84,7 +95,9 @@ var workers := {}  # job -> workers of the job's own trade
 var helpers := {}  # job -> labourers helping out
 var idle := {}  # trade -> workers with nothing to do
 var homes := BASE_HOMES
-var storage := BASE_STORAGE
+var storage := BASE_STORAGE  # each good except food
+var food_storage := BASE_FOOD_STORAGE
+var sites := {}  # job -> [{"share": weight, "cells": squares with something to take, nearest first}]
 var rates := {}  # good -> change per day, for the HUD
 var _dirty := true
 
@@ -93,6 +106,7 @@ func _init(t: Territory, e: Estate) -> void:
 	territory = t
 	estate = e
 	t.plans_changed.connect(func(): _dirty = true)
+	t.land_changed.connect(func(_cells): _dirty = true)
 	for job in Job.values():
 		slots[job] = 0
 		efficiency[job] = 1.0
@@ -102,6 +116,10 @@ func _init(t: Territory, e: Estate) -> void:
 		idle[trade] = 0
 	for good in Estate.GOODS:
 		rates[good] = 0.0
+
+
+func storage_of(good: String) -> float:
+	return food_storage if good == "food" else storage
 
 
 func tools_factor() -> float:
@@ -128,7 +146,6 @@ func site_quality(needs: String, centre: Vector2i) -> float:
 	if needs == "":
 		return 1.0
 	var t := territory
-	var want := Territory.Ground.FOREST if needs == "forest" else Territory.Ground.ROCK
 	var found := 0
 	for y in range(centre.y - NEARBY, centre.y + NEARBY + 1):
 		for x in range(centre.x - NEARBY, centre.x + NEARBY + 1):
@@ -136,9 +153,7 @@ func site_quality(needs: String, centre: Vector2i) -> float:
 			if not t.in_bounds(c):
 				continue
 			var i := t.cell_index(c)
-			if needs == "iron":
-				found += int(t.deposits[i] == Territory.Deposit.IRON)
-			elif t.ground[i] == want:
+			if t.has_resource(i, needs):
 				found += 1
 	var full: int = {"forest": FOREST_FOR_FULL, "rock": ROCK_FOR_FULL, "iron": IRON_FOR_FULL}[needs]
 	return clampf(float(found) / full, 0.0, 1.0)
@@ -153,6 +168,10 @@ func recount() -> void:
 	slots[Job.SOLDIER] = MANOR_SOLDIERS
 	homes = BASE_HOMES
 	var storehouses := 0
+	var granaries := 0
+	sites.clear()
+	for job in DEPLETES:
+		sites[job] = []
 	var field_squares := 0
 	var pieces := {}  # piece id -> {"cells", "built"}
 	for i in t.plans.size():
@@ -174,17 +193,58 @@ func recount() -> void:
 		homes += HOMES.get(preset, 0)
 		if preset in STOREHOUSES:
 			storehouses += 1
+		if preset in GRANARIES:
+			granaries += 1
 		if WORKPLACES.has(preset):
 			var w: Dictionary = WORKPLACES[preset]
 			var cells: Array = pieces[id].cells
 			slots[w.job] += w.slots
 			if w.get("needs", "") != "":  # only forest / rock / iron workplaces depend on their spot
-				var q := site_quality(w.needs, cells[cells.size() / 2])
+				var centre: Vector2i = cells[cells.size() / 2]
+				var q := site_quality(w.needs, centre)
 				quality[w.job] = quality.get(w.job, 0.0) + q * w.slots
+				if DEPLETES.has(w.job):
+					sites[w.job].append({"share": q * w.slots, "cells": _cells_to_take(w.needs, centre)})
 	for job in quality:
 		efficiency[job] = quality[job] / slots[job]
 	storage = BASE_STORAGE + storehouses * STORAGE_PER_STOREHOUSE
+	food_storage = BASE_FOOD_STORAGE + granaries * FOOD_PER_GRANARY
 	_dirty = false
+
+
+## The squares around a workplace that still hold something, nearest first.
+func _cells_to_take(kind: String, centre: Vector2i) -> Array:
+	var t := territory
+	var found := []
+	for y in range(centre.y - NEARBY, centre.y + NEARBY + 1):
+		for x in range(centre.x - NEARBY, centre.x + NEARBY + 1):
+			var c := Vector2i(x, y)
+			if t.in_bounds(c) and t.has_resource(t.cell_index(c), kind):
+				found.append([c.distance_squared_to(centre), t.cell_index(c)])
+	found.sort_custom(func(a, b): return a[0] < b[0])
+	return found.map(func(e): return e[1])
+
+
+## Takes `amount` from the land around this job's workplaces; returns what was found.
+func _take_from_land(job: int, amount: float) -> float:
+	var kind: String = DEPLETES[job]
+	var total_share := 0.0
+	for site in sites[job]:
+		total_share += site.share
+	if total_share <= 0.0:
+		return 0.0
+	var got := 0.0
+	for site in sites[job]:
+		var want: float = amount * site.share / total_share
+		var cells: Array = site.cells
+		while want > 0.00001 and not cells.is_empty():
+			var i: int = cells[0]
+			var taken := territory.take_resource(i, kind, want)
+			got += taken
+			want -= taken
+			if not territory.has_resource(i, kind):
+				cells.pop_front()
+	return got
 
 
 ## Puts each trade to work at its own workplaces; labourers build, then help out.
@@ -240,7 +300,13 @@ func tick(dt_days: float, builder_demand: int) -> void:
 		if job == Job.SMITH:
 			continue
 		for good in OUTPUT[job]:
-			change[good] += effective(job) * OUTPUT[job][good] * efficiency[job] * tf
+			var made: float = effective(job) * OUTPUT[job][good] * efficiency[job] * tf
+			if DEPLETES.has(job):
+				if s[good] >= storage_of(good):
+					made = 0.0  # stores full: leave the land as it is rather than waste it
+				else:
+					made = _take_from_land(job, made * dt_days) / dt_days  # only what the land still holds
+			change[good] += made
 	# Smiths turn iron and timber into tools, as far as the stores allow.
 	var tools: float = effective(Job.SMITH) * OUTPUT[Job.SMITH].tools * tf
 	for good in TOOL_INPUT:
@@ -254,7 +320,7 @@ func tick(dt_days: float, builder_demand: int) -> void:
 	change.tools -= working_people() * TOOL_WEAR
 	for good in Estate.GOODS:
 		rates[good] = change[good]
-		s[good] = clampf(s[good] + change[good] * dt_days, 0.0, storage)
+		s[good] = clampf(s[good] + change[good] * dt_days, 0.0, storage_of(good))
 	_people(dt_days, change.food)
 
 
@@ -326,6 +392,15 @@ func warnings() -> PackedStringArray:
 			out.append("No %s for their workplace: train some, or wait for newcomers." % name)
 		elif idle[trade] >= 3:
 			out.append("%d %s have no work and will drift away. Build them a workplace." % [idle[trade], name])
+	if food_rate > 0.0 and s.food >= food_storage - 0.5:
+		out.append("Food stores are full: extra food is wasted. Build a granary.")
+	for good in ["timber", "stone", "iron"]:
+		if s[good] >= storage - 0.5:
+			out.append("%s stores are full: work stops. Build a storehouse." % good.capitalize())
+	for job in DEPLETES:
+		if slots[job] > 0 and efficiency[job] < 0.05:
+			var what: String = {"forest": "forest", "rock": "rock", "iron": "iron"}[DEPLETES[job]]
+			out.append("No %s left near your %s: build a new one where there is %s." % [what, JOB_NAMES[job] + " site", what])
 	if estate.population() > homes + 0.5:
 		out.append("Not enough homes: people are leaving. Build houses.")
 	return out

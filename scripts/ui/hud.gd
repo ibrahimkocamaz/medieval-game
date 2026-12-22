@@ -433,8 +433,8 @@ func _process(delta: float) -> void:
 	if _slow_timer <= 0.0:
 		_slow_timer = 0.25
 		var eco: Economy = main.economy
-		people_label.text = "People %d / %d homes     Adults %d     Storage %d each" % [
-				e.people(), eco.homes, e.adults(), eco.storage]
+		people_label.text = "People %d / %d homes     Adults %d     Stores: food %d, goods %d each" % [
+				e.people(), eco.homes, e.adults(), eco.food_storage, eco.storage]
 		var parts := PackedStringArray()
 		for good in Estate.GOODS:
 			parts.append("%s %d %s" % [good.capitalize(), e.stock[good], _rate_text(eco.rates[good])])

@@ -1,14 +1,24 @@
 extends Node3D
-## Places thousands of trees on forest squares using MultiMesh (one draw call per tree kind).
+## Places thousands of trees on forest squares using MultiMesh (one draw call per tree kind),
+## plus ore rocks on iron. When the land changes (trees felled, iron mined out) the
+## affected trees and rocks are hidden.
 
 const PropShader := preload("res://shaders/prop.gdshader")
 
+var territory: Territory
+var _trees := {}  # square -> [[multimesh, instance], ...]
+var _rocks := {}  # square -> [[multimesh, instance], ...]
+
 
 func build(t: Territory) -> void:
+	territory = t
+	t.land_changed.connect(_on_land_changed)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = t.map_seed + 7
 	var pines: Array[Transform3D] = []
 	var oaks: Array[Transform3D] = []
+	var pine_cells: Array[int] = []
+	var oak_cells: Array[int] = []
 	var cs := Territory.CELL_SIZE
 	for y in t.size:
 		for x in t.size:
@@ -23,15 +33,40 @@ func build(t: Territory) -> void:
 			var xf := Transform3D(b, Vector3(px, t.height_at(px, pz) - 0.2, pz))
 			if rng.randf() < 0.6:
 				pines.append(xf)
+				pine_cells.append(y * t.size + x)
 			else:
 				oaks.append(xf)
-	_add(_pine_mesh(), pines)
-	_add(_oak_mesh(), oaks)
-	_add(_ore_mesh(), _ore_rocks(t, rng))
+				oak_cells.append(y * t.size + x)
+	_index(_trees, _add(_pine_mesh(), pines), pine_cells)
+	_index(_trees, _add(_oak_mesh(), oaks), oak_cells)
+	var rock_cells: Array[int] = []
+	var rocks := _ore_rocks(t, rng, rock_cells)
+	_index(_rocks, _add(_ore_mesh(), rocks), rock_cells)
+
+
+func _index(table: Dictionary, mm: MultiMesh, cells: Array[int]) -> void:
+	for k in cells.size():
+		if not table.has(cells[k]):
+			table[cells[k]] = []
+		table[cells[k]].append([mm, k])
+
+
+## Hides trees on squares that are no longer forest, and rocks where the iron is gone.
+func _on_land_changed(cells: Array) -> void:
+	var gone := Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
+	for i in cells:
+		if _trees.has(i) and territory.ground[i] != Territory.Ground.FOREST:
+			for entry in _trees[i]:
+				entry[0].set_instance_transform(entry[1], gone)
+			_trees.erase(i)
+		if _rocks.has(i) and territory.deposits[i] == Territory.Deposit.NONE:
+			for entry in _rocks[i]:
+				entry[0].set_instance_transform(entry[1], gone)
+			_rocks.erase(i)
 
 
 ## Rust-coloured rocks breaking through the ground where there is iron.
-func _ore_rocks(t: Territory, rng: RandomNumberGenerator) -> Array[Transform3D]:
+func _ore_rocks(t: Territory, rng: RandomNumberGenerator, cells: Array[int]) -> Array[Transform3D]:
 	var rocks: Array[Transform3D] = []
 	var cs := Territory.CELL_SIZE
 	for i in t.deposits.size():
@@ -43,6 +78,7 @@ func _ore_rocks(t: Territory, rng: RandomNumberGenerator) -> Array[Transform3D]:
 		var s := rng.randf_range(0.5, 1.1)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.3, s * 0.7, s))
 		rocks.append(Transform3D(b, Vector3(px, t.height_at(px, pz), pz)))
+		cells.append(i)
 	return rocks
 
 
@@ -57,7 +93,7 @@ func _ore_mesh() -> ArrayMesh:
 	return m
 
 
-func _add(mesh: Mesh, transforms: Array[Transform3D]) -> void:
+func _add(mesh: Mesh, transforms: Array[Transform3D]) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -67,6 +103,7 @@ func _add(mesh: Mesh, transforms: Array[Transform3D]) -> void:
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	add_child(inst)
+	return mm
 
 
 func _trunk() -> Array:

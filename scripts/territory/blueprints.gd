@@ -31,6 +31,7 @@ const CATALOG := {
 	"woodcutter": {"name": "Woodcutter's lodge", "kind": Territory.Plan.BUILDING, "type": 7, "rows": ["###", "###"]},
 	"quarry": {"name": "Quarry", "kind": Territory.Plan.BUILDING, "type": 8, "rows": ["####", "####", "####"]},
 	"mine": {"name": "Mine", "kind": Territory.Plan.BUILDING, "type": 9, "rows": ["###", "###", "###"]},
+	"granary": {"name": "Granary", "kind": Territory.Plan.BUILDING, "type": 10, "rows": ["####", "####", "####"]},
 }
 
 ## The pieces offered for each tool, in this order.
@@ -38,7 +39,7 @@ const ORDER := {
 	Territory.Plan.GATE: ["postern", "gate", "large_gate", "gatehouse"],
 	Territory.Plan.TOWER: ["turret", "round_tower", "great_tower", "square_tower", "half_tower"],
 	Territory.Plan.BUILDING: ["cottage", "house", "longhouse", "workshop", "storehouse", "barracks", "hall", "chapel",
-			"forager_hut", "woodcutter", "quarry", "mine"],
+			"granary", "forager_hut", "woodcutter", "quarry", "mine"],
 }
 
 const DIRECTIONS := ["north", "east", "south", "west"]

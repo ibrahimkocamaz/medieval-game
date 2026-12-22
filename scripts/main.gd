@@ -68,6 +68,7 @@ func _ready() -> void:
 	build_mode.structure_view = structure_view
 	build_mode.economy = economy
 	territory.plans_changed.connect(_on_plans_changed)
+	territory.land_changed.connect(_on_land_changed)
 	construction.wall_sites_changed.connect(plan_markers.rebuild)
 	construction.project_finished.connect(func(order_name): ui.toast("%s is finished" % order_name))
 	ui.setup(self)
@@ -126,6 +127,7 @@ func _process(delta: float) -> void:
 		construction.tick(dt_days)
 	else:
 		economy.assign(construction.builder_demand())  # keep job numbers current while paused
+	_refresh_land()
 	if territory.progress_dirty:
 		territory.progress_dirty = false
 		_update_texture("progress_tex", territory.progress_bytes)
@@ -205,6 +207,23 @@ func _on_plans_changed() -> void:
 	_update_texture("btype_tex", territory.building_type_bytes)
 	plan_markers.rebuild()
 	ui.refresh()
+
+
+## Land used up or cleared: collect the squares and update the views once per frame.
+var _changed_land: Array = []
+
+
+func _on_land_changed(cells: Array) -> void:
+	_changed_land.append_array(cells)
+
+
+func _refresh_land() -> void:
+	if _changed_land.is_empty():
+		return
+	terrain_view.refresh_ground(_changed_land)
+	_update_texture("ground_type_tex", territory.ground)
+	_update_texture("deposit_tex", territory.deposits)
+	_changed_land.clear()
 
 
 func _notification(what: int) -> void:

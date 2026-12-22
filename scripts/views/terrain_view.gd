@@ -16,6 +16,10 @@ const GROUND_COLORS := {
 const MEADOW := Color(0.5, 0.52, 0.24)
 
 var overlay_material: ShaderMaterial
+var territory: Territory
+var _ground_image: Image
+var _ground_tex: ImageTexture
+var _patches := FastNoiseLite.new()
 
 
 func set_highlight(project_id: int) -> void:
@@ -29,6 +33,7 @@ func build(t: Territory, textures: Dictionary) -> void:
 
 	var mat := ShaderMaterial.new()
 	mat.shader = TerrainShader
+	territory = t
 	mat.set_shader_parameter("ground_tex", _ground_texture(t))
 	mat.set_shader_parameter("map_cells", float(t.size))
 	mat.set_shader_parameter("cell_size", Territory.CELL_SIZE)
@@ -114,15 +119,27 @@ func _build_mesh(t: Territory) -> ArrayMesh:
 
 
 func _ground_texture(t: Territory) -> ImageTexture:
-	var img := Image.create(t.size, t.size, false, Image.FORMAT_RGB8)
-	var patches := FastNoiseLite.new()
-	patches.seed = t.map_seed + 3
-	patches.frequency = 0.03
+	_ground_image = Image.create(t.size, t.size, false, Image.FORMAT_RGB8)
+	_patches.seed = t.map_seed + 3
+	_patches.frequency = 0.03
 	for y in t.size:
 		for x in t.size:
-			var g: int = t.ground[y * t.size + x]
-			var col: Color = GROUND_COLORS[g]
-			if g == Territory.Ground.GRASS:
-				col = col.lerp(MEADOW, clampf(patches.get_noise_2d(x, y) + 0.3, 0.0, 1.0) * 0.6)
-			img.set_pixel(x, y, col)
-	return ImageTexture.create_from_image(img)
+			_ground_image.set_pixel(x, y, _ground_color(x, y))
+	_ground_tex = ImageTexture.create_from_image(_ground_image)
+	return _ground_tex
+
+
+func _ground_color(x: int, y: int) -> Color:
+	var g: int = territory.ground[y * territory.size + x]
+	var col: Color = GROUND_COLORS[g]
+	if g == Territory.Ground.GRASS:
+		col = col.lerp(MEADOW, clampf(_patches.get_noise_2d(x, y) + 0.3, 0.0, 1.0) * 0.6)
+	return col
+
+
+## Recolours squares whose ground changed (felled forest, quarried rock).
+func refresh_ground(cells: Array) -> void:
+	for i in cells:
+		var c := territory.cell_of(i)
+		_ground_image.set_pixel(c.x, c.y, _ground_color(c.x, c.y))
+	_ground_tex.update(_ground_image)

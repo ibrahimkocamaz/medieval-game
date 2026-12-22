@@ -82,6 +82,20 @@ static func generate(t: Territory, map_seed: int, map_size: int) -> void:
 			t.ground[y * map_size + x] = Territory.Ground.GRASS
 	add_village_fields(t)
 	add_deposits(t)
+	add_reserves(t)
+
+
+## How much each square holds (PROPOSED): forest timber, rock stone, iron ore.
+static func add_reserves(t: Territory) -> void:
+	var n := t.size * t.size
+	t.reserves.resize(n)
+	t.ore.resize(n)
+	for i in n:
+		match t.ground[i]:
+			Territory.Ground.FOREST: t.reserves[i] = Economy.RESERVE_TIMBER
+			Territory.Ground.ROCK: t.reserves[i] = Economy.RESERVE_STONE
+			_: t.reserves[i] = 0.0
+		t.ore[i] = Economy.RESERVE_IRON if t.deposits[i] == Territory.Deposit.IRON else 0.0
 
 
 ## Iron veins: a few patches, mostly in rocky hills, with one within reach of the village.

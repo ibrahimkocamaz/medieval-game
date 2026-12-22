@@ -47,7 +47,7 @@ map of where the game is heading. Each layer is designed in detail when we reach
   - Gates: postern, gate, large gate, gatehouse.
   - Towers: turret, round, great round, square, half-round.
   - Buildings: cottage, house, longhouse, workshop, storehouse, L-shaped barracks, great hall,
-    cross-shaped chapel, forager's hut, woodcutter's lodge, quarry, mine.
+    cross-shaped chapel, granary, forager's hut, woodcutter's lodge, quarry, mine.
 - **Clean joins:** walls, towers and gates join without seams. Thick walls get a wall-walk,
   battlements sit on the outer edges, round towers close onto walls, gates go through thick
   walls, and doors lead from the wall-walk into towers and gatehouses.
@@ -61,6 +61,9 @@ map of where the game is heading. Each layer is designed in detail when we reach
   iron and timber; without tools, people work slower.
 - **Efficiency:** woodcutters and foragers depend on forest nearby, quarries on rock, mines on
   iron. The value is shown while you place them.
+- **Finite land:** forests, rock and iron run out. Woodcutters fell the nearest trees first,
+  leaving clearings; quarries and mines empty the ground around them, and their efficiency drops.
+- **Storage:** food is kept in the manor and **granaries**, other goods in the manor and storehouses.
 - **Population:** it grows with food and free homes. In hard times, people without work leave
   first, then skilled people, then peasants.
 - Red warnings explain problems (food, tools, homes, idle workers) and what to do about them.

@@ -54,8 +54,13 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   first, then skilled before peasants (smiths, miners, quarrymen, woodsmen, soldiers, labourers, peasants);
   idle skilled workers drift away slowly. Start: mixed village (55 peasant, 4 woodsman, 3 quarryman, 2 miner,
   2 smith, 10 soldier, 6 labourer workers + families). Everyone eats 1 food/day; no tools -> 75% work.
-  Homes: 150 old village + houses. Storage per good 1000 + 1000 per storehouse. Shared stock (no hauling).
-  Mines need IRON deposits (Territory.deposits, from the seed, not saved; one vein ~100 m from the manor).
+  Homes: 150 old village + houses. Shared stock (no hauling). Storage: FOOD 500 (manor) + 1500 per GRANARY;
+  other goods 1000 + 1000 per storehouse; when timber/stone/iron are full, that work stops (land not wasted).
+  FINITE LAND (Ibrahim: "it's infinite"): forest squares hold 10 timber, rock 40 stone, iron 15 (Territory.reserves /
+  ore). Woodcutters, quarrymen, miners take from the nearest squares around their workplace first; empty forest
+  -> grass (trees hidden), rock -> sand (quarry floor), iron -> gone. Building on forest clears it. The changed
+  land (ground, deposits, reserves, ore) is saved. Foragers don't deplete. No forest regrowth yet.
+  Mines need IRON deposits (Territory.deposits, generated from the seed; one vein ~100 m from the manor).
   The land starts with ploughed village fields (TerritoryGenerator.add_village_fields; added to pre-economy
   saves on load). Old saves without trades are split like the starting village. All rates PROPOSED.
   Planning table shows resources: rock = grey hatching, forest = green wash (ground_type_tex). Placing a

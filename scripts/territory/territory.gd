@@ -9,6 +9,7 @@ extends RefCounted
 
 signal plans_changed
 signal projects_changed
+signal land_changed(cells: Array)  # forest felled, rock quarried out, iron mined out, ground cleared
 
 enum Ground { GRASS, FOREST, WATER, ROCK, SAND }
 enum Deposit { NONE, IRON }  # what can be mined from a square (more kinds later)
@@ -19,7 +20,7 @@ const PLAN_NAMES := {Plan.WALL: "Wall", Plan.ROAD: "Road", Plan.FIELD: "Field", 
 		Plan.GATE: "Gate", Plan.TOWER: "Tower", Plan.BUILDING: "Building"}
 const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD, Plan.FIELD]
 ## Building types; they set a building's look (see StructureView.STYLES). Pieces come from Blueprints.
-const BUILDING_TYPES := ["House", "Barracks", "Storehouse", "Workshop", "Hall", "Chapel", "Hut", "Lodge", "Quarry", "Mine"]
+const BUILDING_TYPES := ["House", "Barracks", "Storehouse", "Workshop", "Hall", "Chapel", "Hut", "Lodge", "Quarry", "Mine", "Granary"]
 const PIECE_PLANS := [Plan.GATE, Plan.TOWER, Plan.BUILDING]  # placed whole, from Blueprints
 
 var size := 256  # squares per side
@@ -28,7 +29,11 @@ var water_level := 0.0
 var heights := PackedFloat32Array()  # (size + 1)^2 corner heights in metres
 var ground := PackedByteArray()  # size^2, one Ground value per square
 var structures := PackedByteArray()  # size^2, 1 = existing building (can't plan there)
-var deposits := PackedByteArray()  # size^2, one Deposit value per square (made from the seed, not saved)
+var deposits := PackedByteArray()  # size^2, one Deposit value per square
+## What is left to take from each square: timber in forest, stone in rock (by ground),
+## and iron in iron deposits (ore). Squares run out; the land changes when they do.
+var reserves := PackedFloat32Array()
+var ore := PackedFloat32Array()
 var plans := PackedByteArray()  # size^2, one Plan value per square
 var progress := PackedFloat32Array()  # size^2, 0 = only planned ... 1 = built
 var progress_bytes := PackedByteArray()  # the same progress as 0-255, for the GPU
@@ -130,6 +135,36 @@ func set_progress(i: int, value: float) -> void:
 	progress[i] = clampf(value, 0.0, 1.0)
 	progress_bytes[i] = int(progress[i] * 255.0)
 	progress_dirty = true
+	if progress[i] >= 1.0 and ground[i] == Ground.FOREST and plans[i] != Plan.NONE:
+		ground[i] = Ground.GRASS  # building here cleared the trees
+		reserves[i] = 0.0
+		land_changed.emit([i])
+
+
+## Takes up to `amount` of a square's timber or stone ("forest" / "rock") or iron ("iron").
+## When a square runs out, the land changes: forest becomes grass, rock a bare quarry
+## floor, an iron deposit disappears. Returns how much was taken.
+func take_resource(i: int, kind: String, amount: float) -> float:
+	var store := ore if kind == "iron" else reserves
+	var taken := minf(store[i], amount)
+	store[i] -= taken
+	if store[i] <= 0.0001 and taken > 0.0:
+		store[i] = 0.0
+		if kind == "iron":
+			deposits[i] = Deposit.NONE
+		elif kind == "forest":
+			ground[i] = Ground.GRASS
+		else:
+			ground[i] = Ground.SAND  # quarried out
+		land_changed.emit([i])
+	return taken
+
+
+func has_resource(i: int, kind: String) -> bool:
+	if kind == "iron":
+		return deposits[i] == Deposit.IRON and ore[i] > 0.0
+	var want := Ground.FOREST if kind == "forest" else Ground.ROCK
+	return ground[i] == want and reserves[i] > 0.0
 
 
 func is_built(i: int) -> bool:
@@ -526,6 +561,11 @@ func save_data() -> Dictionary:
 		"demolish": Marshalls.raw_to_base64(demolish),
 		"building_map": Marshalls.raw_to_base64(building_bytes),
 		"pieces": pieces, "next_piece_id": next_piece_id,
+		# The land itself changes (felled forest, quarries, mined iron), so it is saved too.
+		"ground": Marshalls.raw_to_base64(ground),
+		"deposits": Marshalls.raw_to_base64(deposits),
+		"reserves": Marshalls.raw_to_base64(reserves.to_byte_array()),
+		"ore": Marshalls.raw_to_base64(ore.to_byte_array()),
 		"projects": orders, "next_project_id": next_project_id, "name_counters": name_counters,
 	}
 
@@ -546,6 +586,11 @@ func load_data(data: Dictionary) -> bool:
 	project_bytes = Marshalls.base64_to_raw(str(data.project_map))
 	if data.has("demolish"):
 		demolish = Marshalls.base64_to_raw(str(data.demolish))
+	if data.has("reserves"):
+		ground = Marshalls.base64_to_raw(str(data.ground))
+		deposits = Marshalls.base64_to_raw(str(data.deposits))
+		reserves = Marshalls.base64_to_raw(str(data.reserves)).to_float32_array()
+		ore = Marshalls.base64_to_raw(str(data.ore)).to_float32_array()
 	if data.has("building_map"):
 		building_bytes = Marshalls.base64_to_raw(str(data.building_map))
 		next_piece_id = int(data.get("next_piece_id", data.get("next_building_id", 1)))
