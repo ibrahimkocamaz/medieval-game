@@ -25,14 +25,15 @@ TIME AND ORDERS
   Workers build the top order first. Up / Down change the order, X cancels it.
   Hover an order to see it highlighted on the map.
 
-PEOPLE, JOBS AND GOODS
-  Top: people / homes, and the stock of food, timber, stone, iron, tools with the change per day.
-  Labour panel (bottom left): jobs in order of importance; Up / Down to reorder.
-  People first take enough food jobs to feed everyone, then fill the list from the top.
-  Workplaces: fields (farmers), forager's hut, woodcutter's lodge (near forest), quarry (near rock),
-  mine (near iron: rust-red patches on the planning table, rocky clearings with red rocks in 3D), workshop (tools from iron + timber), barracks (soldiers). Houses add homes,
-  storehouses add storage. On the planning table rock is grey hatching and forest a green wash;
-  placing a workplace shows the area it draws from and its efficiency beside the mouse.
+PEOPLE, TRADES AND GOODS
+  Every person belongs to a trade: peasants, woodsmen, quarrymen, miners, smiths, soldiers, labourers.
+  A workplace only takes its own trade (a mine needs miners). People with nothing to do help in simple jobs.
+  People panel (bottom left): workers per trade and what they do. "Train +2" teaches two peasants a trade.
+  Skilled newcomers come for empty workplace places if there are free homes; families grow in each trade.
+  In hard times skilled people leave first, peasants last. Idle skilled workers slowly drift away.
+  Workplaces: fields, forager's hut, woodcutter's lodge (near forest), quarry (near rock), mine (near iron),
+  workshop (tools from iron + timber), barracks. Houses add homes, storehouses add storage.
+  On the planning table rock is grey hatching, forest a green wash, iron rust-red.
 
 BUILD INSTANTLY (testing)
   The "Build instantly" switch in the orders panel is on by default: everything you draw

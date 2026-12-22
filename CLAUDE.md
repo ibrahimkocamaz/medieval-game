@@ -43,15 +43,21 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   orders finish at once, free of cost; undo still works. The timed system stays behind the switch.
 - People, not workers (Ibrahim: no idle workers, realistic). Population 150 (CONFIRMED), adults = 55%.
   Ibrahim said NOT now: service days, skills/masons, seasons. Army matters: soldiers compete with workers.
-- ECONOMY (scripts/sim/economy.gd), Ibrahim's choices: jobs by PRIORITY LIST (food jobs first, enough
-  to feed everyone), goods in ONE SHARED STOCK (no hauling yet). Jobs: farmers (1 per 8 field squares),
-  foragers / woodcutters (forager's hut, woodcutter's lodge: forest nearby), quarrymen (quarry: rock nearby),
-  miners (mine: IRON deposits nearby - Territory.deposits, generated from the seed, not saved; one vein ~100 m
-  from the manor; shown rust-red on the planning table, as rocky clearings with ore rocks in 3D), smiths (workshop: iron + timber -> tools), soldiers (manor 10 + 20 per barracks),
-  builders (only when instant building is off). Leftover adults = "other work". Everyone eats 1 food/day;
-  no tools -> 75% work (0.6 made feeding everyone impossible: 1.8 food x 55% adults < 1). Red warnings in the
-  top panel (economy.warnings) for tools, food, starving, homes. Homes: 150 old village + houses. Storage per good 1000 + 1000 per storehouse.
-  Population grows with food and free homes, starves without food. Labour panel (bottom left) reorders jobs.
+- ECONOMY (scripts/sim/economy.gd) is organised by TRADE (Ibrahim: distinct farmers, miners... NOT a job
+  pool). Trades: peasants (fields, then forager's huts), woodsmen (woodcutter's lodge), quarrymen (quarry),
+  miners (mine), smiths (workshop: iron + timber -> tools), soldiers (manor 10 + 20 per barracks), labourers
+  (building orders). A workplace only takes its own trade; anyone with nothing to do in their own trade
+  (labourers first, never soldiers) helps in simple jobs (fields, foraging, woodcutting, quarrying) at 60%.
+  More of a trade (Ibrahim: "both"): families grow within each trade (food + free homes); TRAINING by the
+  lord (People panel "Train +2": from peasants, peasants from labourers; 2-20 days); skilled NEWCOMERS arrive
+  for empty workplace places when there are free homes. Leaving (Ibrahim's idea, agreed): people without work
+  first, then skilled before peasants (smiths, miners, quarrymen, woodsmen, soldiers, labourers, peasants);
+  idle skilled workers drift away slowly. Start: mixed village (55 peasant, 4 woodsman, 3 quarryman, 2 miner,
+  2 smith, 10 soldier, 6 labourer workers + families). Everyone eats 1 food/day; no tools -> 75% work.
+  Homes: 150 old village + houses. Storage per good 1000 + 1000 per storehouse. Shared stock (no hauling).
+  Mines need IRON deposits (Territory.deposits, from the seed, not saved; one vein ~100 m from the manor).
+  The land starts with ploughed village fields (TerritoryGenerator.add_village_fields; added to pre-economy
+  saves on load). Old saves without trades are split like the starting village. All rates PROPOSED.
   Planning table shows resources: rock = grey hatching, forest = green wash (ground_type_tex). Placing a
   forest/rock workplace shows the counted area (dashed square, NEARBY=12) and a big coloured efficiency label.
   The land starts with ploughed village fields (TerritoryGenerator.add_village_fields; also added to
@@ -67,7 +73,7 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 ## Architecture
 - scripts/territory/territory.gd: land + plans + build progress + orders + placed pieces. The ONLY world data.
 - scripts/territory/blueprints.gd: catalogue of ready-made pieces (footprints as rows of '#').
-- scripts/sim/estate.gd: calendar, population, stock, job priority. economy.gd: jobs, production, food,
+- scripts/sim/estate.gd: calendar, people per trade, training, stock. economy.gd: jobs, production, food,
   growth. construction.gd: building rules (its builders come from Economy).
 - scripts/views/*: terrain (+ water, planning overlay), forest, stakes, walls (+ anything under
   construction), structures (finished gates/towers/buildings + labels), workers, manor.
