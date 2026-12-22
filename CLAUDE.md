@@ -27,7 +27,11 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - Planning tools: Wall, Road, Field (rectangle), Erase; brush size; Shift = straight line; undo.
 - Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
   highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).
-- Time: Pause/1x/3x/10x (Space pauses). 24 workers in crews of 4. Stone/timber stock, no production yet.
+- Time: Pause/1x/3x/10x (Space pauses). Stone/timber stock, no production yet.
+- People, not workers (Ibrahim: no idle workers, realistic). Population 150 (CONFIRMED). In estate.gd:
+  adults = pop x 0.55; farmers = pop / 3 (everyone fed, soldiers too); soldiers set by the lord (+/-),
+  capped so farming is covered; builders = adults - farmers - soldiers. Spare builders = "other work".
+  Ibrahim said NOT now: service days, skills/masons, seasons. Army matters: soldiers compete with builders.
 - Walls rise with scaffolding then get battlements; roads become dirt; fields get ploughed.
   Demolish tool (5): paint over built squares -> demolition order; workers tear down, 50% materials back.
   Cancelling a half-done demolition creates a "(repair)" order. Simple bobbing worker figures (Ibrahim: keep simple).

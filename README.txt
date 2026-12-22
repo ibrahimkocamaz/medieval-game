@@ -21,3 +21,8 @@ TIME AND ORDERS
   Every stroke you draw becomes an order in the list on the right.
   Workers build the top order first. Up / Down change the order, X cancels it.
   Hover an order to see it highlighted on the map.
+
+PEOPLE AND ARMY
+  150 people. Adults (55%) farm, serve as soldiers or build.
+  Farmers needed = people / 3, so everyone is fed. Builders = adults - farmers - soldiers.
+  Soldiers - / + at the top: more soldiers means fewer builders.

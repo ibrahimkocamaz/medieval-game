@@ -15,6 +15,7 @@ var brush_label: Label
 var toast_label: Label
 var date_label: Label
 var stores_label: Label
+var people_label: Label
 var speed_buttons: Array[Button] = []
 var orders_box: VBoxContainer
 var orders_scroll: ScrollContainer
@@ -65,9 +66,21 @@ func setup(m) -> void:
 		time_row.add_child(b)
 		speed_buttons.append(b)
 	time_box.add_child(time_row)
+	people_label = Label.new()
+	people_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	time_box.add_child(people_label)
+	var army_row := HBoxContainer.new()
+	army_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	army_row.add_theme_constant_override("separation", 6)
 	stores_label = Label.new()
-	stores_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	time_box.add_child(stores_label)
+	army_row.add_child(stores_label)
+	army_row.add_child(VSeparator.new())
+	var army_label := Label.new()
+	army_label.text = "Soldiers"
+	army_row.add_child(army_label)
+	army_row.add_child(_small_button("-", func(): main.estate.set_soldiers(main.estate.soldiers - 1)))
+	army_row.add_child(_small_button("+", func(): main.estate.set_soldiers(main.estate.soldiers + 1)))
+	time_box.add_child(army_row)
 	time_panel.add_child(time_box)
 	root.add_child(time_panel)
 	time_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
@@ -252,7 +265,7 @@ func _update_orders() -> void:
 		r.bar.value = t.project_progress(p)
 		var status: String = p.status if p.status != "" else "Waiting"
 		if p.workers > 0:
-			status += " (%d workers)" % p.workers
+			status += " (%d builders)" % p.workers
 		r.status.text = "%s   %d of %d squares" % [status, s.y, s.x]
 		r.status.add_theme_color_override("font_color", Color(0.6, 0.15, 0.1) if status.begins_with("Needs") else INK)
 
@@ -265,8 +278,12 @@ func _process(delta: float) -> void:
 	_slow_timer -= delta
 	if _slow_timer <= 0.0:
 		_slow_timer = 0.25
-		stores_label.text = "Workers %d (%d idle)     Stone %d     Timber %d" % [
-				e.workers, main.construction.idle_workers, e.stock.stone, e.stock.timber]
+		var other: int = main.construction.spare_builders
+		var building: int = e.builders() - other
+		people_label.text = "People %d  -  adults %d:  farming %d,  soldiers %d,  building %d%s" % [
+				e.population, e.adults(), e.farmers(), e.soldiers, building,
+				(",  other work %d" % other) if other > 0 else ""]
+		stores_label.text = "Stone %d     Timber %d" % [e.stock.stone, e.stock.timber]
 		_update_orders()
 	_toast_time = maxf(0.0, _toast_time - delta)
 	toast_label.modulate.a = clampf(_toast_time * 2.0, 0.0, 1.0)

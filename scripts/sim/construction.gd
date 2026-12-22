@@ -25,7 +25,7 @@ var territory: Territory
 var estate: Estate
 var active_sites: Array[int] = []  # squares being worked on right now
 var active_crews: Array[int] = []  # workers at each of those squares
-var idle_workers := 0
+var spare_builders := 0  # builders with nothing to build this moment (they do other work)
 
 
 func _init(t: Territory, e: Estate) -> void:
@@ -39,7 +39,7 @@ func _closed(p: Dictionary, i: int) -> bool:
 
 func tick(dt_days: float) -> void:
 	var t := territory
-	var free := estate.workers
+	var free := estate.builders()
 	active_sites.clear()
 	active_crews.clear()
 	var finished: Array[Dictionary] = []
@@ -92,7 +92,7 @@ func tick(dt_days: float) -> void:
 		else:
 			p.status = "Waiting for workers"
 
-	idle_workers = free
+	spare_builders = free
 	if not finished.is_empty():
 		for p in finished:
 			if t.project_stats(p).y > 0:
