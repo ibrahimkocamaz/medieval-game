@@ -245,6 +245,7 @@ func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:
 			var mx := -length / 2.0 + (k + 0.5) * cs
 			_add(_box(MERLON), stone, Transform3D(basis, origin + basis * Vector3(mx, merlon_y, pz)))
 	if tall:
+		_gatehouse_doors(r, horizontal, g.y)
 		var ends := int(round(depth / cs))
 		for side in [-1.0, 1.0]:
 			var px: float = side * (length / 2.0 - PARAPET_THICKNESS / 2.0)
@@ -260,6 +261,32 @@ func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:
 		var swing := Basis(Vector3.UP, -side * 1.25)
 		var offset := swing * Vector3(-side * opening / 4.0, 0, 0)
 		_add(leaf, _material("prop", WOOD), Transform3D(basis * swing, origin + basis * (hinge + offset)))
+
+
+## A gatehouse rises above the wall: where a wall-walk meets its end, a door leads in.
+func _gatehouse_doors(r: Rect2i, horizontal: bool, ground: float) -> void:
+	var t := territory
+	var cs := Territory.CELL_SIZE
+	for end in [-1, 1]:
+		var lateral := 0.0
+		var count := 0
+		var span: int = r.size.y if horizontal else r.size.x
+		for k in span:
+			var n: Vector2i
+			if horizontal:
+				n = Vector2i(r.position.x - 1 if end < 0 else r.end.x, r.position.y + k)
+			else:
+				n = Vector2i(r.position.x + k, r.position.y - 1 if end < 0 else r.end.y)
+			if t.in_bounds(n) and t.plans[t.cell_index(n)] == Territory.Plan.WALL and t.is_built(t.cell_index(n)):
+				var wc := t.cell_center(n)
+				lateral += wc.z if horizontal else wc.x
+				count += 1
+		if count == 0:
+			continue
+		var face := float(r.position.x if end < 0 else r.end.x) * cs if horizontal else float(r.position.y if end < 0 else r.end.y) * cs
+		var facing := Vector2(end, 0) if horizontal else Vector2(0, end)
+		var pos := Vector2(face + end * 0.02, lateral / count) if horizontal else Vector2(lateral / count, face + end * 0.02)
+		_add_wall_walk_door(pos, facing, ground + WALL_HEIGHT)
 
 
 # --- Towers ---------------------------------------------------------------------------
@@ -280,6 +307,49 @@ func _build_tower(cells: Array, shape: String, flat: Vector2i) -> void:
 	for p in _along_outline(outline, 1.6):
 		var inset := p - p.normalized() * 0.4 if p.length() > 0.5 else p
 		_add(merlon, stone, Transform3D(Basis(Vector3.UP, -atan2(p.y, p.x)), Vector3(centre.x + inset.x, top + 0.5, centre.y + inset.y)))
+	_tower_doors(cells, r, centre, outline)
+
+
+## Where a wall-walk runs into the tower, a door leads from it into the tower.
+## Walls that only brush past the tower's corner (see WallView) don't get one.
+func _tower_doors(cells: Array, r: Rect2i, centre: Vector2, outline: PackedVector2Array) -> void:
+	var t := territory
+	var cs := Territory.CELL_SIZE
+	var inside := {}
+	for c in cells:
+		inside[c] = true
+	var entries := {}  # direction -> walls entering from that side
+	for c in cells:
+		for d in SIDES:
+			var n: Vector2i = c + d
+			if inside.has(n) or not t.in_bounds(n):
+				continue
+			var i := t.cell_index(n)
+			if t.plans[i] == Territory.Plan.WALL and t.is_built(i):
+				if not entries.has(d):
+					entries[d] = []
+				entries[d].append(n)
+	for d in entries:
+		var dir := Vector2(d)
+		var u := Vector2(-dir.y, dir.x)
+		var half_width := absf(Vector2(r.size).dot(Vector2(absf(u.x), absf(u.y)))) * cs / 2.0
+		var lateral := 0.0
+		var count := 0
+		var walk := 0.0
+		for n in entries[d]:
+			var wc := t.cell_center(n)
+			var off := (Vector2(wc.x, wc.z) - centre).dot(u)
+			if absf(off) <= half_width * 0.5 + 0.01:
+				lateral += off
+				walk += wc.y + WALL_HEIGHT
+				count += 1
+		if count == 0:
+			continue
+		var start := u * (lateral / count)
+		var reach := 0.0
+		while reach < 20.0 and Geometry2D.is_point_in_polygon(start + dir * reach, outline):
+			reach += 0.05
+		_add_wall_walk_door(centre + start + dir * (reach + 0.02), dir, walk / count)
 
 
 ## The tower's outline (x, z) around the centre of its squares.
@@ -456,25 +526,116 @@ func _build_building(id: int, cells: Array) -> void:
 	var wall_top: float = g.y + style.height
 	var highest := wall_top
 	for r in rects:
-		var size := Vector2(r.size) * cs
-		var centre := _rect_centre(r)
+		var sides := {}  # side -> {"wall": squares of castle wall along it, "own": squares of this building, "length"}
+		for side in SIDES:
+			sides[side] = _side_info(r, side, id)
+		# Walls: pushed slightly into a castle wall behind them (so the two never flicker),
+		# and pulled in a little elsewhere (so neighbouring buildings don't either).
+		var lo := Vector2(r.position) * cs
+		var hi := Vector2(r.end) * cs
+		lo.x += _side_offset(sides[Vector2i.LEFT])
+		hi.x -= _side_offset(sides[Vector2i.RIGHT])
+		lo.y += _side_offset(sides[Vector2i.UP])
+		hi.y -= _side_offset(sides[Vector2i.DOWN])
+		var centre := (lo + hi) / 2.0
+		var size := hi - lo
 		_add(_box(Vector3(size.x, wall_top - g.x, size.y)), wall_mat, Transform3D(Basis(), Vector3(centre.x, (wall_top + g.x) / 2.0, centre.y)))
-		var along_x := size.x >= size.y
-		var span := minf(size.x, size.y)
-		var length := maxf(size.x, size.y)
-		var roof_h := span * 0.5
-		var prism := PrismMesh.new()
-		prism.size = Vector3(span + 0.7, roof_h, length + 0.7)
-		var roof_basis := Basis(Vector3.UP, PI / 2.0) if along_x else Basis()
-		_add(prism, roof_mat, Transform3D(roof_basis, Vector3(centre.x, wall_top + roof_h / 2.0, centre.y)))
-		highest = maxf(highest, wall_top + roof_h)
-	# A door on the south side of the largest part, if that side is open.
-	var main_rect: Rect2i = rects[0]
-	var door_cell := Vector2i(main_rect.get_center().x, main_rect.end.y - 1)
-	if t.building_at(door_cell + Vector2i.DOWN) != id:
-		var dc := _rect_centre(main_rect)
-		_add(_box(Vector3(1.1, 2.1, 0.15)), _material("prop", WOOD), Transform3D(Basis(), Vector3(dc.x, g.y + 1.05, main_rect.end.y * cs + 0.05)))
+		# Against a castle wall the roof is a lean-to, high at the wall and tucked under
+		# its battlements; free-standing parts get a pitched roof along their long side.
+		var lean := Vector2i.ZERO
+		for side in SIDES:
+			var info: Dictionary = sides[side]
+			if info.wall * 2 >= info.length and (lean == Vector2i.ZERO or info.wall > sides[lean].wall):
+				lean = side
+		var roof_top: float
+		if lean != Vector2i.ZERO:
+			roof_top = _lean_to_roof(lo, hi, lean, wall_top, g.y + WALL_HEIGHT - 0.15, roof_mat)
+		else:
+			var along_x := size.x >= size.y
+			var span := minf(size.x, size.y)
+			var roof_h := span * 0.5
+			var prism := PrismMesh.new()
+			prism.size = Vector3(span + 0.7, roof_h, maxf(size.x, size.y) + 0.7)
+			var roof_basis := Basis(Vector3.UP, PI / 2.0) if along_x else Basis()
+			_add(prism, roof_mat, Transform3D(roof_basis, Vector3(centre.x, wall_top + roof_h / 2.0, centre.y)))
+			roof_top = wall_top + roof_h
+		highest = maxf(highest, roof_top)
+	_add_door(id, rects[0], g.y)
 	_add_label(t.piece_name(id), cells, highest)
+
+
+const SIDES := [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+
+
+## What lies along one side of a rectangle of a building: castle wall, the same building, or open ground.
+func _side_info(r: Rect2i, side: Vector2i, id: int) -> Dictionary:
+	var squares: Array[Vector2i] = []
+	if side.y != 0:
+		var y := r.position.y - 1 if side.y < 0 else r.end.y
+		for x in range(r.position.x, r.end.x):
+			squares.append(Vector2i(x, y))
+	else:
+		var x := r.position.x - 1 if side.x < 0 else r.end.x
+		for y in range(r.position.y, r.end.y):
+			squares.append(Vector2i(x, y))
+	var wall := 0
+	var own := 0
+	for c in squares:
+		if _is_wallish(c):
+			wall += 1
+		elif territory.building_at(c) == id:
+			own += 1
+	return {"wall": wall, "own": own, "length": squares.size()}
+
+
+## How far a building's wall moves in from its squares' edge: -0.3 = into a castle wall.
+func _side_offset(info: Dictionary) -> float:
+	if info.wall == info.length:
+		return -0.3
+	if info.own == info.length:
+		return 0.0  # joins another part of the same building
+	return 0.1
+
+
+## A one-sided roof rising towards the castle wall on `side`. Returns its highest point.
+func _lean_to_roof(lo: Vector2, hi: Vector2, side: Vector2i, eaves: float, wall_walk: float, material: Material) -> float:
+	var across_z := side.y != 0  # the roof slopes north-south when the wall is north or south of it
+	var span := (hi.y - lo.y) if across_z else (hi.x - lo.x)
+	var length := (hi.x - lo.x) if across_z else (hi.y - lo.y)
+	var rise := clampf(wall_walk - eaves, 0.8, span * 0.6)
+	var prism := PrismMesh.new()
+	prism.size = Vector3(span + 0.45, rise, length + 0.6)
+	# PrismMesh's peak sits at its -X edge when left_to_right = 0. Turned a quarter turn,
+	# local -X points south; unturned, it points west.
+	var high_is_negative := (side == Vector2i.DOWN) if across_z else (side == Vector2i.LEFT)
+	prism.left_to_right = 0.0 if high_is_negative else 1.0
+	var centre := (lo + hi) / 2.0 - Vector2(side) * 0.2  # overhang only on the low side
+	var basis := Basis(Vector3.UP, PI / 2.0) if across_z else Basis()
+	_add(prism, material, Transform3D(basis, Vector3(centre.x, eaves + rise / 2.0, centre.y)))
+	return eaves + rise
+
+
+## A front door on the first side of the main part that opens onto free ground.
+func _add_door(id: int, r: Rect2i, ground: float) -> void:
+	var cs := Territory.CELL_SIZE
+	for side in [Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT, Vector2i.LEFT]:
+		var mid := r.get_center()
+		var outside: Vector2i = (Vector2i(mid.x, r.end.y) if side == Vector2i.DOWN else Vector2i(mid.x, r.position.y - 1) if side == Vector2i.UP
+				else Vector2i(r.end.x, mid.y) if side == Vector2i.RIGHT else Vector2i(r.position.x - 1, mid.y))
+		if _is_wallish(outside) or territory.building_at(outside) == id:
+			continue
+		var c := _rect_centre(r)
+		var half := Vector2(r.size) * cs / 2.0
+		var pos := Vector3(c.x + side.x * (half.x + 0.05), ground + 1.05, c.y + side.y * (half.y + 0.05))
+		var basis := Basis(Vector3.UP, PI / 2.0) if side.x != 0 else Basis()
+		_add(_box(Vector3(1.1, 2.1, 0.15)), _material("prop", WOOD), Transform3D(basis, pos))
+		return
+
+
+## A wooden door, its bottom at `bottom`, set into a face looking along `facing` (x, z).
+func _add_wall_walk_door(pos: Vector2, facing: Vector2, bottom: float) -> void:
+	var basis := Basis(Vector3.UP, atan2(facing.x, facing.y))
+	_add(_box(Vector3(1.1, 2.1, 0.2)), _material("prop", WOOD), Transform3D(basis, Vector3(pos.x, bottom + 1.05, pos.y)))
 
 
 ## Greedy split of a set of squares into rectangles, largest-first from the top-left.

@@ -62,6 +62,9 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   centre (no gaps at round towers), gate pillars close wall ends. Ibrahim: smooth joins are very important.
 - Gates: a gate placed on a thick wall reaches through its whole thickness (BuildMode._piece_cells);
   touching gate squares are drawn as ONE gate (StructureView groups them), battlements on outer edges only.
+- Buildings against a castle wall get a lean-to roof (high at the wall, under its battlements), are set
+  0.3 m into the wall (no flicker), and put their door on an open side. Where a wall-walk meets a tower
+  or a gatehouse end, a wooden door is added at wall-walk height.
 - scripts/camera_rig.gd: camera; its `eased` value drives the global shader parameter
   `paper_mix` (0 = 3D look, 1 = paper look) used by every shader.
 - scripts/build_mode.gd: painting tools. scripts/ui/hud.gd: UI. main.gd wires it all.
