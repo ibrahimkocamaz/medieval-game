@@ -41,8 +41,10 @@ void fragment() {
 		vec2 f = fract(cf);
 		if (p == 2 || p == 5) {  // road, or the passage through a gate: packed dirt
 			base = mix(base, vec3(0.5, 0.4, 0.28) * (0.85 + 0.3 * n), p == 5 ? step(0.001, built) : built);
-		} else if (p != 3) {  // walls, towers, buildings: trampled building site
-			base = mix(base, vec3(0.4, 0.34, 0.26) * (0.85 + 0.3 * n), step(0.001, built));
+		} else if (p != 3) {  // walls, towers, buildings: trampled building site while being built
+			// A finished round tower leaves grass around its base, so no square patch shows.
+			float site = step(0.001, built) * (p == 6 ? 1.0 - step(0.999, built) : 1.0);
+			base = mix(base, vec3(0.4, 0.34, 0.26) * (0.85 + 0.3 * n), site);
 		} else {  // field: ploughed furrows
 			float furrow = 0.5 + 0.5 * sin(cf.x * 6.2832 * 3.0);
 			base = mix(base, vec3(0.34, 0.25, 0.16) * (0.75 + 0.35 * furrow), built);

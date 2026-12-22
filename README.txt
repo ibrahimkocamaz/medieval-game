@@ -12,6 +12,7 @@ Planning table:
   1 Wall, 2 Gate, 3 Tower, 4 Building, 5 Road, 6 Field, 7 Erase, 8 Demolish  (or click the buttons)
   Gate, Tower, Building: choose a piece in the row above the toolbar, R rotates, click to place.
   The outline turns red where it can't go. Erase / Demolish remove a whole piece.
+  R with the mouse over a placed piece turns that piece around (Ctrl+Z undoes it).
   Erase removes unbuilt plans. Demolish marks built things; workers tear them down (half the stone back).
   Left-drag draw, right-drag erase, hold Shift for a straight line
   [ and ] change brush size, Ctrl+Z (Cmd+Z on Mac) undo

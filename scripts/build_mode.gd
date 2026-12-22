@@ -87,7 +87,16 @@ func set_blueprint(key: String) -> void:
 	blueprint_changed.emit()
 
 
+## R: turns the piece under the mouse if there is one, otherwise the piece about to be placed.
 func rotate_piece() -> void:
+	var id := territory.building_at(mouse_cell()) if rig.is_flat() else 0
+	if id != 0:
+		var changes := territory.rotate_piece(id)
+		if changes.is_empty():
+			message.emit("No room to turn it")
+		else:
+			_undo_stack.append(changes)
+		return
 	rotation = (rotation + 1) % 4
 	blueprint_changed.emit()
 

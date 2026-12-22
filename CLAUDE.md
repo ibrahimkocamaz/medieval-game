@@ -32,6 +32,9 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   half-round 3x2 (flat side north at rotation 0). Buildings: cottage, house, longhouse, workshop, storehouse,
   L-shaped barracks, great hall, cross-shaped chapel. Gates/towers may be set into built wall squares.
   Walls, roads and fields are still painted square by square.
+  R over a placed piece turns it in place (Territory.rotate_piece, undoable); the piece row has a Rotate button.
+  Towers are drawn on the planning table in their real shape (round / square / D) by StructureView
+  (paper_ink.gdshader), not as squares.
   Ink labels with the piece name are shown on the planning table (Label3D in StructureView).
 - Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
   highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).

@@ -143,7 +143,9 @@ void fragment() {
 		col = over(col, wall_ink, pillar ? mix(0.35, 0.9, built) : 0.0);
 		col = over(col, INK, ink_line(abs(across - 0.5), lw * 0.7, px) * (pillar ? 0.0 : 0.7));
 		col = over(col, INK, ink_line(min(across, 1.0 - across), lw * 1.2, px) * (pillar ? 1.0 : 0.35));
-	} else if (p == 6) {  // tower: dark cross-hatched stone, thick outline
+	} else if (p == 6 && texelFetch(building_tex, c, 0).rg != vec2(0.0)) {
+		// placed towers are drawn in their real (round) shape by StructureView
+	} else if (p == 6) {  // older towers without a shape: dark cross-hatched squares, thick outline
 		vec3 tower_ink = vec3(0.32, 0.12, 0.08);
 		col = over(col, tower_ink, mix(0.3, 0.8, built));
 		col = over(col, tower_ink, max(hatch(cf.x + cf.y, 3.0, 0.04, px), hatch(cf.x - cf.y, 3.0, 0.04, px)) * 0.7);

@@ -194,6 +194,9 @@ func _refresh_pieces() -> void:
 		_piece_tool = bm.tool
 		for child in piece_row.get_children():
 			child.queue_free()
+		var rotate := _small_button("Rotate (R)", func(): bm.rotation = (bm.rotation + 1) % 4; bm.blueprint_changed.emit())
+		piece_row.add_child(rotate)
+		piece_row.add_child(VSeparator.new())
 		var group := ButtonGroup.new()
 		for key in Blueprints.ORDER[bm.TOOL_PLANS[bm.tool]]:
 			var s := Blueprints.size(key, 0)
@@ -336,7 +339,7 @@ func _process(delta: float) -> void:
 		if bm.tool == bm.Tool.FIELD:
 			tip = "Field: drag a rectangle"
 		elif bm.placing():
-			tip = "Click to place   R: rotate   Right drag: erase"
+			tip = "Click to place   R: rotate (over a placed piece: turns it)   Right drag: erase"
 		elif bm.tool == bm.Tool.DEMOLISH:
 			tip = "Paint over built things; workers tear them down (half the stone comes back)"
 		elif bm.tool == bm.Tool.ERASE:

@@ -5,6 +5,8 @@ extends Node3D
 const WallShader := preload("res://shaders/wall.gdshader")
 const BuildingShader := preload("res://shaders/building.gdshader")
 const PropShader := preload("res://shaders/prop.gdshader")
+const InkShader := preload("res://shaders/paper_ink.gdshader")
+const TOWER_INK := Color(0.32, 0.12, 0.08)
 
 const WALL_HEIGHT := 5.0  # same as WallView
 const TOWER_HEIGHT := 8.5
@@ -56,14 +58,18 @@ func _rebuild() -> void:
 	var loose_towers := {}
 	for i in t.plans.size():
 		var p := t.plans[i]
-		if not p in Territory.PIECE_PLANS or not t.is_built(i):
+		if not p in Territory.PIECE_PLANS:
 			continue
 		var c := t.cell_of(i)
 		var id := t.building_of(i)
 		if id != 0 and t.pieces.has(id):
 			if not pieces.has(id):
-				pieces[id] = {"plan": p, "cells": []}
+				pieces[id] = {"plan": p, "cells": [], "built": true}
 			pieces[id].cells.append(c)
+			pieces[id].built = pieces[id].built and t.is_built(i)
+			continue
+		if not t.is_built(i):
+			continue
 		elif p == Territory.Plan.GATE:
 			loose_gates[c] = true
 		elif p == Territory.Plan.TOWER:
@@ -72,6 +78,11 @@ func _rebuild() -> void:
 		var piece: Dictionary = pieces[id]
 		var record: Dictionary = t.pieces[id]
 		var blueprint: Dictionary = Blueprints.CATALOG.get(record.preset, {})
+		if piece.plan == Territory.Plan.TOWER:
+			# Towers are drawn in ink with their real shape on the planning table, even as plans.
+			_tower_ink(piece.cells, blueprint.get("shape", "round"), Blueprints.flat_side(record.rot), piece.built)
+		if not piece.built:
+			continue  # WallView shows it rising while under construction
 		match piece.plan:
 			Territory.Plan.GATE:
 				_build_gate(piece.cells, _gate_is_horizontal(piece.cells), blueprint.get("tall", false))
@@ -239,9 +250,24 @@ func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:
 # when it touches a wall on exactly one side.
 
 func _build_tower(cells: Array, shape: String, flat: Vector2i) -> void:
-	var cs := Territory.CELL_SIZE
 	var r := _bounds(cells)
 	var centre := _rect_centre(r)
+	var outline := _tower_outline(cells, shape, flat)
+	var g := _ground(cells)
+	var top := g.y + TOWER_HEIGHT
+	var stone := _material("stone")
+	_add(_extrude(outline, g.x, top), stone, Transform3D(Basis(), Vector3(centre.x, 0, centre.y)))
+	# Battlements around the rim.
+	var merlon := _box(Vector3(0.8, 1.0, 0.8))
+	for p in _along_outline(outline, 1.6):
+		var inset := p - p.normalized() * 0.4 if p.length() > 0.5 else p
+		_add(merlon, stone, Transform3D(Basis(Vector3.UP, -atan2(p.y, p.x)), Vector3(centre.x + inset.x, top + 0.5, centre.y + inset.y)))
+
+
+## The tower's outline (x, z) around the centre of its squares.
+func _tower_outline(cells: Array, shape: String, flat: Vector2i) -> PackedVector2Array:
+	var cs := Territory.CELL_SIZE
+	var r := _bounds(cells)
 	var half := Vector2(r.size) * cs / 2.0 + Vector2(0.25, 0.25)
 	if shape == "":
 		var attached := []
@@ -272,15 +298,48 @@ func _build_tower(cells: Array, shape: String, flat: Vector2i) -> void:
 		for k in segments:
 			var a := TAU * k / segments
 			outline.append(Vector2(cos(a) * half.x, sin(a) * half.y))
-	var g := _ground(cells)
-	var top := g.y + TOWER_HEIGHT
-	var stone := _material("stone")
-	_add(_extrude(outline, g.x, top), stone, Transform3D(Basis(), Vector3(centre.x, 0, centre.y)))
-	# Battlements around the rim.
-	var merlon := _box(Vector3(0.8, 1.0, 0.8))
-	for p in _along_outline(outline, 1.6):
-		var inset := p - p.normalized() * 0.4 if p.length() > 0.5 else p
-		_add(merlon, stone, Transform3D(Basis(Vector3.UP, -atan2(p.y, p.x)), Vector3(centre.x + inset.x, top + 0.5, centre.y + inset.y)))
+	return outline
+
+
+## Draws a tower's real shape in ink on the planning table: a wash with cross-hatching
+## and a thick outline. Plans are lighter; built towers are solid.
+func _tower_ink(cells: Array, shape: String, flat: Vector2i, built: bool) -> void:
+	var r := _bounds(cells)
+	var centre := _rect_centre(r)
+	var outline := _tower_outline(cells, shape, flat)
+	var y := _ground(cells).y + TOWER_HEIGHT + 2.0
+	var fill := SurfaceTool.new()
+	fill.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tris := Geometry2D.triangulate_polygon(outline)
+	for k in tris:
+		fill.add_vertex(Vector3(outline[k].x, 0, outline[k].y))
+	_add_ink(fill.commit(), TOWER_INK, 0.75 if built else 0.25, 0.9 if built else 0.5, Vector3(centre.x, y, centre.y))
+	var ring := SurfaceTool.new()
+	ring.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := outline.size()
+	for k in n:
+		var a := outline[k]
+		var b := outline[(k + 1) % n]
+		var ai := a * (1.0 - 0.35 / maxf(a.length(), 0.5))
+		var bi := b * (1.0 - 0.35 / maxf(b.length(), 0.5))
+		for v in [a, b, bi, a, bi, ai]:
+			ring.add_vertex(Vector3(v.x, 0, v.y))
+	_add_ink(ring.commit(), INK, 1.0, 0.0, Vector3(centre.x, y + 0.1, centre.y))
+
+
+func _add_ink(mesh: Mesh, color: Color, fill: float, hatching: float, pos: Vector3) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = InkShader
+	m.render_priority = 15  # above the planning overlay (10), below labels (30)
+	m.set_shader_parameter("ink", color)
+	m.set_shader_parameter("fill", fill)
+	m.set_shader_parameter("hatching", hatching)
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	inst.material_override = m
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inst.position = pos
+	add_child(inst)
 
 
 ## Points spaced evenly along a closed outline (for battlements).

@@ -196,7 +196,7 @@ func paint(cells: Array[Vector2i], plan: int, project_id: int = 0, building_id: 
 			continue
 		var i := cell_index(c)
 		var new_id := project_id if plan != Plan.NONE else 0
-		var new_building := building_id if plan == Plan.BUILDING else 0
+		var new_building := building_id if plan in PIECE_PLANS else 0
 		if plans[i] == plan and project_of(i) == new_id and building_of(i) == new_building:
 			continue
 		changed[i] = [plans[i], project_of(i), progress[i], 0.0, demolish[i], building_of(i)]
@@ -251,6 +251,10 @@ func finish_demolition(i: int, notify := true) -> void:
 ## force: undo even squares the workers changed since (used when building instantly).
 func restore(changes: Dictionary, force := false) -> void:
 	for i in changes:
+		if i < 0:
+			if pieces.has(-i):
+				pieces[-i].rot = changes[i]  # a rotated piece turns back
+			continue
 		var old: Array = changes[i]
 		if progress[i] != old[3] and not force:
 			continue  # workers already changed it since; leave it
@@ -431,6 +435,58 @@ func can_place(cells: Array[Vector2i], plan: int) -> bool:
 		if not can_plan(c, plan) or building_at(c) != 0:
 			return false
 	return true
+
+
+## Turns a placed piece a quarter turn clockwise around its centre, if the new
+## footprint fits. Returns an undo record ({} if it doesn't fit). The turned piece is
+## planned again (rebuilt by the workers, or at once when building instantly).
+func rotate_piece(id: int) -> Dictionary:
+	if not pieces.has(id) or not Blueprints.CATALOG.has(pieces[id].preset):
+		return {}
+	var record: Dictionary = pieces[id]
+	var plan: int = Blueprints.CATALOG[record.preset].kind
+	var old := {}
+	for i in plans.size():
+		if plans[i] in PIECE_PLANS and building_of(i) == id:
+			old[i] = true
+	if old.is_empty():
+		return {}
+	var r := Rect2i(cell_of(old.keys()[0]), Vector2i.ONE)
+	for i in old:
+		r = r.expand(cell_of(i)).expand(cell_of(i) + Vector2i.ONE)
+	var new_rot := (int(record.rot) + 1) % 4
+	var origin := r.get_center() - Blueprints.size(record.preset, new_rot) / 2
+	var new_cells: Array[Vector2i] = []
+	for c in Blueprints.cells(record.preset, new_rot):
+		var n := c + origin
+		if not in_bounds(n):
+			return {}
+		if not old.has(cell_index(n)) and (not can_plan(n, plan) or building_at(n) != 0):
+			return {}
+		new_cells.append(n)
+	var changes := {-id: record.rot}  # negative key: the piece's rotation before
+	for i in old:
+		changes[i] = [plans[i], project_of(i), progress[i], 0.0, demolish[i], building_of(i)]
+		plans[i] = Plan.NONE
+		_set_project_of(i, 0)
+		_set_building_of(i, 0)
+		set_progress(i, 0.0)
+		demolish[i] = 0
+	record.rot = new_rot
+	var project := get_project(create_project(plan))
+	for c in new_cells:
+		var i := cell_index(c)
+		if not changes.has(i):
+			changes[i] = [plans[i], project_of(i), progress[i], 0.0, demolish[i], building_of(i)]
+		plans[i] = plan
+		_set_project_of(i, project.id)
+		_set_building_of(i, id)
+		set_progress(i, 0.0)
+		demolish[i] = 0
+		project.cells.append(i)
+	prune_projects()
+	plans_changed.emit()
+	return changes
 
 
 ## Adds the remaining squares of any piece the given squares touch, so pieces are
