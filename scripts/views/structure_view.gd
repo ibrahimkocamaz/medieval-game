@@ -523,6 +523,9 @@ func _build_building(id: int, cells: Array) -> void:
 	var roof_mat := _material("prop", style.roof)
 	var rects := _rectangles(cells)
 	var g := _ground(cells)
+	if type == BARRACKS and _touches_wall(cells):
+		_build_fortified(id, cells, rects, g)
+		return
 	var wall_top: float = g.y + style.height
 	var highest := wall_top
 	for r in rects:
@@ -540,31 +543,75 @@ func _build_building(id: int, cells: Array) -> void:
 		var centre := (lo + hi) / 2.0
 		var size := hi - lo
 		_add(_box(Vector3(size.x, wall_top - g.x, size.y)), wall_mat, Transform3D(Basis(), Vector3(centre.x, (wall_top + g.x) / 2.0, centre.y)))
-		# Against a castle wall the roof is a lean-to, high at the wall and tucked under
-		# its battlements; free-standing parts get a pitched roof along their long side.
-		var lean := Vector2i.ZERO
-		for side in SIDES:
-			var info: Dictionary = sides[side]
-			if info.wall * 2 >= info.length and (lean == Vector2i.ZERO or info.wall > sides[lean].wall):
-				lean = side
-		var roof_top: float
-		if lean != Vector2i.ZERO:
-			roof_top = _lean_to_roof(lo, hi, lean, wall_top, g.y + WALL_HEIGHT - 0.15, roof_mat)
-		else:
-			var along_x := size.x >= size.y
-			var span := minf(size.x, size.y)
-			var roof_h := span * 0.5
-			var prism := PrismMesh.new()
-			prism.size = Vector3(span + 0.7, roof_h, maxf(size.x, size.y) + 0.7)
-			var roof_basis := Basis(Vector3.UP, PI / 2.0) if along_x else Basis()
-			_add(prism, roof_mat, Transform3D(roof_basis, Vector3(centre.x, wall_top + roof_h / 2.0, centre.y)))
-			roof_top = wall_top + roof_h
-		highest = maxf(highest, roof_top)
+		# A pitched roof along the long side.
+		var along_x := size.x >= size.y
+		var span := minf(size.x, size.y)
+		var roof_h := span * 0.5
+		var prism := PrismMesh.new()
+		prism.size = Vector3(span + 0.7, roof_h, maxf(size.x, size.y) + 0.7)
+		var roof_basis := Basis(Vector3.UP, PI / 2.0) if along_x else Basis()
+		_add(prism, roof_mat, Transform3D(roof_basis, Vector3(centre.x, wall_top + roof_h / 2.0, centre.y)))
+		highest = maxf(highest, wall_top + roof_h)
 	_add_door(id, rects[0], g.y)
 	_add_label(t.piece_name(id), cells, highest)
 
 
 const SIDES := [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+const BARRACKS := 1  # index in Territory.BUILDING_TYPES
+const FORTIFIED_RISE := 2.0  # a barracks joined to the wall stands this much above the wall-walk
+
+
+func _touches_wall(cells: Array) -> bool:
+	for c in cells:
+		for d in SIDES:
+			var n: Vector2i = c + d
+			if territory.in_bounds(n) and territory.plans[territory.cell_index(n)] == Territory.Plan.WALL:
+				return true
+	return false
+
+
+## A barracks built against the castle wall becomes part of the defences, joined the
+## way a tower is: stone walls rising above the wall-walk, a flat top with battlements
+## round its edge, the castle wall running straight into it, and a door from the wall-walk.
+func _build_fortified(id: int, cells: Array, rects: Array, g: Vector2) -> void:
+	var t := territory
+	var cs := Territory.CELL_SIZE
+	var stone := _material("stone")
+	var top := g.y + WALL_HEIGHT + FORTIFIED_RISE
+	for r in rects:
+		var size := Vector2(r.size) * cs
+		var centre := _rect_centre(r)
+		_add(_box(Vector3(size.x, top - g.x, size.y)), stone, Transform3D(Basis(), Vector3(centre.x, (top + g.x) / 2.0, centre.y)))
+	var walls := {}  # direction -> castle wall squares touching that side
+	for c in cells:
+		var cc := t.cell_center(c)
+		for d in SIDES:
+			var n: Vector2i = c + d
+			if t.building_at(n) == id:
+				continue
+			# Battlements along every outer edge, one merlon per square.
+			var dir := Vector3(d.x, 0, d.y)
+			var along := Vector3(-d.y, 0, d.x)
+			var edge := Vector3(cc.x, top, cc.z) + dir * (cs / 2.0 - PARAPET_THICKNESS / 2.0)
+			var size := Vector3(absf(along.x) * cs + absf(dir.x) * PARAPET_THICKNESS, PARAPET_HEIGHT, absf(along.z) * cs + absf(dir.z) * PARAPET_THICKNESS)
+			_add(_box(size + Vector3(0.5, 0, 0.5) * Vector3(absf(along.x), 0, absf(along.z))), stone, Transform3D(Basis(), edge + Vector3(0, PARAPET_HEIGHT / 2.0, 0)))
+			var merlon := Vector3(absf(along.x) * MERLON.x + absf(dir.x) * MERLON.z, MERLON.y, absf(along.z) * MERLON.x + absf(dir.z) * MERLON.z)
+			_add(_box(merlon), stone, Transform3D(Basis(), edge + Vector3(0, PARAPET_HEIGHT + MERLON.y / 2.0, 0)))
+			if t.in_bounds(n) and t.plans[t.cell_index(n)] == Territory.Plan.WALL and t.is_built(t.cell_index(n)):
+				if not walls.has(d):
+					walls[d] = []
+				walls[d].append(n)
+	# A door from each wall-walk that reaches the barracks.
+	for d in walls:
+		var pos := Vector2.ZERO
+		var walk := 0.0
+		for n in walls[d]:
+			var wc := t.cell_center(n)
+			pos += Vector2(wc.x, wc.z) - Vector2(d) * (cs / 2.0 - 0.02)
+			walk += wc.y + WALL_HEIGHT
+		_add_wall_walk_door(pos / walls[d].size(), Vector2(d), walk / walls[d].size())
+	_add_door(id, rects[0], g.y)
+	_add_label(t.piece_name(id), cells, top + PARAPET_HEIGHT + MERLON.y)
 
 
 ## What lies along one side of a rectangle of a building: castle wall, the same building, or open ground.
@@ -595,24 +642,6 @@ func _side_offset(info: Dictionary) -> float:
 	if info.own == info.length:
 		return 0.0  # joins another part of the same building
 	return 0.1
-
-
-## A one-sided roof rising towards the castle wall on `side`. Returns its highest point.
-func _lean_to_roof(lo: Vector2, hi: Vector2, side: Vector2i, eaves: float, wall_walk: float, material: Material) -> float:
-	var across_z := side.y != 0  # the roof slopes north-south when the wall is north or south of it
-	var span := (hi.y - lo.y) if across_z else (hi.x - lo.x)
-	var length := (hi.x - lo.x) if across_z else (hi.y - lo.y)
-	var rise := clampf(wall_walk - eaves, 0.8, span * 0.6)
-	var prism := PrismMesh.new()
-	prism.size = Vector3(span + 0.45, rise, length + 0.6)
-	# PrismMesh's peak sits at its -X edge when left_to_right = 0. Turned a quarter turn,
-	# local -X points south; unturned, it points west.
-	var high_is_negative := (side == Vector2i.DOWN) if across_z else (side == Vector2i.LEFT)
-	prism.left_to_right = 0.0 if high_is_negative else 1.0
-	var centre := (lo + hi) / 2.0 - Vector2(side) * 0.2  # overhang only on the low side
-	var basis := Basis(Vector3.UP, PI / 2.0) if across_z else Basis()
-	_add(prism, material, Transform3D(basis, Vector3(centre.x, eaves + rise / 2.0, centre.y)))
-	return eaves + rise
 
 
 ## A front door on the first side of the main part that opens onto free ground.
