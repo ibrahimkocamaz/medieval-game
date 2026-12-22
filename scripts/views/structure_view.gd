@@ -10,6 +10,9 @@ const TOWER_INK := Color(0.32, 0.12, 0.08)
 
 const WALL_HEIGHT := 5.0  # same as WallView
 const TOWER_HEIGHT := 8.5
+const PARAPET_HEIGHT := 1.0  # battlements: same sizes as on the walls (WallView)
+const PARAPET_THICKNESS := 0.5
+const MERLON := Vector3(0.9, 0.8, 0.5)
 const WOOD := Color(0.42, 0.29, 0.17)
 const INK := Color(0.2, 0.14, 0.09)
 const PAPER := Color(0.95, 0.91, 0.82)
@@ -227,17 +230,33 @@ func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:
 	var stone := _material("stone")
 	var pillar := 0.55 if length > cs else 0.45
 	var opening := length - 2.0 * pillar
+	# Pillars and the block over the opening share one flat top.
 	for side in [-1.0, 1.0]:
 		var px: float = side * (length / 2.0 - pillar / 2.0)
-		_add(_box(Vector3(pillar, height + 0.6, depth + 0.3)), stone, Transform3D(basis, origin + basis * Vector3(px, (height + 0.6) / 2.0, 0)))
+		_add(_box(Vector3(pillar, height, depth)), stone, Transform3D(basis, origin + basis * Vector3(px, height / 2.0, 0)))
 	var lintel_bottom := (g.y - g.x) + (3.6 if length > cs else 2.6)
 	var lintel := height - lintel_bottom
 	_add(_box(Vector3(opening, lintel, depth)), stone, Transform3D(basis, origin + basis * Vector3(0, lintel_bottom + lintel / 2.0, 0)))
-	var merlon := _box(Vector3(0.9, 0.9, 1.0))
-	var n := maxi(1, int(length / 1.8))
-	for m in n:
-		var mx := -length / 2.0 + (m + 0.5) * length / n
-		_add(merlon, stone, Transform3D(basis, origin + basis * Vector3(mx, height + 0.45, 0)))
+	# Battlements along the front and back edges, one merlon per square like the walls.
+	# A gate's ends stay open so the wall-walk runs across it; a gatehouse rises above
+	# the wall, so its ends get battlements too.
+	var parapet_y := height + PARAPET_HEIGHT / 2.0
+	var merlon_y := height + PARAPET_HEIGHT + MERLON.y / 2.0
+	var squares := int(round(length / cs))
+	for side in [-1.0, 1.0]:
+		var pz: float = side * (depth / 2.0 - PARAPET_THICKNESS / 2.0)
+		_add(_box(Vector3(length, PARAPET_HEIGHT, PARAPET_THICKNESS)), stone, Transform3D(basis, origin + basis * Vector3(0, parapet_y, pz)))
+		for k in squares:
+			var mx := -length / 2.0 + (k + 0.5) * cs
+			_add(_box(MERLON), stone, Transform3D(basis, origin + basis * Vector3(mx, merlon_y, pz)))
+	if tall:
+		var ends := int(round(depth / cs))
+		for side in [-1.0, 1.0]:
+			var px: float = side * (length / 2.0 - PARAPET_THICKNESS / 2.0)
+			_add(_box(Vector3(PARAPET_THICKNESS, PARAPET_HEIGHT, depth)), stone, Transform3D(basis, origin + basis * Vector3(px, parapet_y, 0)))
+			for k in ends:
+				var mz := -depth / 2.0 + (k + 0.5) * cs
+				_add(_box(Vector3(MERLON.z, MERLON.y, MERLON.x)), stone, Transform3D(basis, origin + basis * Vector3(px, merlon_y, mz)))
 	# Two door leaves, swung open inwards from the pillars.
 	var door_h := lintel_bottom - (g.y - g.x) - 0.2
 	var leaf := _box(Vector3(opening / 2.0, door_h, 0.12))
