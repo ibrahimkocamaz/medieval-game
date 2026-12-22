@@ -96,9 +96,7 @@ void fragment() {
 	vec2 cf = wpos.xz / cell_size;
 	float px = max(fwidth(cf.x), fwidth(cf.y));
 	ivec2 c = ivec2(floor(cf));
-	// Slight wobble so outlines look hand-drawn rather than computer-perfect.
-	vec2 wob = (vec2(vnoise(cf * 0.9), vnoise(cf * 0.9 + 31.7)) - 0.5) * 0.08;
-	vec2 f = cf + wob - vec2(c);
+	vec2 f = fract(cf);  // position inside the square, 0..1
 	vec4 col = vec4(0.0);
 
 	// Squared paper: every square, and a stronger line every 8 squares (16 m).
@@ -108,7 +106,7 @@ void fragment() {
 	vec2 g8 = abs(fract(cf / 8.0 + 0.5) - 0.5) * 8.0 / px;
 	col = over(col, INK, (1.0 - clamp(min(g8.x, g8.y) - 0.6, 0.0, 1.0)) * 0.32);
 
-	float lw = max(0.07, px * 1.1);
+	float lw = px * 1.3;  // outlines keep the same thickness on screen at any zoom
 
 	if (struct_at(c) > 0) {
 		col = over(col, vec3(0.55, 0.5, 0.45), 0.6);
@@ -175,7 +173,7 @@ void fragment() {
 		if (!hovered(c + ivec2(1, 0))) { e = min(e, 1.0 - f.x); }
 		if (!hovered(c + ivec2(0, -1))) { e = min(e, f.y); }
 		if (!hovered(c + ivec2(0, 1))) { e = min(e, 1.0 - f.y); }
-		col = over(col, hover_color.rgb, ink_line(e, px * 1.5, px));
+		col = over(col, hover_color.rgb, ink_line(e, px * 1.6, px));
 	}
 
 	ALBEDO = col.rgb;
