@@ -61,14 +61,21 @@ func _rebuild() -> void:
 	_labels.clear()
 	var t := territory
 	var pieces := {}  # piece id -> {"plan", "cells"}
-	var loose_gates := {}  # from older saves, without a piece id
-	var loose_towers := {}
+	var gates := {}  # every finished gate square; touching ones are drawn as one gate
+	var tall_gates := {}  # squares of gatehouses
+	var loose_towers := {}  # from older saves, without a piece id
 	for i in t.plans.size():
 		var p := t.plans[i]
 		if not p in Territory.PIECE_PLANS:
 			continue
 		var c := t.cell_of(i)
 		var id := t.building_of(i)
+		if p == Territory.Plan.GATE:
+			if t.is_built(i):
+				gates[c] = true
+				if id != 0 and t.pieces.has(id) and Blueprints.CATALOG.get(t.pieces[id].preset, {}).get("tall", false):
+					tall_gates[c] = true
+			continue
 		if id != 0 and t.pieces.has(id):
 			if not pieces.has(id):
 				pieces[id] = {"plan": p, "cells": [], "built": true}
@@ -77,8 +84,6 @@ func _rebuild() -> void:
 			continue
 		if not t.is_built(i):
 			continue
-		elif p == Territory.Plan.GATE:
-			loose_gates[c] = true
 		elif p == Territory.Plan.TOWER:
 			loose_towers[c] = true
 	for id in pieces:
@@ -91,13 +96,17 @@ func _rebuild() -> void:
 		if not piece.built:
 			continue  # WallView shows it rising while under construction
 		match piece.plan:
-			Territory.Plan.GATE:
-				_build_gate(piece.cells, _gate_is_horizontal(piece.cells), blueprint.get("tall", false))
 			Territory.Plan.TOWER:
 				_build_tower(piece.cells, blueprint.get("shape", ""), Blueprints.flat_side(record.rot))
 			_:
 				_build_building(id, piece.cells)
-	_build_loose_gates(loose_gates)
+	# Gates placed side by side or one behind the other (e.g. two in a wall two squares
+	# thick) join into a single gate that goes right through the wall.
+	for group in _groups(gates):
+		var tall := false
+		for c in group:
+			tall = tall or tall_gates.has(c)
+		_build_gate(group, _gate_is_horizontal(group), tall)
 	for group in _groups(loose_towers):
 		_build_tower(group, "", Vector2i.ZERO)
 
@@ -188,33 +197,19 @@ func _rect_centre(r: Rect2i) -> Vector2:
 # a block over the opening with battlements, and two wooden doors standing open
 # (swung inwards, as castle gates open).
 
-## A gate's long side runs along the wall; a one-square postern follows the wall next to it.
+## Which way a gate runs: along the wall it is set in (walls touching its left/right
+## ends mean the wall runs east-west). Without walls around it, along its longer side.
 func _gate_is_horizontal(cells: Array) -> bool:
 	var r := _bounds(cells)
-	if r.size.x != r.size.y:
-		return r.size.x > r.size.y
-	var c: Vector2i = cells[0]
-	return _is_wallish(c + Vector2i.LEFT) or _is_wallish(c + Vector2i.RIGHT)
-
-
-## Gates from older saves had no piece id: group touching squares along the wall.
-func _build_loose_gates(cells: Dictionary) -> void:
-	var done := {}
-	for c in cells:
-		if done.has(c):
-			continue
-		var horizontal := _is_wallish(c + Vector2i.LEFT) or _is_wallish(c + Vector2i.RIGHT)
-		var step := Vector2i.RIGHT if horizontal else Vector2i.DOWN
-		var first: Vector2i = c
-		while cells.has(first - step):
-			first -= step
-		var run := []
-		var k: Vector2i = first
-		while cells.has(k):
-			run.append(k)
-			done[k] = true
-			k += step
-		_build_gate(run, horizontal, false)
+	var ends_x := 0
+	var ends_y := 0
+	for y in range(r.position.y, r.end.y):
+		ends_x += int(_is_wallish(Vector2i(r.position.x - 1, y))) + int(_is_wallish(Vector2i(r.end.x, y)))
+	for x in range(r.position.x, r.end.x):
+		ends_y += int(_is_wallish(Vector2i(x, r.position.y - 1))) + int(_is_wallish(Vector2i(x, r.end.y)))
+	if ends_x != ends_y:
+		return ends_x > ends_y
+	return r.size.x >= r.size.y
 
 
 func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:

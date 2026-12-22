@@ -166,10 +166,38 @@ func _footprint(c: Vector2i) -> Array[Vector2i]:
 	return cells
 
 
+## The squares a piece would really take. A gate set into a wall more than one square
+## thick reaches right through it, so the passage is never blocked by the rest of the wall.
+func _piece_cells(c: Vector2i) -> Array[Vector2i]:
+	var cells := _footprint(c)
+	if tool != Tool.GATE:
+		return cells
+	var r := Rect2i(cells[0], Vector2i.ONE)
+	for k in cells:
+		r = r.expand(k).expand(k + Vector2i.ONE)
+	var along_x := r.size.x > r.size.y
+	if r.size.x == r.size.y:  # a one-square postern: follow the wall beside it
+		along_x = _is_wall(cells[0] + Vector2i.LEFT) or _is_wall(cells[0] + Vector2i.RIGHT)
+	var out := cells.duplicate()
+	for dir in ([Vector2i.UP, Vector2i.DOWN] if along_x else [Vector2i.LEFT, Vector2i.RIGHT]):
+		for step in range(1, 4):
+			var row: Array[Vector2i] = []
+			for k in cells:
+				row.append(k + dir * step)
+			if not row.all(_is_wall):
+				break
+			out.append_array(row)
+	return out
+
+
+func _is_wall(c: Vector2i) -> bool:
+	return territory.in_bounds(c) and territory.plans[territory.cell_index(c)] == Territory.Plan.WALL
+
+
 func _place() -> void:
 	var key := current_blueprint()
 	var plan: int = TOOL_PLANS[tool]
-	var cells := _footprint(mouse_cell())
+	var cells := _piece_cells(mouse_cell())
 	if not territory.can_place(cells, plan):
 		message.emit("Can't build there")
 		return
@@ -313,7 +341,7 @@ func _process(_delta: float) -> void:
 	var cs := Territory.CELL_SIZE
 	if placing() and not _stroke_active:
 		var key := current_blueprint()
-		var cells := _footprint(mouse_cell())
+		var cells := _piece_cells(mouse_cell())
 		var ok := territory.can_place(cells, TOOL_PLANS[tool])
 		var color: Color = TOOL_COLORS[tool] if ok else BLOCKED_COLOR
 		if tool == Tool.TOWER:
