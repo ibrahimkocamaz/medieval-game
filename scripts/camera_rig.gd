@@ -49,9 +49,15 @@ func is_flat() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			view_height = clampf(view_height * 0.88, MIN_VIEW, MAX_VIEW)
+			_zoom(0.88)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			view_height = clampf(view_height / 0.88, MIN_VIEW, MAX_VIEW)
+			_zoom(1.0 / 0.88)
+	elif event is InputEventPanGesture:
+		# Two-finger scroll on a Mac trackpad.
+		_zoom(pow(1.03, event.delta.y))
+	elif event is InputEventMagnifyGesture:
+		# Pinch on a trackpad.
+		_zoom(1.0 / event.factor)
 	elif event is InputEventMouseMotion:
 		var middle: bool = event.button_mask & MOUSE_BUTTON_MASK_MIDDLE
 		var right: bool = event.button_mask & MOUSE_BUTTON_MASK_RIGHT
@@ -63,6 +69,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif not planning and (middle or right):
 			yaw -= event.relative.x * 0.006
 			pitch = clampf(pitch + event.relative.y * 0.005, MIN_PITCH, MAX_PITCH)
+
+
+func _zoom(factor: float) -> void:
+	view_height = clampf(view_height * factor, MIN_VIEW, MAX_VIEW)
 
 
 func _effective_yaw() -> float:
@@ -93,11 +103,21 @@ func _move(delta: float) -> void:
 		dir.x -= 1
 	var speed := view_height * (1.6 if Input.is_key_pressed(KEY_SHIFT) else 0.7)
 	target += (_forward() * dir.y + _right() * dir.x) * speed * delta
+	# Keyboard zoom: - and = (the + key), works without a mouse wheel.
+	if Input.is_physical_key_pressed(KEY_EQUAL) or Input.is_physical_key_pressed(KEY_KP_ADD):
+		_zoom(pow(0.25, delta))
+	if Input.is_physical_key_pressed(KEY_MINUS) or Input.is_physical_key_pressed(KEY_KP_SUBTRACT):
+		_zoom(pow(4.0, delta))
 	if not planning:
 		if Input.is_physical_key_pressed(KEY_Q):
 			yaw += 1.6 * delta
 		if Input.is_physical_key_pressed(KEY_E):
 			yaw -= 1.6 * delta
+		# Tilt with R/F (trackpads have no middle button).
+		if Input.is_physical_key_pressed(KEY_R):
+			pitch = clampf(pitch + 1.2 * delta, MIN_PITCH, MAX_PITCH)
+		if Input.is_physical_key_pressed(KEY_F):
+			pitch = clampf(pitch - 1.2 * delta, MIN_PITCH, MAX_PITCH)
 	var w := territory.world_size()
 	target.x = clampf(target.x, 0.0, w)
 	target.z = clampf(target.z, 0.0, w)

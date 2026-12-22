@@ -127,11 +127,11 @@ func refresh() -> void:
 	if planning:
 		lines.append("Left drag: draw    Right drag: erase")
 		lines.append("Shift + drag: straight line")
-		lines.append("Middle drag / WASD: move map    Wheel: zoom")
+		lines.append("Middle drag / WASD: move map    Scroll, pinch or - +: zoom")
 		lines.append("[ ]: brush size    Ctrl+Z: undo")
 	else:
 		lines.append("WASD: move    Q/E or right drag: rotate")
-		lines.append("Wheel: zoom    Middle drag: tilt")
+		lines.append("Scroll, pinch or - +: zoom    R/F: tilt")
 	lines.append("Tab: %s" % ("back to the land" if planning else "open the planning table"))
 	info.text = "\n".join(lines)
 	mode_button.text = "Leave planning table  (Tab)" if planning else "Planning table  (Tab)"
