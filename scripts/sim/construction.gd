@@ -12,12 +12,20 @@ const COST := {  # per square: worker-days of labour and materials (PROPOSED)
 	Territory.Plan.WALL: {"days": 6.0, "stone": 12.0, "timber": 1.0},
 	Territory.Plan.ROAD: {"days": 0.6},
 	Territory.Plan.FIELD: {"days": 0.25},
+	Territory.Plan.GATE: {"days": 8.0, "stone": 10.0, "timber": 4.0},
+	Territory.Plan.TOWER: {"days": 9.0, "stone": 18.0, "timber": 1.0},
+	Territory.Plan.BUILDING: {"days": 3.0, "stone": 2.0, "timber": 4.0},
 }
+## Pieces drawn in 3D by WallView; it rebuilds when one of these starts or finishes.
+const STRUCTURE_PLANS := [Territory.Plan.WALL, Territory.Plan.GATE, Territory.Plan.TOWER, Territory.Plan.BUILDING]
 const MATERIALS := ["stone", "timber"]
 const DEMOLISH_DAYS := {  # worker-days to tear one square down (PROPOSED)
 	Territory.Plan.WALL: 2.0,
 	Territory.Plan.ROAD: 0.3,
 	Territory.Plan.FIELD: 0.1,
+	Territory.Plan.GATE: 2.5,
+	Territory.Plan.TOWER: 3.0,
+	Territory.Plan.BUILDING: 1.0,
 }
 const SALVAGE := 0.5  # share of the materials that comes back when demolishing
 
@@ -102,7 +110,7 @@ func tick(dt_days: float) -> void:
 				estate.stock[m] -= cost.get(m, 0.0) * dp
 			var before: float = t.progress[i]
 			t.set_progress(i, before + dp)
-			if p.type == Territory.Plan.WALL and (before == 0.0 or t.is_built(i)):
+			if p.type in STRUCTURE_PLANS and (before == 0.0 or t.is_built(i)):
 				wall_sites_changed.emit()
 			free -= crew
 			p.workers += crew
@@ -140,7 +148,7 @@ func _demolish(p: Dictionary, dt_days: float, free: int) -> int:
 			estate.stock[m] += COST[type].get(m, 0.0) * dp * SALVAGE
 		var before: float = t.progress[i]
 		t.set_progress(i, before - dp)
-		if type == Territory.Plan.WALL and before >= 1.0:
+		if type in STRUCTURE_PLANS and before >= 1.0:
 			wall_sites_changed.emit()
 		if t.progress[i] <= 0.0:
 			t.finish_demolition(i)

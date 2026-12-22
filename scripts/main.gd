@@ -25,6 +25,7 @@ var _textures := {}
 @onready var plan_markers = $PlanMarkers
 @onready var manor = $Manor
 @onready var wall_view = $WallView
+@onready var structure_view = $StructureView
 @onready var worker_view = $WorkerView
 @onready var build_mode = $BuildMode
 @onready var ui = $UI
@@ -40,6 +41,8 @@ func _ready() -> void:
 	_make_texture("project_tex", territory.project_bytes, Image.FORMAT_RG8)
 	_make_texture("struct_tex", territory.structures, Image.FORMAT_R8)
 	_make_texture("demolish_tex", territory.demolish, Image.FORMAT_R8)
+	_make_texture("building_tex", territory.building_bytes, Image.FORMAT_RG8)
+	_make_texture("btype_tex", territory.building_type_bytes, Image.FORMAT_R8)
 
 	_setup_world()
 	terrain_view.build(territory, _textures)
@@ -47,6 +50,7 @@ func _ready() -> void:
 	manor.build(territory)
 	plan_markers.setup(territory)
 	wall_view.setup(territory, construction)
+	structure_view.setup(territory, construction)
 	worker_view.setup(territory, construction)
 	var start := territory.cell_center(territory.manor_rect.get_center())
 	rig.setup(territory, start + Vector3(0, 0, 20))
@@ -118,6 +122,7 @@ func _process(delta: float) -> void:
 	# Fog would wash out the far-away planning camera, so it fades with the paper.
 	environment.fog_density = FOG_DENSITY * pow(1.0 - rig.eased, 3.0)
 	plan_markers.visible = rig.eased < 0.5
+	structure_view.labels_visible = rig.eased > 0.85
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -161,6 +166,8 @@ func _on_plans_changed() -> void:
 	_update_texture("project_tex", territory.project_bytes)
 	_update_texture("progress_tex", territory.progress_bytes)
 	_update_texture("demolish_tex", territory.demolish)
+	_update_texture("building_tex", territory.building_bytes)
+	_update_texture("btype_tex", territory.building_type_bytes)
 	plan_markers.rebuild()
 	ui.refresh()
 

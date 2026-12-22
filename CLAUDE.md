@@ -24,7 +24,13 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   manor, forests, river on the east, mountains to the north. Same seed (1066) = same land.
 - 3D view: orbit/zoom/pan (trackpad scroll + pinch + -/= keys too). Tab folds the camera into the
   orthographic paper-filter planning view.
-- Planning tools: Wall, Road, Field (rectangle), Erase; brush size; Shift = straight line; undo.
+- Planning tools (keys 1-8): Wall, Gate, Tower, Building, Road, Field, Erase, Demolish; brush; Shift line; undo.
+- Step 3: gates (paint into a wall; pillars + lintel + doors open inwards), towers (round alone,
+  half-round when touching a wall on exactly one side), buildings: drag any shape, then choose the type
+  (Ibrahim: outline first, type after). Types: House, Barracks, Storehouse, Workshop, Hall, Chapel
+  (a test set; Ibrahim: add anything later). Drag from a building to extend it; click one to change type.
+  Gates/towers may replace built wall squares. Buildings are split into rectangles, each with a pitched roof.
+  Ink labels with the type are shown on the planning table (Label3D in StructureView).
 - Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
   highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).
 - Time: Pause/1x/3x/10x (Space pauses). Stone/timber stock, no production yet.
@@ -43,7 +49,8 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 ## Architecture
 - scripts/territory/territory.gd: land + plans + build progress + orders. The ONLY world data.
 - scripts/sim/estate.gd: calendar, workers, stores. scripts/sim/construction.gd: building rules.
-- scripts/views/*: terrain (+ water, planning overlay), forest, stakes, walls, workers, manor.
+- scripts/views/*: terrain (+ water, planning overlay), forest, stakes, walls (+ anything under
+  construction), structures (finished gates/towers/buildings + labels), workers, manor.
 - scripts/camera_rig.gd: camera; its `eased` value drives the global shader parameter
   `paper_mix` (0 = 3D look, 1 = paper look) used by every shader.
 - scripts/build_mode.gd: painting tools. scripts/ui/hud.gd: UI. main.gd wires it all.
@@ -54,7 +61,7 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 ## Next steps (PROPOSED)
 1. Ibrahim playtests step 2a; tune speeds and costs.
 2. Step 2b: woodcutters and a quarry so timber/stone are produced (trees really disappear).
-3. More plan types (gates, towers, half-round pieces, buildings drawn as outlines).
+3. Building uses: houses limit population, barracks house soldiers, storehouses hold goods.
 4. Then threat/raids, the neighbourhood map, dynasty, wider world.
 
 ## Working rules

@@ -1,6 +1,8 @@
 extends Node3D
 ## Stone walls rising out of the ground as they are built, with wooden scaffolding
 ## around squares that are still under construction and battlements once finished.
+## Gates, towers and buildings also rise as plain blocks here while under construction;
+## once finished, StructureView draws their real shape.
 
 const WallShader := preload("res://shaders/wall.gdshader")
 const WALL_HEIGHT := 5.0
@@ -70,8 +72,11 @@ func _rebuild() -> void:
 	_index.clear()
 	var t := territory
 	for i in t.plans.size():
-		if t.plans[i] != Territory.Plan.WALL or t.progress[i] <= 0.0:
+		var p := t.plans[i]
+		if t.progress[i] <= 0.0 or not p in Construction.STRUCTURE_PLANS:
 			continue
+		if p != Territory.Plan.WALL and t.is_built(i):
+			continue  # finished gates, towers and buildings: StructureView
 		_index[i] = walls.size()
 		walls.append(_wall_transform(i))
 		var c := t.cell_of(i)

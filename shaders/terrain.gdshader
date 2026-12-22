@@ -11,10 +11,12 @@ uniform sampler2D ground_tex : source_color, filter_linear, repeat_disable;
 varying vec3 wpos;
 varying vec3 wnormal;
 
+// Plan numbers match Territory.Plan: 1 wall, 2 road, 3 field, 5 gate, 6 tower, 7 building.
 vec3 plan_tint(int p) {
-	if (p == 1) { return vec3(0.55, 0.5, 0.45); }
 	if (p == 2) { return vec3(0.55, 0.42, 0.28); }
-	return vec3(0.62, 0.58, 0.25);
+	if (p == 3) { return vec3(0.62, 0.58, 0.25); }
+	if (p == 7) { return vec3(0.6, 0.45, 0.3); }
+	return vec3(0.55, 0.5, 0.45);
 }
 
 void vertex() {
@@ -37,10 +39,10 @@ void fragment() {
 		float mark = 1.0 - paper_mix;
 		float built = progress_at(c);
 		vec2 f = fract(cf);
-		if (p == 1) {  // wall: trampled building site under the wall
+		if (p == 2 || p == 5) {  // road, or the passage through a gate: packed dirt
+			base = mix(base, vec3(0.5, 0.4, 0.28) * (0.85 + 0.3 * n), p == 5 ? step(0.001, built) : built);
+		} else if (p != 3) {  // walls, towers, buildings: trampled building site
 			base = mix(base, vec3(0.4, 0.34, 0.26) * (0.85 + 0.3 * n), step(0.001, built));
-		} else if (p == 2) {  // road: packed dirt
-			base = mix(base, vec3(0.5, 0.4, 0.28) * (0.85 + 0.3 * n), built);
 		} else {  // field: ploughed furrows
 			float furrow = 0.5 + 0.5 * sin(cf.x * 6.2832 * 3.0);
 			base = mix(base, vec3(0.34, 0.25, 0.16) * (0.75 + 0.35 * furrow), built);

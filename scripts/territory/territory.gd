@@ -11,10 +11,14 @@ signal plans_changed
 signal projects_changed
 
 enum Ground { GRASS, FOREST, WATER, ROCK, SAND }
-enum Plan { NONE, WALL, ROAD, FIELD, DEMOLISH }  # DEMOLISH is only an order type, never stored in `plans`
+enum Plan { NONE, WALL, ROAD, FIELD, DEMOLISH, GATE, TOWER, BUILDING }  # DEMOLISH is only an order type, never stored in `plans`
 
 const CELL_SIZE := 2.0  # metres per grid square (PROPOSED, see docs)
-const PLAN_NAMES := {Plan.WALL: "Wall", Plan.ROAD: "Road", Plan.FIELD: "Field", Plan.DEMOLISH: "Demolition"}
+const PLAN_NAMES := {Plan.WALL: "Wall", Plan.ROAD: "Road", Plan.FIELD: "Field", Plan.DEMOLISH: "Demolition",
+		Plan.GATE: "Gate", Plan.TOWER: "Tower", Plan.BUILDING: "Building"}
+const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD, Plan.FIELD]
+## Building types the lord can choose after drawing a building's outline (a test set; add freely).
+const BUILDING_TYPES := ["House", "Barracks", "Storehouse", "Workshop", "Hall", "Chapel"]
 
 var size := 256  # squares per side
 var map_seed := 0
@@ -27,6 +31,8 @@ var progress := PackedFloat32Array()  # size^2, 0 = only planned ... 1 = built
 var progress_bytes := PackedByteArray()  # the same progress as 0-255, for the GPU
 var project_bytes := PackedByteArray()  # 2 bytes per square: id of the order it belongs to
 var demolish := PackedByteArray()  # size^2, 1 = marked to be torn down
+var building_bytes := PackedByteArray()  # 2 bytes per square: which building it is part of
+var building_type_bytes := PackedByteArray()  # size^2, building type + 1 (0 = not a building), for the GPU
 var progress_dirty := false  # set when progress changed and the GPU copy needs updating
 var manor_rect := Rect2i()
 
@@ -34,6 +40,8 @@ var projects: Array[Dictionary] = []  # orders in priority order
 var next_project_id := 1
 var name_counters := {}  # per plan type, for names like "Wall 3"
 var _removed_projects := {}  # id -> order, so undo can bring an order back
+var buildings := {}  # building id -> {"type": index into BUILDING_TYPES}
+var next_building_id := 1
 
 
 func init_plan_data() -> void:
@@ -48,6 +56,10 @@ func init_plan_data() -> void:
 	project_bytes.fill(0)
 	demolish.resize(cells)
 	demolish.fill(0)
+	building_bytes.resize(cells * 2)
+	building_bytes.fill(0)
+	building_type_bytes.resize(cells)
+	building_type_bytes.fill(0)
 
 
 # --- Geometry ----------------------------------------------------------------------
@@ -125,8 +137,13 @@ func can_plan(c: Vector2i, plan: int) -> bool:
 	if not in_bounds(c):
 		return false
 	var i := cell_index(c)
-	if structures[i] != 0 or is_built(i):
-		return false  # demolishing comes later
+	if structures[i] != 0:
+		return false
+	if is_built(i):
+		# Built things must be demolished first, except that gates and towers
+		# can be set straight into a wall.
+		if not (plans[i] == Plan.WALL and (plan == Plan.GATE or plan == Plan.TOWER)):
+			return false
 	if plan == Plan.NONE:
 		return true
 	if ground[i] == Ground.WATER:
@@ -154,7 +171,7 @@ func get_project(id: int) -> Dictionary:
 	return {}
 
 
-## Undo records are {square: [plan, order, progress before, progress after, demolish mark before]}.
+## Undo records are {square: [plan, order, progress before, progress after, demolish mark before, building]}.
 
 ## The order a stroke paints into. If it already finished while the mouse was still
 ## dragging (e.g. when building instantly), it is brought back so the stroke can continue.
@@ -169,7 +186,8 @@ func _live_project(id: int) -> Dictionary:
 
 
 ## Sets the plan on many squares at once. Returns an undo record.
-func paint(cells: Array[Vector2i], plan: int, project_id: int = 0) -> Dictionary:
+## building_id: for Plan.BUILDING, the building these squares become part of.
+func paint(cells: Array[Vector2i], plan: int, project_id: int = 0, building_id: int = 0) -> Dictionary:
 	var changed := {}
 	var project := _live_project(project_id)
 	for c in cells:
@@ -177,11 +195,13 @@ func paint(cells: Array[Vector2i], plan: int, project_id: int = 0) -> Dictionary
 			continue
 		var i := cell_index(c)
 		var new_id := project_id if plan != Plan.NONE else 0
-		if plans[i] == plan and project_of(i) == new_id:
+		var new_building := building_id if plan == Plan.BUILDING else 0
+		if plans[i] == plan and project_of(i) == new_id and building_of(i) == new_building:
 			continue
-		changed[i] = [plans[i], project_of(i), progress[i], 0.0, demolish[i]]
+		changed[i] = [plans[i], project_of(i), progress[i], 0.0, demolish[i], building_of(i)]
 		plans[i] = plan
 		_set_project_of(i, new_id)
+		_set_building_of(i, new_building)
 		set_progress(i, 0.0)
 		demolish[i] = 0
 		if not project.is_empty():
@@ -208,7 +228,7 @@ func mark_demolish(cells: Array[Vector2i], project_id: int) -> Dictionary:
 		if not can_demolish(c):
 			continue
 		var i := cell_index(c)
-		changed[i] = [plans[i], project_of(i), progress[i], progress[i], 0]
+		changed[i] = [plans[i], project_of(i), progress[i], progress[i], 0, building_of(i)]
 		_set_project_of(i, project_id)
 		demolish[i] = 1
 		project.cells.append(i)
@@ -221,6 +241,7 @@ func mark_demolish(cells: Array[Vector2i], project_id: int) -> Dictionary:
 func finish_demolition(i: int, notify := true) -> void:
 	plans[i] = Plan.NONE
 	demolish[i] = 0
+	_set_building_of(i, 0)
 	set_progress(i, 0.0)
 	if notify:
 		plans_changed.emit()
@@ -236,6 +257,7 @@ func restore(changes: Dictionary, force := false) -> void:
 		_set_project_of(i, old[1])
 		set_progress(i, old[2])
 		demolish[i] = old[4]
+		_set_building_of(i, old[5])
 		if old[1] != 0:
 			var p := get_project(old[1])
 			if p.is_empty() and _removed_projects.has(old[1]):
@@ -359,12 +381,53 @@ func _drop_project(p: Dictionary) -> void:
 
 ## {plan type: Vector2i(planned but unbuilt, built)}
 func count_plans() -> Dictionary:
-	var counts := {Plan.WALL: Vector2i.ZERO, Plan.ROAD: Vector2i.ZERO, Plan.FIELD: Vector2i.ZERO}
+	var counts := {}
+	for plan in BUILT_PLANS:
+		counts[plan] = Vector2i.ZERO
 	for i in plans.size():
 		var p := plans[i]
 		if p != Plan.NONE:
 			counts[p] += Vector2i(0, 1) if progress[i] >= 1.0 else Vector2i(1, 0)
 	return counts
+
+
+# --- Buildings --------------------------------------------------------------------
+# A building is a group of BUILDING squares sharing a building id. Its shape is whatever
+# the lord drew; its type (House, Barracks, ...) is chosen afterwards and can be changed.
+
+func building_of(i: int) -> int:
+	return building_bytes[i * 2] | (building_bytes[i * 2 + 1] << 8)
+
+
+func _set_building_of(i: int, id: int) -> void:
+	building_bytes[i * 2] = id & 0xFF
+	building_bytes[i * 2 + 1] = (id >> 8) & 0xFF
+	building_type_bytes[i] = int(buildings[id].type) + 1 if id != 0 and buildings.has(id) else 0
+
+
+func building_at(c: Vector2i) -> int:
+	return building_of(cell_index(c)) if in_bounds(c) and plans[cell_index(c)] == Plan.BUILDING else 0
+
+
+func create_building(type: int = 0) -> int:
+	var id := next_building_id
+	next_building_id += 1
+	buildings[id] = {"type": type}
+	return id
+
+
+func set_building_type(id: int, type: int) -> void:
+	if not buildings.has(id):
+		return
+	buildings[id].type = type
+	for i in plans.size():
+		if plans[i] == Plan.BUILDING and building_of(i) == id:
+			building_type_bytes[i] = type + 1
+	plans_changed.emit()
+
+
+func building_type_name(id: int) -> String:
+	return BUILDING_TYPES[buildings[id].type] if buildings.has(id) else "Building"
 
 
 # --- Saving --------------------------------------------------------------------------
@@ -383,6 +446,8 @@ func save_data() -> Dictionary:
 		"progress": Marshalls.raw_to_base64(progress.to_byte_array()),
 		"project_map": Marshalls.raw_to_base64(project_bytes),
 		"demolish": Marshalls.raw_to_base64(demolish),
+		"building_map": Marshalls.raw_to_base64(building_bytes),
+		"buildings": buildings, "next_building_id": next_building_id,
 		"projects": orders, "next_project_id": next_project_id, "name_counters": name_counters,
 	}
 
@@ -403,6 +468,14 @@ func load_data(data: Dictionary) -> bool:
 	project_bytes = Marshalls.base64_to_raw(str(data.project_map))
 	if data.has("demolish"):
 		demolish = Marshalls.base64_to_raw(str(data.demolish))
+	if data.has("building_map"):
+		building_bytes = Marshalls.base64_to_raw(str(data.building_map))
+		next_building_id = int(data.next_building_id)
+		for key in data.buildings:
+			buildings[int(key)] = {"type": int(data.buildings[key].type)}
+		for i in plans.size():
+			var b := building_of(i)
+			building_type_bytes[i] = int(buildings[b].type) + 1 if b != 0 and buildings.has(b) else 0
 	next_project_id = int(data.next_project_id)
 	for key in data.name_counters:
 		name_counters[int(key)] = int(data.name_counters[key])

@@ -7,6 +7,8 @@ render_mode unshaded, depth_test_disabled, depth_draw_never, cull_back, shadows_
 
 global uniform float paper_mix;
 uniform sampler2D struct_tex : filter_nearest, repeat_disable;
+uniform sampler2D building_tex : filter_nearest, repeat_disable;  // building id, 2 bytes
+uniform sampler2D btype_tex : filter_nearest, repeat_disable;  // building type + 1
 uniform vec4 hover_rect = vec4(-10.0, -10.0, -11.0, -11.0);  // first and last square (x0, y0, x1, y1)
 uniform vec4 hover_color : source_color = vec4(0.3, 0.2, 0.1, 1.0);
 
@@ -28,6 +30,37 @@ float struct_edge(ivec2 c, vec2 f) {
 	if (struct_at(c + ivec2(0, -1)) == 0) { d = min(d, f.y); }
 	if (struct_at(c + ivec2(0, 1)) == 0) { d = min(d, 1.0 - f.y); }
 	return d;
+}
+
+int building_at(ivec2 c) {
+	if (c.x < 0 || c.y < 0 || c.x >= int(map_cells) || c.y >= int(map_cells) || plan_at(c) != 7) {
+		return 0;
+	}
+	vec2 rg = texelFetch(building_tex, c, 0).rg;
+	return int(rg.r * 255.0 + 0.5) + int(rg.g * 255.0 + 0.5) * 256;
+}
+
+float building_edge(ivec2 c, vec2 f, int b) {
+	float d = 10.0;
+	if (building_at(c + ivec2(-1, 0)) != b) { d = min(d, f.x); }
+	if (building_at(c + ivec2(1, 0)) != b) { d = min(d, 1.0 - f.x); }
+	if (building_at(c + ivec2(0, -1)) != b) { d = min(d, f.y); }
+	if (building_at(c + ivec2(0, 1)) != b) { d = min(d, 1.0 - f.y); }
+	return d;
+}
+
+bool wallish(int p) {
+	return p == 1 || p == 5 || p == 6;
+}
+
+// Wash colour per building type (order of Territory.BUILDING_TYPES).
+vec3 building_color(int type) {
+	if (type == 1) { return vec3(0.62, 0.3, 0.24); }  // barracks
+	if (type == 2) { return vec3(0.55, 0.45, 0.3); }  // storehouse
+	if (type == 3) { return vec3(0.72, 0.55, 0.28); }  // workshop
+	if (type == 4) { return vec3(0.42, 0.38, 0.52); }  // hall
+	if (type == 5) { return vec3(0.4, 0.48, 0.62); }  // chapel
+	return vec3(0.8, 0.6, 0.32);  // house
 }
 
 vec4 over(vec4 base, vec3 c, float a) {
@@ -92,6 +125,28 @@ void fragment() {
 		col = over(col, green, mix(0.15, 0.45, built));
 		col = over(col, green * mix(1.0, 0.6, built), hatch(cf.x, 3.0, 0.03, px) * mix(0.4, 0.8, built));
 		col = over(col, green * 0.65, ink_line(plan_edge(c, f, p), lw, px));
+	} else if (p == 5) {  // gate: stone pillars at the ends of the opening, doors across the middle
+		vec3 wall_ink = vec3(0.45, 0.16, 0.1);
+		bool horiz = wallish(plan_at(c + ivec2(-1, 0))) || wallish(plan_at(c + ivec2(1, 0)));
+		ivec2 axis = horiz ? ivec2(1, 0) : ivec2(0, 1);
+		float a = horiz ? f.x : f.y;
+		float across = horiz ? f.y : f.x;
+		bool pillar = (plan_at(c - axis) != 5 && a < 0.25) || (plan_at(c + axis) != 5 && a > 0.75);
+		col = over(col, vec3(0.7, 0.53, 0.32), mix(0.15, 0.35, built));
+		col = over(col, wall_ink, pillar ? mix(0.35, 0.9, built) : 0.0);
+		col = over(col, INK, ink_line(abs(across - 0.5), lw * 0.7, px) * (pillar ? 0.0 : 0.7));
+		col = over(col, INK, ink_line(min(across, 1.0 - across), lw * 1.2, px) * (pillar ? 1.0 : 0.35));
+	} else if (p == 6) {  // tower: dark cross-hatched stone, thick outline
+		vec3 tower_ink = vec3(0.32, 0.12, 0.08);
+		col = over(col, tower_ink, mix(0.3, 0.8, built));
+		col = over(col, tower_ink, max(hatch(cf.x + cf.y, 3.0, 0.04, px), hatch(cf.x - cf.y, 3.0, 0.04, px)) * 0.7);
+		col = over(col, INK, ink_line(plan_edge(c, f, p), lw * 2.0, px));
+	} else if (p == 7) {  // building: wash in its type's colour, ink outline of the whole building
+		int b = building_at(c);
+		vec3 tint = building_color(int(texelFetch(btype_tex, c, 0).r * 255.0 + 0.5) - 1);
+		col = over(col, tint, mix(0.25, 0.6, built));
+		col = over(col, tint * 0.6, hatch(cf.x - cf.y, 2.0, 0.03, px) * mix(0.5, 0.25, built));
+		col = over(col, INK, ink_line(building_edge(c, f, b), lw * 1.6, px));
 	}
 	if (p > 0 && marked_for_demolition(c)) {  // red cross over things to tear down
 		vec3 red = vec3(0.75, 0.1, 0.06);

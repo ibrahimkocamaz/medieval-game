@@ -1,4 +1,4 @@
-MEDIEVAL WORLD - step 2a: plans get built
+MEDIEVAL WORLD - step 3: gates, towers and buildings
 
 HOW TO RUN
 Godot > Import > choose project.godot in this folder > Import & Edit > press F5 (or the play button).
@@ -9,7 +9,9 @@ Looking over your land (3D):
   Zoom: mouse wheel, trackpad two-finger scroll or pinch, or the - and + keys
 Tab (or the button top-right): open / close the planning table (top-down paper view)
 Planning table:
-  1 Wall, 2 Road, 3 Field (drag a rectangle), 4 Erase, 5 Demolish  (or click the buttons)
+  1 Wall, 2 Gate, 3 Tower, 4 Building, 5 Road, 6 Field, 7 Erase, 8 Demolish  (or click the buttons)
+  Gate: paint across a wall (2-3 squares wide). Tower: against a wall it is half-round, alone round.
+  Building: drag its shape, then choose the type. Drag from a building to extend it, click it to change type.
   Erase removes unbuilt plans. Demolish marks built things; workers tear them down (half the stone back).
   Left-drag draw, right-drag erase, hold Shift for a straight line
   [ and ] change brush size, Ctrl+Z (Cmd+Z on Mac) undo

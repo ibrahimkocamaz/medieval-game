@@ -1,0 +1,379 @@
+extends Node3D
+## Finished gates, towers and buildings, rebuilt from the territory whenever plans change.
+## (Walls and anything still under construction are drawn by WallView.)
+
+const WallShader := preload("res://shaders/wall.gdshader")
+const BuildingShader := preload("res://shaders/building.gdshader")
+const PropShader := preload("res://shaders/prop.gdshader")
+
+const WALL_HEIGHT := 5.0  # same as WallView
+const TOWER_HEIGHT := 8.5
+const WOOD := Color(0.42, 0.29, 0.17)
+const INK := Color(0.2, 0.14, 0.09)
+const PAPER := Color(0.95, 0.91, 0.82)
+## Per building type (same order as Territory.BUILDING_TYPES): walls, roof, wall height, timber framing.
+const STYLES := [
+	{"wall": Color(0.88, 0.82, 0.68), "roof": Color(0.74, 0.62, 0.34), "height": 3.2, "timber": true},  # House: plaster, thatch
+	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.56, 0.26, 0.18), "height": 4.0, "stone": true},  # Barracks: stone, tiles
+	{"wall": Color(0.5, 0.37, 0.24), "roof": Color(0.36, 0.31, 0.28), "height": 4.5, "timber": false},  # Storehouse: planks
+	{"wall": Color(0.82, 0.74, 0.6), "roof": Color(0.52, 0.3, 0.2), "height": 3.6, "timber": true},  # Workshop
+	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.33, 0.33, 0.37), "height": 6.0, "stone": true},  # Hall: stone, slate
+	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.4, 0.4, 0.45), "height": 5.5, "stone": true},  # Chapel
+]
+const WALLISH := [Territory.Plan.WALL, Territory.Plan.GATE, Territory.Plan.TOWER]
+
+var territory: Territory
+var labels_visible := false:
+	set(value):
+		if value != labels_visible:
+			labels_visible = value
+			for l in _labels:
+				l.visible = value
+var _labels: Array[Label3D] = []
+var _materials := {}
+var _dirty := true
+
+
+func setup(t: Territory, c: Construction) -> void:
+	territory = t
+	t.plans_changed.connect(func(): _dirty = true)
+	c.wall_sites_changed.connect(func(): _dirty = true)
+
+
+func _process(_delta: float) -> void:
+	if territory != null and _dirty:
+		_dirty = false
+		_rebuild()
+
+
+func _rebuild() -> void:
+	for child in get_children():
+		child.queue_free()
+	_labels.clear()
+	var t := territory
+	var gates := {}
+	var towers := {}
+	var buildings := {}  # building id -> Array of squares
+	for i in t.plans.size():
+		var p := t.plans[i]
+		if p < Territory.Plan.GATE or not t.is_built(i):
+			continue
+		var c := t.cell_of(i)
+		if p == Territory.Plan.GATE:
+			gates[c] = true
+		elif p == Territory.Plan.TOWER:
+			towers[c] = true
+		else:
+			var b := t.building_of(i)
+			if not buildings.has(b):
+				buildings[b] = []
+			buildings[b].append(c)
+	_build_gates(gates)
+	for group in _groups(towers):
+		_build_tower(group)
+	for b in buildings:
+		_build_building(b, buildings[b])
+
+
+# --- Helpers --------------------------------------------------------------------------
+
+func _is_wallish(c: Vector2i) -> bool:
+	return territory.in_bounds(c) and territory.plans[territory.cell_index(c)] in WALLISH
+
+
+func _material(kind: String, color := Color.BLACK, timber := false) -> Material:
+	var key := "%s %s %s" % [kind, color, timber]
+	if not _materials.has(key):
+		var m := ShaderMaterial.new()
+		if kind == "stone":
+			m.shader = WallShader
+		elif kind == "building":
+			m.shader = BuildingShader
+			m.set_shader_parameter("wall_color", color)
+			m.set_shader_parameter("timber", timber)
+		else:
+			m.shader = PropShader
+			m.set_shader_parameter("albedo", color)
+			m.set_shader_parameter("variation", 0.0)
+		_materials[key] = m
+	return _materials[key]
+
+
+func _add(mesh: Mesh, material: Material, xform: Transform3D) -> void:
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	inst.material_override = material
+	inst.transform = xform
+	add_child(inst)
+
+
+func _box(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+## Lowest and average ground height under a set of squares.
+func _ground(cells: Array) -> Vector2:
+	var low := INF
+	var sum := 0.0
+	for c in cells:
+		low = minf(low, territory.lowest_corner(c))
+		sum += territory.cell_center(c).y
+	return Vector2(low - 0.3, sum / cells.size())
+
+
+## Splits a set of squares into groups of touching squares.
+func _groups(cells: Dictionary) -> Array:
+	var out := []
+	var seen := {}
+	for start in cells:
+		if seen.has(start):
+			continue
+		var group := []
+		var stack := [start]
+		seen[start] = true
+		while not stack.is_empty():
+			var c: Vector2i = stack.pop_back()
+			group.append(c)
+			for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var n: Vector2i = c + d
+				if cells.has(n) and not seen.has(n):
+					seen[n] = true
+					stack.append(n)
+		out.append(group)
+	return out
+
+
+func _bounds(cells: Array) -> Rect2i:
+	var r := Rect2i(cells[0], Vector2i.ONE)
+	for c in cells:
+		r = r.expand(c).expand(c + Vector2i.ONE)
+	return r
+
+
+func _rect_centre(r: Rect2i) -> Vector2:
+	return Vector2(r.position + r.end) * 0.5 * Territory.CELL_SIZE
+
+
+# --- Gates ----------------------------------------------------------------------------
+# Touching gate squares along a wall form one gate: stone pillars at both ends,
+# a block over the opening with battlements, and two wooden doors standing open
+# (swung inwards, as castle gates open).
+
+func _build_gates(cells: Dictionary) -> void:
+	var done := {}
+	for c in cells:
+		if done.has(c):
+			continue
+		var horizontal := _is_wallish(c + Vector2i.LEFT) or _is_wallish(c + Vector2i.RIGHT)
+		var step := Vector2i.RIGHT if horizontal else Vector2i.DOWN
+		var first: Vector2i = c
+		while cells.has(first - step):
+			first -= step
+		var run := []
+		var k: Vector2i = first
+		while cells.has(k):
+			run.append(k)
+			done[k] = true
+			k += step
+		_build_gate(run, horizontal)
+
+
+func _build_gate(run: Array, horizontal: bool) -> void:
+	var cs := Territory.CELL_SIZE
+	var r := _bounds(run)
+	var mid := _rect_centre(r)
+	var g := _ground(run)
+	var length := run.size() * cs
+	var height := g.y + WALL_HEIGHT - g.x
+	var basis := Basis() if horizontal else Basis(Vector3.UP, PI / 2.0)
+	var origin := Vector3(mid.x, g.x, mid.y)
+	var stone := _material("stone")
+	var pillar := 0.55
+	var opening := length - 2.0 * pillar
+	for side in [-1.0, 1.0]:
+		var px: float = side * (length / 2.0 - pillar / 2.0)
+		_add(_box(Vector3(pillar, height + 0.6, cs + 0.3)), stone, Transform3D(basis, origin + basis * Vector3(px, (height + 0.6) / 2.0, 0)))
+	var lintel_bottom := (g.y - g.x) + 3.6
+	var lintel := height - lintel_bottom
+	_add(_box(Vector3(opening, lintel, cs)), stone, Transform3D(basis, origin + basis * Vector3(0, lintel_bottom + lintel / 2.0, 0)))
+	var merlon := _box(Vector3(0.9, 0.9, 1.0))
+	var n := maxi(1, int(length / 1.8))
+	for m in n:
+		var mx := -length / 2.0 + (m + 0.5) * length / n
+		_add(merlon, stone, Transform3D(basis, origin + basis * Vector3(mx, height + 0.45, 0)))
+	# Two door leaves, swung open inwards from the pillars.
+	var leaf := _box(Vector3(opening / 2.0, 3.4, 0.12))
+	for side in [-1.0, 1.0]:
+		var hinge := Vector3(side * opening / 2.0, (g.y - g.x) + 1.7, -cs / 2.0 + 0.1)
+		var swing := Basis(Vector3.UP, -side * 1.25)
+		var offset := swing * Vector3(-side * opening / 4.0, 0, 0)
+		_add(leaf, _material("prop", WOOD), Transform3D(basis * swing, origin + basis * (hinge + offset)))
+
+
+# --- Towers ---------------------------------------------------------------------------
+# A tower standing on its own is round. A tower set against a wall on one side is
+# half-round: flat towards the wall, round towards the outside.
+
+func _build_tower(cells: Array) -> void:
+	var cs := Territory.CELL_SIZE
+	var r := _bounds(cells)
+	var centre := _rect_centre(r)
+	var half := Vector2(r.size) * cs / 2.0 + Vector2(0.25, 0.25)
+	var attached := []
+	for side in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		for c in cells:
+			var n: Vector2i = c + side
+			if not r.has_point(n) and _is_wallish(n):
+				attached.append(side)
+				break
+	var outline := PackedVector2Array()
+	var segments := 28
+	if attached.size() == 1:
+		# Half-round: u runs along the wall, v points away from it.
+		var away: Vector2i = -attached[0]
+		var v := Vector2(away)
+		var u := Vector2(-v.y, v.x)
+		var hu := absf(u.x) * half.x + absf(u.y) * half.y
+		var hv := absf(v.x) * half.x + absf(v.y) * half.y
+		for k in segments + 1:
+			var a := PI * k / segments
+			outline.append(u * hu * cos(a) + v * (-hv + 2.0 * hv * sin(a)))
+	else:
+		for k in segments:
+			var a := TAU * k / segments
+			outline.append(Vector2(cos(a) * half.x, sin(a) * half.y))
+	var g := _ground(cells)
+	var top := g.y + TOWER_HEIGHT
+	var stone := _material("stone")
+	_add(_extrude(outline, g.x, top), stone, Transform3D(Basis(), Vector3(centre.x, 0, centre.y)))
+	# Battlements around the rim.
+	var merlon := _box(Vector3(0.8, 1.0, 0.8))
+	for k in range(0, outline.size(), 2):
+		var p := outline[k]
+		var inset := p - p.normalized() * 0.4 if p.length() > 0.5 else p
+		_add(merlon, stone, Transform3D(Basis(Vector3.UP, -atan2(p.y, p.x)), Vector3(centre.x + inset.x, top + 0.5, centre.y + inset.y)))
+
+
+## A solid shape from a 2D outline (x, z): side walls plus a flat top.
+func _extrude(points: PackedVector2Array, y0: float, y1: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := points.size()
+	for k in n:
+		var a := points[k]
+		var b := points[(k + 1) % n]
+		var e := (b - a).normalized()
+		var normal := Vector3(e.y, 0, -e.x)
+		var mid := (a + b) * 0.5
+		if normal.x * mid.x + normal.z * mid.y < 0.0:
+			normal = -normal
+		var quad := [Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(b.x, y1, b.y), Vector3(a.x, y1, a.y)]
+		_double_tri(st, quad[0], quad[1], quad[2], normal)
+		_double_tri(st, quad[0], quad[2], quad[3], normal)
+	var tris := Geometry2D.triangulate_polygon(points)
+	for k in range(0, tris.size(), 3):
+		var p0 := points[tris[k]]
+		var p1 := points[tris[k + 1]]
+		var p2 := points[tris[k + 2]]
+		_double_tri(st, Vector3(p0.x, y1, p0.y), Vector3(p1.x, y1, p1.y), Vector3(p2.x, y1, p2.y), Vector3.UP)
+	return st.commit()
+
+
+## Adds a triangle facing both ways, so it shows whichever way it was wound.
+func _double_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal: Vector3) -> void:
+	for v in [a, b, c, a, c, b]:
+		st.set_normal(normal)
+		st.add_vertex(v)
+
+
+# --- Buildings ------------------------------------------------------------------------
+# Any drawn shape is split into rectangles; each gets walls and a pitched roof,
+# which gives L-shapes and bigger outlines a natural medieval roofline.
+
+func _build_building(id: int, cells: Array) -> void:
+	var t := territory
+	var type: int = t.buildings[id].type if t.buildings.has(id) else 0
+	var style: Dictionary = STYLES[type]
+	var cs := Territory.CELL_SIZE
+	var wall_mat: Material = _material("stone") if style.get("stone", false) else _material("building", style.wall, style.get("timber", false))
+	var roof_mat := _material("prop", style.roof)
+	var rects := _rectangles(cells)
+	var g := _ground(cells)
+	var wall_top: float = g.y + style.height
+	var highest := wall_top
+	for r in rects:
+		var size := Vector2(r.size) * cs
+		var centre := _rect_centre(r)
+		_add(_box(Vector3(size.x, wall_top - g.x, size.y)), wall_mat, Transform3D(Basis(), Vector3(centre.x, (wall_top + g.x) / 2.0, centre.y)))
+		var along_x := size.x >= size.y
+		var span := minf(size.x, size.y)
+		var length := maxf(size.x, size.y)
+		var roof_h := span * 0.5
+		var prism := PrismMesh.new()
+		prism.size = Vector3(span + 0.7, roof_h, length + 0.7)
+		var roof_basis := Basis(Vector3.UP, PI / 2.0) if along_x else Basis()
+		_add(prism, roof_mat, Transform3D(roof_basis, Vector3(centre.x, wall_top + roof_h / 2.0, centre.y)))
+		highest = maxf(highest, wall_top + roof_h)
+	# A door on the south side of the largest part, if that side is open.
+	var main_rect: Rect2i = rects[0]
+	var door_cell := Vector2i(main_rect.get_center().x, main_rect.end.y - 1)
+	if t.building_at(door_cell + Vector2i.DOWN) != id:
+		var dc := _rect_centre(main_rect)
+		_add(_box(Vector3(1.1, 2.1, 0.15)), _material("prop", WOOD), Transform3D(Basis(), Vector3(dc.x, g.y + 1.05, main_rect.end.y * cs + 0.05)))
+	_add_label(t.building_type_name(id), cells, highest)
+
+
+## Greedy split of a set of squares into rectangles, largest-first from the top-left.
+func _rectangles(cells: Array) -> Array:
+	var left := {}
+	for c in cells:
+		left[c] = true
+	var rects := []
+	var ordered := cells.duplicate()
+	ordered.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for c in ordered:
+		if not left.has(c):
+			continue
+		var w := 1
+		while left.has(c + Vector2i(w, 0)):
+			w += 1
+		var h := 1
+		var full := true
+		while full:
+			for x in w:
+				if not left.has(c + Vector2i(x, h)):
+					full = false
+					break
+			if full:
+				h += 1
+		for y in h:
+			for x in w:
+				left.erase(c + Vector2i(x, y))
+		rects.append(Rect2i(c, Vector2i(w, h)))
+	rects.sort_custom(func(a, b): return a.get_area() > b.get_area())
+	return rects
+
+
+## The building's name written in ink, lying flat; shown only on the planning table.
+func _add_label(text: String, cells: Array, height: float) -> void:
+	var r := _bounds(cells)
+	var centre := _rect_centre(r)
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 64
+	label.outline_size = 14
+	label.modulate = INK
+	label.outline_modulate = PAPER
+	label.pixel_size = clampf(minf(r.size.x, r.size.y) * Territory.CELL_SIZE * 0.3, 1.0, 4.0) / 64.0
+	label.no_depth_test = true
+	label.shaded = false
+	label.double_sided = true
+	label.render_priority = 30
+	label.outline_render_priority = 29
+	label.rotation = Vector3(-PI / 2.0, 0, 0)
+	label.position = Vector3(centre.x, height + 2.0, centre.y)
+	label.visible = labels_visible
+	add_child(label)
+	_labels.append(label)

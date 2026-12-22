@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="8_hud"]
 [ext_resource type="Script" path="res://scripts/views/wall_view.gd" id="9_walls"]
 [ext_resource type="Script" path="res://scripts/views/worker_view.gd" id="10_workers"]
+[ext_resource type="Script" path="res://scripts/views/structure_view.gd" id="11_structures"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -31,6 +32,9 @@ script = ExtResource("6_manor")
 
 [node name="WallView" type="Node3D" parent="."]
 script = ExtResource("9_walls")
+
+[node name="StructureView" type="Node3D" parent="."]
+script = ExtResource("11_structures")
 
 [node name="WorkerView" type="MultiMeshInstance3D" parent="."]
 script = ExtResource("10_workers")
