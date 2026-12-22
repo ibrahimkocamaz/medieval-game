@@ -54,9 +54,8 @@ static func generate(t: Territory, map_seed: int, map_size: int) -> void:
 	var cells := map_size * map_size
 	t.ground.resize(cells)
 	t.structures.resize(cells)
-	t.plans.resize(cells)
-	t.plans.fill(Territory.Plan.NONE)
 	t.structures.fill(0)
+	t.init_plan_data()
 	for y in map_size:
 		for x in map_size:
 			var a := t.corner_height(x, y)

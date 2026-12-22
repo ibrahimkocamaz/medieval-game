@@ -34,6 +34,7 @@ var _stroke_erase := false
 var _stroke_start := Vector2i.ZERO
 var _last_cell := Vector2i.ZERO
 var _stroke_changes := {}
+var _stroke_project := 0  # the order this stroke adds to (0 when erasing)
 var _undo_stack: Array[Dictionary] = []
 
 
@@ -106,6 +107,7 @@ func _begin(erase: bool) -> void:
 	_stroke_start = mouse_cell()
 	_last_cell = _stroke_start
 	_stroke_changes = {}
+	_stroke_project = 0 if _erasing() else territory.create_project(TOOL_PLANS[tool])
 	if not _uses_shape():
 		_paint(_brush_cells(_stroke_start))
 
@@ -121,6 +123,9 @@ func _finish() -> void:
 	if _uses_shape():
 		_paint(_rect_cells(_shape_rect()))
 	_stroke_active = false
+	if _stroke_project != 0:
+		territory.discard_if_empty(_stroke_project)
+	territory.prune_projects()  # erasing may have emptied some orders
 	if not _stroke_changes.is_empty():
 		_undo_stack.append(_stroke_changes)
 		if _undo_stack.size() > MAX_UNDO:
@@ -129,7 +134,7 @@ func _finish() -> void:
 
 func _paint(cells: Array[Vector2i]) -> void:
 	var plan: int = Territory.Plan.NONE if _erasing() else TOOL_PLANS[tool]
-	var changes := territory.paint(cells, plan)
+	var changes := territory.paint(cells, plan, _stroke_project)
 	for i in changes:
 		if not _stroke_changes.has(i):
 			_stroke_changes[i] = changes[i]  # keep the value from before the stroke

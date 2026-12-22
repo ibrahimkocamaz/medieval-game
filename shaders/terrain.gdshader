@@ -30,16 +30,29 @@ void fragment() {
 	float steep = smoothstep(0.8, 0.55, wnormal.y);
 	base = mix(base, vec3(0.42, 0.4, 0.37) * (0.85 + 0.3 * n), steep);
 
-	// Plans in the 3D world: lightly marked ground with a pegged string outline.
+	// Plans in the 3D world: marked with pegged string, then built step by step.
 	ivec2 c = ivec2(floor(cf));
 	int p = plan_at(c);
 	if (p > 0) {
 		float mark = 1.0 - paper_mix;
-		float d = plan_edge(c, fract(cf), p);
+		float built = progress_at(c);
+		vec2 f = fract(cf);
+		if (p == 1) {  // wall: trampled building site under the wall
+			base = mix(base, vec3(0.4, 0.34, 0.26) * (0.85 + 0.3 * n), step(0.001, built));
+		} else if (p == 2) {  // road: packed dirt
+			base = mix(base, vec3(0.5, 0.4, 0.28) * (0.85 + 0.3 * n), built);
+		} else {  // field: ploughed furrows
+			float furrow = 0.5 + 0.5 * sin(cf.x * 6.2832 * 3.0);
+			base = mix(base, vec3(0.34, 0.25, 0.16) * (0.75 + 0.35 * furrow), built);
+		}
+		float d = plan_edge(c, f, p);
 		float dash = step(0.4, fract((cf.x + cf.y) * 1.5));
-		float string_line = (1.0 - smoothstep(0.035, 0.07, d)) * dash;
-		base = mix(base, plan_tint(p), 0.3 * mark);
+		float string_line = (1.0 - smoothstep(0.035, 0.07, d)) * dash * (1.0 - built);
+		base = mix(base, plan_tint(p), 0.3 * mark * (1.0 - built));
 		base = mix(base, vec3(0.96, 0.93, 0.85), string_line * 0.9 * mark);
+		if (highlighted(c)) {
+			base = mix(base, vec3(1.0, 0.82, 0.3), (0.35 + 0.15 * sin(TIME * 5.0)) * mark);
+		}
 	}
 
 	// Paper filter: the same land, washed out like ink and watercolour on parchment.

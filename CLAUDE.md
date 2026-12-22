@@ -19,30 +19,38 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - Build piece by piece in the order the player experiences the game (not "specify everything first").
 - Looks matter a lot; confirm visual direction with screenshots.
 
-## Current state: step 1 "the planning table" (prototype 1 is in git history, commit 81a40eb)
+## Current state: step 2a "plans get built" (step 1 = commit 844eeee, prototype 1 = 81a40eb)
 - 256 x 256 squares, 2 m each (512 m territory; scale is PROPOSED). Generated land: valley with
   manor, forests, river on the east, mountains to the north. Same seed (1066) = same land.
-- 3D view: orbit/zoom/pan. Tab: camera folds down into the orthographic paper-filter planning view.
+- 3D view: orbit/zoom/pan (trackpad scroll + pinch + -/= keys too). Tab folds the camera into the
+  orthographic paper-filter planning view.
 - Planning tools: Wall, Road, Field (rectangle), Erase; brush size; Shift = straight line; undo.
-- Plans show in 3D as pegged string outlines + wooden stakes for walls. Auto-saved to user://territory.json.
-- Nothing gets built yet: no workers, time, or materials.
+- Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
+  highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).
+- Time: Pause/1x/3x/10x (Space pauses). 24 workers in crews of 4. Stone/timber stock, no production yet.
+- Walls rise with scaffolding then get battlements; roads become dirt; fields get ploughed.
+  Built squares can't be changed (no demolition yet). Simple bobbing worker figures (Ibrahim: keep simple).
+- All costs/speeds are PROPOSED placeholders in scripts/sim/construction.gd and estate.gd.
+- Save: user://territory.json (v2: plans, progress, orders, estate). Step 1 saves still load.
 
 ## Architecture
-- scripts/territory/territory.gd: the ONLY data model (terrain, structures, plans). Views read it.
-- scripts/territory/territory_generator.gd: creates the land.
-- scripts/views/*: terrain (+ water, planning overlay), forest, plan stakes, manor.
-- scripts/camera_rig.gd: 3D camera + animated fold to top-down; its `eased` value drives the
-  global shader parameter `paper_mix` (0 = 3D look, 1 = paper look) used by every shader.
-- scripts/build_mode.gd: painting tools (the only thing that edits plans). scripts/ui/hud.gd: UI.
-- shaders/: plans reach the GPU as an R8 texture (1 pixel per square), so all views agree.
+- scripts/territory/territory.gd: land + plans + build progress + orders. The ONLY world data.
+- scripts/sim/estate.gd: calendar, workers, stores. scripts/sim/construction.gd: building rules.
+- scripts/views/*: terrain (+ water, planning overlay), forest, stakes, walls, workers, manor.
+- scripts/camera_rig.gd: camera; its `eased` value drives the global shader parameter
+  `paper_mix` (0 = 3D look, 1 = paper look) used by every shader.
+- scripts/build_mode.gd: painting tools. scripts/ui/hud.gd: UI. main.gd wires it all.
+- Plans, progress and order ids reach the GPU as small textures (1 pixel per square).
+- Colours hard-coded in shaders are sRGB; convert with pow(c, 2.2) (see wall.gdshader).
 
 ## Next steps (PROPOSED)
-1. Ibrahim playtests the planning table and look; adjust feel.
-2. Time + workers + timber/stone: plans become construction sites and rise over days.
-3. More plan types (buildings drawn as outlines, gates, towers, half-round pieces), elevation info.
-4. Then threat/raids, the neighbourhood map, dynasty, wider world (see older order in git history).
+1. Ibrahim playtests step 2a; tune speeds and costs.
+2. Step 2b: woodcutters and a quarry so timber/stone are produced (trees really disappear).
+3. More plan types (gates, towers, half-round pieces, buildings drawn as outlines), demolition.
+4. Then threat/raids, the neighbourhood map, dynasty, wider world.
 
 ## Working rules
 - Run Godot headless after changes to catch errors, then ask Ibrahim to playtest.
+- Test runs MUST pass `-- --no-save` (never load, overwrite or delete his real save).
 - Keep data (Territory) separate from views; add new things as new scripts, not into main.gd.
 - Use git, commit each working step.

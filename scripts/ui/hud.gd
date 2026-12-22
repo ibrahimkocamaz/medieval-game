@@ -13,7 +13,15 @@ var toolbar: PanelContainer
 var tool_buttons := {}
 var brush_label: Label
 var toast_label: Label
+var date_label: Label
+var stores_label: Label
+var speed_buttons: Array[Button] = []
+var orders_box: VBoxContainer
+var orders_scroll: ScrollContainer
+var orders_empty: Label
+var _order_rows: Array[Dictionary] = []  # {id, bar, status}
 var _toast_time := 0.0
+var _slow_timer := 0.0
 
 
 func setup(m) -> void:
@@ -37,6 +45,56 @@ func setup(m) -> void:
 	info = Label.new()
 	info_panel.add_child(info)
 	root.add_child(info_panel)
+
+	# Clock and speed, top centre.
+	var time_panel := PanelContainer.new()
+	var time_box := VBoxContainer.new()
+	var time_row := HBoxContainer.new()
+	time_row.add_theme_constant_override("separation", 6)
+	date_label = Label.new()
+	date_label.custom_minimum_size = Vector2(230, 0)
+	date_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	time_row.add_child(date_label)
+	var speed_group := ButtonGroup.new()
+	var speed_names := ["Pause", "1x", "3x", "10x"]
+	for k in speed_names.size():
+		var b := _small_button(speed_names[k], main.set_speed.bind(k))
+		b.toggle_mode = true
+		b.button_group = speed_group
+		b.custom_minimum_size = Vector2(52, 32)
+		time_row.add_child(b)
+		speed_buttons.append(b)
+	time_box.add_child(time_row)
+	stores_label = Label.new()
+	stores_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	time_box.add_child(stores_label)
+	time_panel.add_child(time_box)
+	root.add_child(time_panel)
+	time_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
+
+	# Orders list, right side: workers build the top order first.
+	var orders_panel := PanelContainer.new()
+	var orders_col := VBoxContainer.new()
+	var title := Label.new()
+	title.text = "ORDERS  (top is built first)"
+	orders_col.add_child(title)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(420, 0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	orders_scroll = scroll
+	orders_box = VBoxContainer.new()
+	orders_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(orders_box)
+	orders_col.add_child(scroll)
+	orders_empty = Label.new()
+	orders_empty.text = "No orders yet.\nOpen the planning table (Tab)\nand draw what you want built."
+	orders_empty.add_theme_font_size_override("font_size", 13)
+	orders_col.add_child(orders_empty)
+	orders_panel.add_child(orders_col)
+	root.add_child(orders_panel)
+	orders_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	orders_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN  # widen to the left, never off-screen
+	orders_panel.offset_top += 52
 
 	mode_button = Button.new()
 	mode_button.focus_mode = Control.FOCUS_NONE
@@ -91,6 +149,8 @@ func setup(m) -> void:
 	main.build_mode.tool_changed.connect(func(_t): refresh())
 	main.build_mode.brush_changed.connect(func(_s): refresh())
 	main.build_mode.message.connect(toast)
+	main.territory.projects_changed.connect(_rebuild_orders)
+	_rebuild_orders()
 	refresh()
 
 
@@ -119,10 +179,12 @@ func refresh() -> void:
 	lines.append("YOUR TERRITORY   %d m x %d m" % [t.world_size(), t.world_size()])
 	lines.append("Planning table" if planning else "Looking over your land")
 	lines.append("")
-	lines.append("Plans (not built yet)")
-	lines.append("  Walls:  %d squares  (%d m long)" % [counts[Territory.Plan.WALL], counts[Territory.Plan.WALL] * cs])
-	lines.append("  Roads:  %d squares  (%d m)" % [counts[Territory.Plan.ROAD], counts[Territory.Plan.ROAD] * cs])
-	lines.append("  Fields: %d squares  (%.2f ha)" % [counts[Territory.Plan.FIELD], counts[Territory.Plan.FIELD] * cs * cs / 10000.0])
+	lines.append("Squares            planned    built")
+	for plan in [Territory.Plan.WALL, Territory.Plan.ROAD, Territory.Plan.FIELD]:
+		var n: Vector2i = counts[plan]
+		lines.append("  %-16s %7d %8d" % [Territory.PLAN_NAMES[plan], n.x, n.y])
+	var walls_built: int = counts[Territory.Plan.WALL].y
+	lines.append("  (wall built: %d m)" % [walls_built * cs])
 	lines.append("")
 	if planning:
 		lines.append("Left drag: draw    Right drag: erase")
@@ -132,6 +194,7 @@ func refresh() -> void:
 	else:
 		lines.append("WASD: move    Q/E or right drag: rotate")
 		lines.append("Scroll, pinch or - +: zoom    R/F: tilt")
+	lines.append("Space: pause / resume")
 	lines.append("Tab: %s" % ("back to the land" if planning else "open the planning table"))
 	info.text = "\n".join(lines)
 	mode_button.text = "Leave planning table  (Tab)" if planning else "Planning table  (Tab)"
@@ -140,11 +203,71 @@ func refresh() -> void:
 	var bm = main.build_mode
 	tool_buttons[bm.tool].button_pressed = true
 	brush_label.text = "Brush %d" % bm.brush
+	speed_buttons[main.estate.speed_index].button_pressed = true
+
+
+func _rebuild_orders() -> void:
+	main.highlight_project(0)  # rows are rebuilt, so nothing stays hovered
+	for child in orders_box.get_children():
+		child.queue_free()
+	_order_rows.clear()
+	var t: Territory = main.territory
+	for k in t.projects.size():
+		var p: Dictionary = t.projects[k]
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.mouse_entered.connect(main.highlight_project.bind(p.id))
+		row.mouse_exited.connect(main.highlight_project.bind(0))
+		var name_label := Label.new()
+		name_label.text = "%d. %s" % [k + 1, p.name]
+		name_label.custom_minimum_size = Vector2(92, 0)
+		row.add_child(name_label)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 0)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(120, 12)
+		bar.show_percentage = false
+		bar.max_value = 1.0
+		col.add_child(bar)
+		var status := Label.new()
+		status.add_theme_font_size_override("font_size", 12)
+		col.add_child(status)
+		row.add_child(col)
+		row.add_child(_small_button("Up", main.territory.move_project.bind(p.id, -1)))
+		row.add_child(_small_button("Down", main.territory.move_project.bind(p.id, 1)))
+		row.add_child(_small_button("X", main.territory.cancel_project.bind(p.id)))
+		orders_box.add_child(row)
+		_order_rows.append({"project": p, "bar": bar, "status": status})
+	orders_empty.visible = t.projects.is_empty()
+	orders_scroll.custom_minimum_size.y = mini(t.projects.size() * 46, 420)
+	_update_orders()
+
+
+func _update_orders() -> void:
+	var t: Territory = main.territory
+	for r in _order_rows:
+		var p: Dictionary = r.project
+		var s := t.project_stats(p)
+		r.bar.value = t.project_progress(p)
+		var status: String = p.status if p.status != "" else "Waiting"
+		if p.workers > 0:
+			status += " (%d workers)" % p.workers
+		r.status.text = "%s   %d of %d squares" % [status, s.y, s.x]
+		r.status.add_theme_color_override("font_color", Color(0.6, 0.15, 0.1) if status.begins_with("Needs") else INK)
 
 
 func _process(delta: float) -> void:
 	if main == null:
 		return
+	var e: Estate = main.estate
+	date_label.text = e.date_text()
+	_slow_timer -= delta
+	if _slow_timer <= 0.0:
+		_slow_timer = 0.25
+		stores_label.text = "Workers %d (%d idle)     Stone %d     Timber %d" % [
+				e.workers, main.construction.idle_workers, e.stock.stone, e.stock.timber]
+		_update_orders()
 	_toast_time = maxf(0.0, _toast_time - delta)
 	toast_label.modulate.a = clampf(_toast_time * 2.0, 0.0, 1.0)
 	if toolbar.visible:
@@ -185,4 +308,12 @@ func _make_theme() -> Theme:
 	theme.set_color("font_hover_color", "Button", INK)
 	theme.set_color("font_pressed_color", "Button", Color(0.97, 0.93, 0.84))
 	theme.set_color("font_hover_pressed_color", "Button", Color(0.97, 0.93, 0.84))
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(0.82, 0.76, 0.64)
+	bar_bg.set_corner_radius_all(3)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = Color(0.45, 0.32, 0.2)
+	bar_fill.set_corner_radius_all(3)
+	theme.set_stylebox("background", "ProgressBar", bar_bg)
+	theme.set_stylebox("fill", "ProgressBar", bar_fill)
 	return theme

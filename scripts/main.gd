@@ -1,22 +1,31 @@
 extends Node3D
 ## Sets up the territory and connects everything.
-## Territory = the data. Views only draw it; BuildMode is the only thing that edits it.
+## Territory = the land data, Estate = time, people and stores, Construction = the
+## rules that turn plans into buildings. Views only draw; BuildMode only edits plans.
 
 const SAVE_PATH := "user://territory.json"
 const MAP_SEED := 1066
 const MAP_SIZE := 256
 const FOG_DENSITY := 0.0003
 
+## Automated tests run the game with "-- --no-save" so they never touch the player's save.
+var saving_enabled := not OS.get_cmdline_user_args().has("--no-save")
 var territory := Territory.new()
-var plan_image: Image
-var plan_texture: ImageTexture
+var estate := Estate.new()
+var construction: Construction
 var environment: Environment
+# Plan data is copied to small GPU textures (one pixel per square) so every shader
+# that draws the land reads exactly the same plans.
+var _images := {}
+var _textures := {}
 
 @onready var rig = $CameraRig
 @onready var terrain_view = $TerrainView
 @onready var forest_view = $ForestView
 @onready var plan_markers = $PlanMarkers
 @onready var manor = $Manor
+@onready var wall_view = $WallView
+@onready var worker_view = $WorkerView
 @onready var build_mode = $BuildMode
 @onready var ui = $UI
 
@@ -24,25 +33,39 @@ var environment: Environment
 func _ready() -> void:
 	TerritoryGenerator.generate(territory, MAP_SEED, MAP_SIZE)
 	_load_game()
+	construction = Construction.new(territory, estate)
 
-	# The plans are uploaded to the GPU as a small texture, one pixel per square,
-	# so every shader that draws the land can read the exact same plans.
-	plan_image = Image.create_from_data(MAP_SIZE, MAP_SIZE, false, Image.FORMAT_R8, territory.plans)
-	plan_texture = ImageTexture.create_from_image(plan_image)
-	var struct_image := Image.create_from_data(MAP_SIZE, MAP_SIZE, false, Image.FORMAT_R8, territory.structures)
-	var struct_texture := ImageTexture.create_from_image(struct_image)
+	_make_texture("plan_tex", territory.plans, Image.FORMAT_R8)
+	_make_texture("progress_tex", territory.progress_bytes, Image.FORMAT_R8)
+	_make_texture("project_tex", territory.project_bytes, Image.FORMAT_RG8)
+	_make_texture("struct_tex", territory.structures, Image.FORMAT_R8)
 
 	_setup_world()
-	terrain_view.build(territory, plan_texture, struct_texture)
+	terrain_view.build(territory, _textures)
 	forest_view.build(territory)
 	manor.build(territory)
 	plan_markers.setup(territory)
+	wall_view.setup(territory, construction)
+	worker_view.setup(territory, construction)
 	var start := territory.cell_center(territory.manor_rect.get_center())
 	rig.setup(territory, start + Vector3(0, 0, 20))
 	rig.mode_changed.connect(_on_mode_changed)
 	build_mode.setup(territory, rig, terrain_view.overlay_material)
 	territory.plans_changed.connect(_on_plans_changed)
+	construction.wall_sites_changed.connect(plan_markers.rebuild)
+	construction.project_finished.connect(func(order_name): ui.toast("%s is finished" % order_name))
 	ui.setup(self)
+
+
+func _make_texture(key: String, data: PackedByteArray, format: Image.Format) -> void:
+	_images[key] = Image.create_from_data(MAP_SIZE, MAP_SIZE, false, format, data)
+	_textures[key] = ImageTexture.create_from_image(_images[key])
+
+
+func _update_texture(key: String, data: PackedByteArray) -> void:
+	var img: Image = _images[key]
+	img.set_data(MAP_SIZE, MAP_SIZE, false, img.get_format(), data)
+	_textures[key].update(img)
 
 
 func _setup_world() -> void:
@@ -76,7 +99,16 @@ func _setup_world() -> void:
 	add_child(sun)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# Time passes and the workers build.
+	var dt_days := delta * estate.speed() / Estate.SECONDS_PER_DAY
+	if dt_days > 0.0:
+		estate.day += dt_days
+		construction.tick(dt_days)
+	if territory.progress_dirty:
+		territory.progress_dirty = false
+		_update_texture("progress_tex", territory.progress_bytes)
+
 	# One number drives the whole paper look; every shader reads it.
 	RenderingServer.global_shader_parameter_set("paper_mix", rig.eased)
 	# Fog would wash out the far-away planning camera, so it fades with the paper.
@@ -91,10 +123,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			ui.toast("Territory saved")
 		elif event.physical_keycode == KEY_TAB or event.physical_keycode == KEY_B:
 			toggle_planning()
+		elif event.physical_keycode == KEY_SPACE:
+			set_speed(1 if estate.speed_index == 0 else 0)
 
 
 func toggle_planning() -> void:
 	rig.set_planning(not rig.planning)
+
+
+func set_speed(index: int) -> void:
+	estate.speed_index = index
+	ui.refresh()
+
+
+func highlight_project(id: int) -> void:
+	terrain_view.set_highlight(id)
 
 
 func _on_mode_changed(planning: bool) -> void:
@@ -104,8 +147,9 @@ func _on_mode_changed(planning: bool) -> void:
 
 
 func _on_plans_changed() -> void:
-	plan_image.set_data(MAP_SIZE, MAP_SIZE, false, Image.FORMAT_R8, territory.plans)
-	plan_texture.update(plan_image)
+	_update_texture("plan_tex", territory.plans)
+	_update_texture("project_tex", territory.project_bytes)
+	_update_texture("progress_tex", territory.progress_bytes)
 	plan_markers.rebuild()
 	ui.refresh()
 
@@ -116,14 +160,21 @@ func _notification(what: int) -> void:
 
 
 func save_game() -> void:
+	if not saving_enabled:
+		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(territory.save_data()))
+		f.store_string(JSON.stringify({"territory": territory.save_data(), "estate": estate.save_data()}))
 
 
 func _load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not saving_enabled or not FileAccess.file_exists(SAVE_PATH):
 		return
 	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if data is Dictionary:
-		territory.load_data(data)
+	if not data is Dictionary:
+		return
+	if data.has("territory"):
+		if territory.load_data(data.territory):
+			estate.load_data(data.get("estate", {}))
+	else:
+		territory.load_data(data)  # save from step 1

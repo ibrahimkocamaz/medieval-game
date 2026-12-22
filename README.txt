@@ -1,4 +1,4 @@
-MEDIEVAL WORLD - step 1: the planning table
+MEDIEVAL WORLD - step 2a: plans get built
 
 HOW TO RUN
 Godot > Import > choose project.godot in this folder > Import & Edit > press F5 (or the play button).
@@ -14,3 +14,9 @@ Planning table:
   [ and ] change brush size, Ctrl+Z (Cmd+Z on Mac) undo
   Middle-drag or WASD move the map, zoom as above
 Plans are saved automatically when you leave the planning table or quit (Ctrl+S saves too).
+
+TIME AND ORDERS
+  Pause / 1x / 3x / 10x buttons at the top (Space pauses and resumes)
+  Every stroke you draw becomes an order in the list on the right.
+  Workers build the top order first. Up / Down change the order, X cancels it.
+  Hover an order to see it highlighted on the map.

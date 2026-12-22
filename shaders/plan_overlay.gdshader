@@ -76,20 +76,25 @@ void fragment() {
 		col = over(col, INK, ink_line(struct_edge(c, f), lw * 1.8, px));
 	}
 
+	// Plans: outlined and lightly washed while only planned, solid ink once built.
 	int p = plan_at(c);
-	if (p == 1) {  // wall: dense red-brown ink, thick outline
+	float built = progress_at(c);
+	if (p == 1) {  // wall: red-brown ink, thick outline
 		vec3 wall_ink = vec3(0.45, 0.16, 0.1);
-		col = over(col, wall_ink, 0.45);
-		col = over(col, wall_ink, hatch(cf.x + cf.y, 3.0, 0.045, px) * 0.85);
+		col = over(col, wall_ink, mix(0.2, 0.85, built));
+		col = over(col, wall_ink, hatch(cf.x + cf.y, 3.0, 0.045, px) * mix(0.55, 0.0, built));
 		col = over(col, INK, ink_line(plan_edge(c, f, p), lw * 1.6, px));
 	} else if (p == 2) {  // road: sepia wash, thin edges
-		col = over(col, vec3(0.7, 0.53, 0.32), 0.42);
+		col = over(col, vec3(0.7, 0.53, 0.32), mix(0.2, 0.7, built));
 		col = over(col, vec3(0.42, 0.3, 0.18), ink_line(plan_edge(c, f, p), lw, px) * 0.9);
 	} else if (p == 3) {  // field: green wash with furrow lines
 		vec3 green = vec3(0.38, 0.5, 0.16);
-		col = over(col, green, 0.22);
-		col = over(col, green, hatch(cf.x, 3.0, 0.03, px) * 0.55);
+		col = over(col, green, mix(0.15, 0.45, built));
+		col = over(col, green * mix(1.0, 0.6, built), hatch(cf.x, 3.0, 0.03, px) * mix(0.4, 0.8, built));
 		col = over(col, green * 0.65, ink_line(plan_edge(c, f, p), lw, px));
+	}
+	if (p > 0 && highlighted(c)) {
+		col = over(col, vec3(0.95, 0.65, 0.1), 0.35 + 0.15 * sin(TIME * 5.0));
 	}
 
 	// Brush cursor / drag preview.

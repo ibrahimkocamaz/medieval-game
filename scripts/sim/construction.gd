@@ -1,0 +1,90 @@
+class_name Construction
+extends RefCounted
+## Turns plans into real things. Every tick, workers go to the orders in priority
+## order: crews of CREW workers take the next unfinished squares of the top order,
+## and only spare crews move on to the next order.
+
+signal wall_sites_changed  # a wall square started or finished (3D walls need rebuilding)
+signal project_finished(order_name: String)
+
+const CREW := 4
+const COST := {  # per square: worker-days of labour and materials (PROPOSED)
+	Territory.Plan.WALL: {"days": 6.0, "stone": 12.0, "timber": 1.0},
+	Territory.Plan.ROAD: {"days": 0.6},
+	Territory.Plan.FIELD: {"days": 0.25},
+}
+const MATERIALS := ["stone", "timber"]
+
+var territory: Territory
+var estate: Estate
+var active_sites: Array[int] = []  # squares being worked on right now
+var active_crews: Array[int] = []  # workers at each of those squares
+var idle_workers := 0
+
+
+func _init(t: Territory, e: Estate) -> void:
+	territory = t
+	estate = e
+
+
+func _closed(p: Dictionary, i: int) -> bool:
+	return territory.project_of(i) != p.id or territory.is_built(i)
+
+
+func tick(dt_days: float) -> void:
+	var t := territory
+	var free := estate.workers
+	active_sites.clear()
+	active_crews.clear()
+	var finished: Array[Dictionary] = []
+
+	for p in t.projects:
+		p.workers = 0
+		var cells: Array = p.cells
+		# Skip squares at the front that are already done or were removed.
+		while p.cursor < cells.size() and _closed(p, cells[p.cursor]):
+			p.cursor += 1
+		if p.cursor >= cells.size():
+			if not cells.is_empty():
+				finished.append(p)
+			continue
+		var cost: Dictionary = COST[p.type]
+		var short := ""
+		var k: int = p.cursor
+		while k < cells.size() and free > 0:
+			var i: int = cells[k]
+			k += 1
+			if _closed(p, i):
+				continue
+			var crew := mini(CREW, free)
+			var dp := minf(crew * dt_days / cost.days, 1.0 - t.progress[i])
+			for m in MATERIALS:
+				var per_square: float = cost.get(m, 0.0)
+				if per_square > 0.0 and estate.stock[m] < per_square * dp:
+					dp = estate.stock[m] / per_square
+					short = m
+			if dp <= 0.0:
+				break  # out of materials: these workers try the next order
+			for m in MATERIALS:
+				estate.stock[m] -= cost.get(m, 0.0) * dp
+			var before: float = t.progress[i]
+			t.set_progress(i, before + dp)
+			if p.type == Territory.Plan.WALL and (before == 0.0 or t.is_built(i)):
+				wall_sites_changed.emit()
+			free -= crew
+			p.workers += crew
+			active_sites.append(i)
+			active_crews.append(crew)
+		if p.workers > 0:
+			p.status = "Building"
+		elif short != "":
+			p.status = "Needs " + short
+		else:
+			p.status = "Waiting for workers"
+
+	idle_workers = free
+	if not finished.is_empty():
+		for p in finished:
+			if t.project_stats(p).y > 0:
+				project_finished.emit(p.name)
+		t.prune_projects()

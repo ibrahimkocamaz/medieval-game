@@ -18,13 +18,18 @@ const MEADOW := Color(0.5, 0.52, 0.24)
 var overlay_material: ShaderMaterial
 
 
-func build(t: Territory, plan_tex: Texture2D, struct_tex: Texture2D) -> void:
+func set_highlight(project_id: int) -> void:
+	material_override.set_shader_parameter("highlight_project", project_id)
+	overlay_material.set_shader_parameter("highlight_project", project_id)
+
+
+## textures: {"plan_tex", "progress_tex", "project_tex", "struct_tex"}, kept up to date by main.gd.
+func build(t: Territory, textures: Dictionary) -> void:
 	mesh = _build_mesh(t)
 
 	var mat := ShaderMaterial.new()
 	mat.shader = TerrainShader
 	mat.set_shader_parameter("ground_tex", _ground_texture(t))
-	mat.set_shader_parameter("plan_tex", plan_tex)
 	mat.set_shader_parameter("map_cells", float(t.size))
 	mat.set_shader_parameter("cell_size", Territory.CELL_SIZE)
 	material_override = mat
@@ -33,11 +38,12 @@ func build(t: Territory, plan_tex: Texture2D, struct_tex: Texture2D) -> void:
 	overlay_material = ShaderMaterial.new()
 	overlay_material.shader = OverlayShader
 	overlay_material.render_priority = 10
-	overlay_material.set_shader_parameter("plan_tex", plan_tex)
-	overlay_material.set_shader_parameter("struct_tex", struct_tex)
 	overlay_material.set_shader_parameter("map_cells", float(t.size))
 	overlay_material.set_shader_parameter("cell_size", Territory.CELL_SIZE)
 	material_overlay = overlay_material
+	for key in textures:
+		mat.set_shader_parameter(key, textures[key])
+		overlay_material.set_shader_parameter(key, textures[key])
 
 	var w := t.world_size()
 	var water := MeshInstance3D.new()

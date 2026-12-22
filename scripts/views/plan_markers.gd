@@ -1,6 +1,7 @@
 extends MultiMeshInstance3D
 ## In the 3D view, planned walls are marked by wooden stakes in the ground,
 ## the way a real builder would peg out a wall before work starts.
+## Stakes disappear once work on that square begins.
 
 var territory: Territory
 
@@ -21,7 +22,7 @@ func setup(t: Territory) -> void:
 func rebuild() -> void:
 	var transforms: Array[Transform3D] = []
 	for i in territory.plans.size():
-		if territory.plans[i] != Territory.Plan.WALL:
+		if territory.plans[i] != Territory.Plan.WALL or territory.progress[i] > 0.0:
 			continue
 		var c := Vector2i(i % territory.size, i / territory.size)
 		var p := territory.cell_center(c)

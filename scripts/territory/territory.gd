@@ -1,10 +1,14 @@
 class_name Territory
 extends RefCounted
-## The player's land: terrain, existing structures and the lord's plans.
-## This is the single source of truth. Every view (3D world, planning table)
-## only reads from it, and only the planning tools change it.
+## The player's land: terrain, existing structures, the lord's plans and how far
+## each one has been built. This is the single source of truth. Every view
+## (3D world, planning table) only reads from it.
+##
+## Plans are grouped into orders ("projects"). Each stroke on the planning table
+## becomes one order; the list `projects` is in priority order (first = built first).
 
 signal plans_changed
+signal projects_changed
 
 enum Ground { GRASS, FOREST, WATER, ROCK, SAND }
 enum Plan { NONE, WALL, ROAD, FIELD }
@@ -19,11 +23,38 @@ var heights := PackedFloat32Array()  # (size + 1)^2 corner heights in metres
 var ground := PackedByteArray()  # size^2, one Ground value per square
 var structures := PackedByteArray()  # size^2, 1 = existing building (can't plan there)
 var plans := PackedByteArray()  # size^2, one Plan value per square
+var progress := PackedFloat32Array()  # size^2, 0 = only planned ... 1 = built
+var progress_bytes := PackedByteArray()  # the same progress as 0-255, for the GPU
+var project_bytes := PackedByteArray()  # 2 bytes per square: id of the order it belongs to
+var progress_dirty := false  # set when progress changed and the GPU copy needs updating
 var manor_rect := Rect2i()
 
+var projects: Array[Dictionary] = []  # orders in priority order
+var next_project_id := 1
+var name_counters := {}  # per plan type, for names like "Wall 3"
+var _removed_projects := {}  # id -> order, so undo can bring an order back
+
+
+func init_plan_data() -> void:
+	var cells := size * size
+	plans.resize(cells)
+	plans.fill(Plan.NONE)
+	progress.resize(cells)
+	progress.fill(0.0)
+	progress_bytes.resize(cells)
+	progress_bytes.fill(0)
+	project_bytes.resize(cells * 2)
+	project_bytes.fill(0)
+
+
+# --- Geometry ----------------------------------------------------------------------
 
 func cell_index(c: Vector2i) -> int:
 	return c.y * size + c.x
+
+
+func cell_of(i: int) -> Vector2i:
+	return Vector2i(i % size, i / size)
 
 
 func in_bounds(c: Vector2i) -> bool:
@@ -51,6 +82,11 @@ func height_at(x: float, z: float) -> float:
 	return lerpf(top, bottom, fz)
 
 
+func lowest_corner(c: Vector2i) -> float:
+	return minf(minf(corner_height(c.x, c.y), corner_height(c.x + 1, c.y)),
+			minf(corner_height(c.x, c.y + 1), corner_height(c.x + 1, c.y + 1)))
+
+
 func cell_at(world: Vector3) -> Vector2i:
 	return Vector2i(floori(world.x / CELL_SIZE), floori(world.z / CELL_SIZE))
 
@@ -61,12 +97,33 @@ func cell_center(c: Vector2i) -> Vector3:
 	return Vector3(x, height_at(x, z), z)
 
 
+# --- Plans -------------------------------------------------------------------------
+
+func project_of(i: int) -> int:
+	return project_bytes[i * 2] | (project_bytes[i * 2 + 1] << 8)
+
+
+func _set_project_of(i: int, id: int) -> void:
+	project_bytes[i * 2] = id & 0xFF
+	project_bytes[i * 2 + 1] = (id >> 8) & 0xFF
+
+
+func set_progress(i: int, value: float) -> void:
+	progress[i] = clampf(value, 0.0, 1.0)
+	progress_bytes[i] = int(progress[i] * 255.0)
+	progress_dirty = true
+
+
+func is_built(i: int) -> bool:
+	return progress[i] >= 1.0
+
+
 func can_plan(c: Vector2i, plan: int) -> bool:
 	if not in_bounds(c):
 		return false
 	var i := cell_index(c)
-	if structures[i] != 0:
-		return false
+	if structures[i] != 0 or is_built(i):
+		return false  # demolishing comes later
 	if plan == Plan.NONE:
 		return true
 	if ground[i] == Ground.WATER:
@@ -76,17 +133,46 @@ func can_plan(c: Vector2i, plan: int) -> bool:
 	return true
 
 
-## Sets the plan on many squares at once. Returns {square index: previous plan} for undo.
-func paint(cells: Array[Vector2i], plan: int) -> Dictionary:
+## Starts a new order; plans painted with its id join it. New orders go last.
+func create_project(plan: int) -> int:
+	var id := next_project_id
+	next_project_id += 1
+	name_counters[plan] = name_counters.get(plan, 0) + 1
+	projects.append({"id": id, "type": plan, "name": "%s %d" % [PLAN_NAMES[plan], name_counters[plan]],
+			"cells": [], "cursor": 0, "status": "", "workers": 0})
+	projects_changed.emit()
+	return id
+
+
+func get_project(id: int) -> Dictionary:
+	for p in projects:
+		if p.id == id:
+			return p
+	return {}
+
+
+## Sets the plan on many squares at once. Returns {square: [plan, order, progress]} for undo.
+func paint(cells: Array[Vector2i], plan: int, project_id: int = 0) -> Dictionary:
 	var changed := {}
+	var project := get_project(project_id)
+	if project.is_empty() and _removed_projects.has(project_id):
+		project = _removed_projects[project_id]  # finished mid-stroke; bring it back
+		_removed_projects.erase(project_id)
+		projects.append(project)
+		projects_changed.emit()
 	for c in cells:
 		if not can_plan(c, plan):
 			continue
 		var i := cell_index(c)
-		if plans[i] == plan:
+		var new_id := project_id if plan != Plan.NONE else 0
+		if plans[i] == plan and project_of(i) == new_id:
 			continue
-		changed[i] = plans[i]
+		changed[i] = [plans[i], project_of(i), progress[i]]
 		plans[i] = plan
+		_set_project_of(i, new_id)
+		set_progress(i, 0.0)
+		if not project.is_empty():
+			project.cells.append(i)
 	if not changed.is_empty():
 		plans_changed.emit()
 	return changed
@@ -94,21 +180,123 @@ func paint(cells: Array[Vector2i], plan: int) -> Dictionary:
 
 func restore(changes: Dictionary) -> void:
 	for i in changes:
-		plans[i] = changes[i]
+		var old: Array = changes[i]
+		if is_built(i):
+			continue  # it was finished in the meantime; leave it
+		plans[i] = old[0]
+		_set_project_of(i, old[1])
+		set_progress(i, old[2])
+		if old[1] != 0:
+			var p := get_project(old[1])
+			if p.is_empty() and _removed_projects.has(old[1]):
+				p = _removed_projects[old[1]]
+				_removed_projects.erase(old[1])
+				projects.append(p)
+			if not p.is_empty():
+				if not p.cells.has(i):
+					p.cells.append(i)
+				p.cursor = 0
 	if not changes.is_empty():
+		prune_projects()
 		plans_changed.emit()
+		projects_changed.emit()
 
 
+## Number of squares still belonging to an order, and how many of them are built.
+func project_stats(p: Dictionary) -> Vector2i:
+	var total := 0
+	var built := 0
+	for i in p.cells:
+		if project_of(i) == p.id:
+			total += 1
+			if is_built(i):
+				built += 1
+	return Vector2i(total, built)
+
+
+func project_progress(p: Dictionary) -> float:
+	var total := 0
+	var sum := 0.0
+	for i in p.cells:
+		if project_of(i) == p.id:
+			total += 1
+			sum += progress[i]
+	return sum / total if total > 0 else 0.0
+
+
+## Removes orders that no longer have any unfinished squares.
+func prune_projects() -> void:
+	var kept: Array[Dictionary] = []
+	for p in projects:
+		var s := project_stats(p)
+		if p.cells.is_empty() or s.x > s.y:  # empty = just created, still being drawn
+			kept.append(p)
+		else:
+			_removed_projects[p.id] = p
+	if kept.size() != projects.size():
+		projects = kept
+		projects_changed.emit()
+
+
+## Called when a stroke ends: drop its order if nothing was actually painted.
+func discard_if_empty(id: int) -> void:
+	var p := get_project(id)
+	if not p.is_empty() and p.cells.is_empty():
+		projects.erase(p)
+		projects_changed.emit()
+
+
+func move_project(id: int, delta: int) -> void:
+	for k in projects.size():
+		if projects[k].id == id:
+			var to := clampi(k + delta, 0, projects.size() - 1)
+			var p := projects[k]
+			projects.remove_at(k)
+			projects.insert(to, p)
+			projects_changed.emit()
+			return
+
+
+## Cancels an order: its unbuilt squares go back to being empty land.
+func cancel_project(id: int) -> void:
+	var p := get_project(id)
+	if p.is_empty():
+		return
+	var cells: Array[Vector2i] = []
+	for i in p.cells:
+		if project_of(i) == id and not is_built(i):
+			cells.append(cell_of(i))
+	paint(cells, Plan.NONE)
+	prune_projects()
+
+
+## {plan type: Vector2i(planned but unbuilt, built)}
 func count_plans() -> Dictionary:
-	var counts := {Plan.WALL: 0, Plan.ROAD: 0, Plan.FIELD: 0}
-	for p in plans:
+	var counts := {Plan.WALL: Vector2i.ZERO, Plan.ROAD: Vector2i.ZERO, Plan.FIELD: Vector2i.ZERO}
+	for i in plans.size():
+		var p := plans[i]
 		if p != Plan.NONE:
-			counts[p] += 1
+			counts[p] += Vector2i(0, 1) if progress[i] >= 1.0 else Vector2i(1, 0)
 	return counts
 
 
+# --- Saving --------------------------------------------------------------------------
+
 func save_data() -> Dictionary:
-	return {"version": 1, "seed": map_seed, "size": size, "plans": Marshalls.raw_to_base64(plans)}
+	var orders := []
+	for p in projects:
+		var live := []
+		for i in p.cells:
+			if project_of(i) == p.id:
+				live.append(i)
+		orders.append({"id": p.id, "type": p.type, "name": p.name, "cells": live})
+	return {
+		"version": 2, "seed": map_seed, "size": size,
+		"plans": Marshalls.raw_to_base64(plans),
+		"progress": Marshalls.raw_to_base64(progress.to_byte_array()),
+		"project_map": Marshalls.raw_to_base64(project_bytes),
+		"projects": orders, "next_project_id": next_project_id, "name_counters": name_counters,
+	}
 
 
 func load_data(data: Dictionary) -> bool:
@@ -118,4 +306,30 @@ func load_data(data: Dictionary) -> bool:
 	if raw.size() != size * size:
 		return false
 	plans = raw
+	if int(data.get("version", 1)) < 2:
+		_orders_from_old_save()
+		return true
+	progress = Marshalls.base64_to_raw(str(data.progress)).to_float32_array()
+	for i in progress.size():
+		progress_bytes[i] = int(progress[i] * 255.0)
+	project_bytes = Marshalls.base64_to_raw(str(data.project_map))
+	next_project_id = int(data.next_project_id)
+	for key in data.name_counters:
+		name_counters[int(key)] = int(data.name_counters[key])
+	projects.clear()
+	for o in data.projects:
+		projects.append({"id": int(o.id), "type": int(o.type), "name": str(o.name),
+				"cells": o.cells.map(func(v): return int(v)), "cursor": 0, "status": "", "workers": 0})
 	return true
+
+
+## Saves from step 1 had plans but no orders: make one order per plan type.
+func _orders_from_old_save() -> void:
+	for plan in [Plan.WALL, Plan.ROAD, Plan.FIELD]:
+		var id := 0
+		for i in plans.size():
+			if plans[i] == plan:
+				if id == 0:
+					id = create_project(plan)
+				_set_project_of(i, id)
+				get_project(id).cells.append(i)
