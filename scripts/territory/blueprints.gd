@@ -26,13 +26,19 @@ const CATALOG := {
 	"barracks": {"name": "Barracks", "kind": Territory.Plan.BUILDING, "type": 1, "rows": ["#######", "#######", "##.....", "##....."]},
 	"hall": {"name": "Great hall", "kind": Territory.Plan.BUILDING, "type": 4, "rows": ["#########", "#########", "#########", "#########", "#########"]},
 	"chapel": {"name": "Chapel", "kind": Territory.Plan.BUILDING, "type": 5, "rows": ["..###..", "#######", "..###..", "..###..", "..###..", "..###.."]},
+	# Workplaces (see Economy.WORKPLACES): best placed near forest or rock.
+	"forager_hut": {"name": "Forager's hut", "kind": Territory.Plan.BUILDING, "type": 6, "rows": ["##", "##"]},
+	"woodcutter": {"name": "Woodcutter's lodge", "kind": Territory.Plan.BUILDING, "type": 7, "rows": ["###", "###"]},
+	"quarry": {"name": "Quarry", "kind": Territory.Plan.BUILDING, "type": 8, "rows": ["####", "####", "####"]},
+	"mine": {"name": "Mine", "kind": Territory.Plan.BUILDING, "type": 9, "rows": ["###", "###", "###"]},
 }
 
 ## The pieces offered for each tool, in this order.
 const ORDER := {
 	Territory.Plan.GATE: ["postern", "gate", "large_gate", "gatehouse"],
 	Territory.Plan.TOWER: ["turret", "round_tower", "great_tower", "square_tower", "half_tower"],
-	Territory.Plan.BUILDING: ["cottage", "house", "longhouse", "workshop", "storehouse", "barracks", "hall", "chapel"],
+	Territory.Plan.BUILDING: ["cottage", "house", "longhouse", "workshop", "storehouse", "barracks", "hall", "chapel",
+			"forager_hut", "woodcutter", "quarry", "mine"],
 }
 
 const DIRECTIONS := ["north", "east", "south", "west"]

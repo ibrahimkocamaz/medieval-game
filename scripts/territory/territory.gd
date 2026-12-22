@@ -18,7 +18,7 @@ const PLAN_NAMES := {Plan.WALL: "Wall", Plan.ROAD: "Road", Plan.FIELD: "Field", 
 		Plan.GATE: "Gate", Plan.TOWER: "Tower", Plan.BUILDING: "Building"}
 const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD, Plan.FIELD]
 ## Building types; they set a building's look (see StructureView.STYLES). Pieces come from Blueprints.
-const BUILDING_TYPES := ["House", "Barracks", "Storehouse", "Workshop", "Hall", "Chapel"]
+const BUILDING_TYPES := ["House", "Barracks", "Storehouse", "Workshop", "Hall", "Chapel", "Hut", "Lodge", "Quarry", "Mine"]
 const PIECE_PLANS := [Plan.GATE, Plan.TOWER, Plan.BUILDING]  # placed whole, from Blueprints
 
 var size := 256  # squares per side
@@ -517,7 +517,7 @@ func save_data() -> Dictionary:
 				live.append(i)
 		orders.append({"id": p.id, "type": p.type, "name": p.name, "cells": live})
 	return {
-		"version": 2, "seed": map_seed, "size": size,
+		"version": 3, "seed": map_seed, "size": size,
 		"plans": Marshalls.raw_to_base64(plans),
 		"progress": Marshalls.raw_to_base64(progress.to_byte_array()),
 		"project_map": Marshalls.raw_to_base64(project_bytes),
@@ -560,6 +560,8 @@ func load_data(data: Dictionary) -> bool:
 	for o in data.projects:
 		projects.append({"id": int(o.id), "type": int(o.type), "name": str(o.name),
 				"cells": o.cells.map(func(v): return int(v)), "cursor": 0, "status": "", "workers": 0})
+	if int(data.get("version", 1)) < 3:
+		TerritoryGenerator.add_village_fields(self)  # saves from before the economy had no village fields
 	return true
 
 

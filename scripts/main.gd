@@ -13,6 +13,7 @@ var saving_enabled := not OS.get_cmdline_user_args().has("--no-save")
 var territory := Territory.new()
 var estate := Estate.new()
 var construction: Construction
+var economy: Economy
 var environment: Environment
 # Plan data is copied to small GPU textures (one pixel per square) so every shader
 # that draws the land reads exactly the same plans.
@@ -35,6 +36,8 @@ func _ready() -> void:
 	TerritoryGenerator.generate(territory, MAP_SEED, MAP_SIZE)
 	_load_game()
 	construction = Construction.new(territory, estate)
+	economy = Economy.new(territory, estate)
+	construction.economy = economy
 
 	_make_texture("plan_tex", territory.plans, Image.FORMAT_R8)
 	_make_texture("progress_tex", territory.progress_bytes, Image.FORMAT_R8)
@@ -58,6 +61,7 @@ func _ready() -> void:
 	build_mode.setup(territory, rig, terrain_view.overlay_material)
 	build_mode.instant = construction.instant
 	build_mode.structure_view = structure_view
+	build_mode.economy = economy
 	territory.plans_changed.connect(_on_plans_changed)
 	construction.wall_sites_changed.connect(plan_markers.rebuild)
 	construction.project_finished.connect(func(order_name): ui.toast("%s is finished" % order_name))
@@ -113,7 +117,10 @@ func _process(delta: float) -> void:
 		construction.complete_all()
 	if dt_days > 0.0:
 		estate.day += dt_days
+		economy.tick(dt_days, construction.builder_demand())
 		construction.tick(dt_days)
+	else:
+		economy.assign(construction.builder_demand())  # keep job numbers current while paused
 	if territory.progress_dirty:
 		territory.progress_dirty = false
 		_update_texture("progress_tex", territory.progress_bytes)

@@ -80,3 +80,19 @@ static func generate(t: Territory, map_seed: int, map_size: int) -> void:
 		for x in range(t.manor_rect.position.x, t.manor_rect.end.x):
 			t.structures[y * map_size + x] = 1
 			t.ground[y * map_size + x] = Territory.Ground.GRASS
+	add_village_fields(t)
+
+
+## The old village's fields, already ploughed, so the people can eat from day one.
+## Also used to give saves from before the economy existed their fields.
+static func add_village_fields(t: Territory) -> void:
+	var fields := Rect2i(t.manor_rect.position.x - 32, t.manor_rect.end.y + 4, 26, 18)
+	for y in range(fields.position.y, fields.end.y):
+		for x in range(fields.position.x, fields.end.x):
+			var i := y * t.size + x
+			if x < 0 or t.plans[i] != Territory.Plan.NONE or t.structures[i] != 0:
+				continue
+			if t.ground[i] in [Territory.Ground.GRASS, Territory.Ground.FOREST]:
+				t.ground[i] = Territory.Ground.GRASS
+				t.plans[i] = Territory.Plan.FIELD
+				t.set_progress(i, 1.0)

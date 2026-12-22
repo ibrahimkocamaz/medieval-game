@@ -25,11 +25,14 @@ TIME AND ORDERS
   Workers build the top order first. Up / Down change the order, X cancels it.
   Hover an order to see it highlighted on the map.
 
-PEOPLE AND ARMY
-  150 people. Adults (55%) farm, serve as soldiers or build.
-  Farmers needed = people / 3, so everyone is fed. Builders = adults - farmers - soldiers.
-  Soldiers - / + at the top: more soldiers means fewer builders.
+PEOPLE, JOBS AND GOODS
+  Top: people / homes, and the stock of food, timber, stone, iron, tools with the change per day.
+  Labour panel (bottom left): jobs in order of importance; Up / Down to reorder.
+  People first take enough food jobs to feed everyone, then fill the list from the top.
+  Workplaces: fields (farmers), forager's hut, woodcutter's lodge (near forest), quarry, mine
+  (near rock), workshop (tools from iron + timber), barracks (soldiers). Houses add homes,
+  storehouses add storage. The hint shows "Forest/Rock nearby: %" while placing.
 
 BUILD INSTANTLY (testing)
   The "Build instantly" switch in the orders panel is on by default: everything you draw
-  is finished at once and costs nothing. Switch it off to let your people build over time.
+  is finished at once and costs nothing. Switch it off to let your builders work over time.

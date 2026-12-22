@@ -14,7 +14,7 @@ var tool_buttons := {}
 var brush_label: Label
 var toast_label: Label
 var piece_panel: PanelContainer  # choose which gate / tower / building to place
-var piece_row: HBoxContainer
+var piece_row: HFlowContainer
 var _piece_tool := -1
 var date_label: Label
 var stores_label: Label
@@ -26,6 +26,10 @@ var orders_empty: Label
 var _order_rows: Array[Dictionary] = []  # {id, bar, status}
 var _toast_time := 0.0
 var _slow_timer := 0.0
+var labour_box: VBoxContainer
+var labour_panel: PanelContainer
+var _labour_rows := {}  # job -> {"count": Label}
+var other_label: Label
 
 
 func setup(m) -> void:
@@ -72,18 +76,32 @@ func setup(m) -> void:
 	people_label = Label.new()
 	people_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	time_box.add_child(people_label)
-	var army_row := HBoxContainer.new()
-	army_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	army_row.add_theme_constant_override("separation", 6)
 	stores_label = Label.new()
-	army_row.add_child(stores_label)
-	army_row.add_child(VSeparator.new())
-	var army_label := Label.new()
-	army_label.text = "Soldiers"
-	army_row.add_child(army_label)
-	army_row.add_child(_small_button("-", func(): main.estate.set_soldiers(main.estate.soldiers - 1)))
-	army_row.add_child(_small_button("+", func(): main.estate.set_soldiers(main.estate.soldiers + 1)))
-	time_box.add_child(army_row)
+	stores_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	time_box.add_child(stores_label)
+
+	# Labour: the jobs in order of importance. People fill the top jobs first,
+	# after enough food jobs to feed everyone.
+	labour_panel = PanelContainer.new()
+	var labour_col := VBoxContainer.new()
+	var labour_title := Label.new()
+	labour_title.text = "LABOUR  (top jobs are filled first)"
+	labour_col.add_child(labour_title)
+	var labour_note := Label.new()
+	labour_note.text = "Enough food jobs to feed everyone always come first."
+	labour_note.add_theme_font_size_override("font_size", 12)
+	labour_col.add_child(labour_note)
+	labour_box = VBoxContainer.new()
+	labour_box.add_theme_constant_override("separation", 2)
+	labour_col.add_child(labour_box)
+	other_label = Label.new()
+	other_label.add_theme_font_size_override("font_size", 13)
+	labour_col.add_child(other_label)
+	labour_panel.add_child(labour_col)
+	root.add_child(labour_panel)
+	labour_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	labour_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # grows upwards as rows are added
+	_rebuild_labour()
 	time_panel.add_child(time_box)
 	root.add_child(time_panel)
 	time_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
@@ -162,8 +180,10 @@ func setup(m) -> void:
 
 	# Piece picker, shown above the toolbar for the Gate, Tower and Building tools.
 	piece_panel = PanelContainer.new()
-	piece_row = HBoxContainer.new()
-	piece_row.add_theme_constant_override("separation", 6)
+	piece_row = HFlowContainer.new()
+	piece_row.custom_minimum_size = Vector2(960, 0)  # wraps onto a second row when there are many pieces
+	piece_row.add_theme_constant_override("h_separation", 6)
+	piece_row.add_theme_constant_override("v_separation", 6)
 	piece_panel.add_child(piece_row)
 	piece_panel.visible = false
 	root.add_child(piece_panel)
@@ -212,6 +232,53 @@ func _refresh_pieces() -> void:
 	piece_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 112)
 
 
+## Change per day, kept short: "+29", "-3.5", or "" when nothing changes.
+func _rate_text(per_day: float) -> String:
+	if absf(per_day) < 0.05:
+		return ""
+	return ("%+.0f" if absf(per_day) >= 10.0 else "%+.1f") % per_day
+
+
+func _rebuild_labour() -> void:
+	for child in labour_box.get_children():
+		child.queue_free()
+	_labour_rows.clear()
+	var e: Estate = main.estate
+	for k in e.priority.size():
+		var job: int = e.priority[k]
+		var row := HBoxContainer.new()
+		var name_label := Label.new()
+		name_label.text = "%d. %s" % [k + 1, Economy.JOB_NAMES[job]]
+		name_label.custom_minimum_size = Vector2(120, 0)
+		row.add_child(name_label)
+		var count := Label.new()
+		count.custom_minimum_size = Vector2(110, 0)
+		row.add_child(count)
+		row.add_child(_small_button("Up", _move_job.bind(job, -1)))
+		row.add_child(_small_button("Down", _move_job.bind(job, 1)))
+		labour_box.add_child(row)
+		_labour_rows[job] = {"count": count}
+	_update_labour()
+
+
+func _move_job(job: int, delta: int) -> void:
+	main.estate.move_job(job, delta)
+	_rebuild_labour()
+
+
+func _update_labour() -> void:
+	var eco: Economy = main.economy
+	if eco == null:
+		return
+	for job in _labour_rows:
+		var label: Label = _labour_rows[job].count
+		var text := "%d / %d" % [eco.workers[job], eco.slots[job]]
+		if eco.efficiency[job] < 0.99 and eco.slots[job] > 0 and job != Economy.Job.BUILDER:
+			text += "  (%d%%)" % roundi(eco.efficiency[job] * 100.0)
+		label.text = text
+	other_label.text = "Other work (household, crafts): %d" % eco.other_work
+
+
 func _small_button(text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -231,18 +298,9 @@ func refresh() -> void:
 		return
 	var t: Territory = main.territory
 	var planning: bool = main.rig.planning
-	var counts := t.count_plans()
-	var cs := Territory.CELL_SIZE
 	var lines := PackedStringArray()
 	lines.append("YOUR TERRITORY   %d m x %d m" % [t.world_size(), t.world_size()])
 	lines.append("Planning table" if planning else "Looking over your land")
-	lines.append("")
-	lines.append("Squares            planned    built")
-	for plan in Territory.BUILT_PLANS:
-		var n: Vector2i = counts[plan]
-		lines.append("  %-16s %7d %8d" % [Territory.PLAN_NAMES[plan], n.x, n.y])
-	var walls_built: int = counts[Territory.Plan.WALL].y
-	lines.append("  (wall built: %d m)" % [walls_built * cs])
 	lines.append("")
 	if planning:
 		lines.append("Left drag: draw    Right drag: erase")
@@ -258,6 +316,7 @@ func refresh() -> void:
 	mode_button.text = "Leave planning table  (Tab)" if planning else "Planning table  (Tab)"
 	mode_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	toolbar.visible = planning
+	labour_panel.visible = not planning  # the planning table needs the room
 	_refresh_pieces()
 	var bm = main.build_mode
 	tool_buttons[bm.tool].button_pressed = true
@@ -324,12 +383,14 @@ func _process(delta: float) -> void:
 	_slow_timer -= delta
 	if _slow_timer <= 0.0:
 		_slow_timer = 0.25
-		var other: int = main.construction.spare_builders
-		var building: int = e.builders() - other
-		people_label.text = "People %d  -  adults %d:  farming %d,  soldiers %d,  building %d%s" % [
-				e.population, e.adults(), e.farmers(), e.soldiers, building,
-				(",  other work %d" % other) if other > 0 else ""]
-		stores_label.text = "Stone %d     Timber %d" % [e.stock.stone, e.stock.timber]
+		var eco: Economy = main.economy
+		people_label.text = "People %d / %d homes     Adults %d     Storage %d each" % [
+				e.people(), eco.homes, e.adults(), eco.storage]
+		var parts := PackedStringArray()
+		for good in Estate.GOODS:
+			parts.append("%s %d %s" % [good.capitalize(), e.stock[good], _rate_text(eco.rates[good])])
+		stores_label.text = "   ".join(parts)
+		_update_labour()
 		_update_orders()
 		refresh()  # keep the built / planned counts current while workers build
 	_toast_time = maxf(0.0, _toast_time - delta)

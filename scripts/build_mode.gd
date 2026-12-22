@@ -37,6 +37,7 @@ var territory: Territory
 var rig
 var overlay: ShaderMaterial
 var structure_view  # draws the real-shape preview for towers
+var economy: Economy  # tells how good a spot is for workplaces needing forest or rock
 var tool: int = Tool.WALL
 var brush := 1  # brush width in squares
 var rotation := 0  # quarter turns for placed pieces
@@ -357,6 +358,10 @@ func _process(_delta: float) -> void:
 				s.x * cs, s.y * cs, "" if ok else "  -  can't build here"]
 		if Blueprints.CATALOG[key].get("shape", "") == "half":
 			hover_info += "  -  flat side faces %s" % Blueprints.DIRECTIONS[rotation]
+		var work: Dictionary = Economy.WORKPLACES.get(key, {})
+		if economy and work.get("needs", "") != "":
+			var q := economy.site_quality(work.needs, mouse_cell())
+			hover_info += "  -  %s nearby: %d%%" % [work.needs.capitalize(), roundi(q * 100.0)]
 		return
 	var r := _shape_rect() if _stroke_active and _uses_shape() else _brush_rect(mouse_cell())
 	structure_view.clear_ghost()

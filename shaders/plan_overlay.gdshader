@@ -60,6 +60,10 @@ vec3 building_color(int type) {
 	if (type == 3) { return vec3(0.72, 0.55, 0.28); }  // workshop
 	if (type == 4) { return vec3(0.42, 0.38, 0.52); }  // hall
 	if (type == 5) { return vec3(0.4, 0.48, 0.62); }  // chapel
+	if (type == 6) { return vec3(0.5, 0.62, 0.3); }  // forager's hut
+	if (type == 7) { return vec3(0.42, 0.5, 0.25); }  // woodcutter's lodge
+	if (type == 8) { return vec3(0.55, 0.55, 0.55); }  // quarry
+	if (type == 9) { return vec3(0.35, 0.33, 0.35); }  // mine
 	return vec3(0.8, 0.6, 0.32);  // house
 }
 

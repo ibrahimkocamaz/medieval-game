@@ -31,6 +31,7 @@ const SALVAGE := 0.5  # share of the materials that comes back when demolishing
 
 var territory: Territory
 var estate: Estate
+var economy: Economy  # decides how many people work as builders
 var active_sites: Array[int] = []  # squares being worked on right now
 var active_crews: Array[int] = []  # workers at each of those squares
 ## Testing setting (Ibrahim, for now): finish every order at once, free of cost.
@@ -68,9 +69,23 @@ func complete_all() -> void:
 		wall_sites_changed.emit()
 
 
+## How many builders the open orders could use right now (crews of CREW per square).
+func builder_demand() -> int:
+	if instant:
+		return 0
+	var open := 0
+	for p in territory.projects:
+		for i in p.cells:
+			if not _closed(p, i):
+				open += 1
+				if open >= 50:
+					return open * CREW
+	return open * CREW
+
+
 func tick(dt_days: float) -> void:
 	var t := territory
-	var free := estate.builders()
+	var free: int = economy.workers[Economy.Job.BUILDER] if economy else 0
 	active_sites.clear()
 	active_crews.clear()
 	var finished: Array[Dictionary] = []

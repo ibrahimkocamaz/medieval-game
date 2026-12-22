@@ -24,6 +24,10 @@ const STYLES := [
 	{"wall": Color(0.82, 0.74, 0.6), "roof": Color(0.52, 0.3, 0.2), "height": 3.6, "timber": true},  # Workshop
 	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.33, 0.33, 0.37), "height": 6.0, "stone": true},  # Hall: stone, slate
 	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.4, 0.4, 0.45), "height": 5.5, "stone": true},  # Chapel
+	{"wall": Color(0.55, 0.43, 0.3), "roof": Color(0.66, 0.58, 0.36), "height": 2.4, "timber": false},  # Hut: wood, thatch
+	{"wall": Color(0.46, 0.34, 0.22), "roof": Color(0.3, 0.26, 0.22), "height": 3.0, "timber": false},  # Lodge: logs
+	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.42, 0.33, 0.24), "height": 2.6, "stone": true},  # Quarry: stone shed
+	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.28, 0.25, 0.23), "height": 3.2, "stone": true},  # Mine: stone, dark roof
 ]
 const WALLISH := [Territory.Plan.WALL, Territory.Plan.GATE, Territory.Plan.TOWER]
 
