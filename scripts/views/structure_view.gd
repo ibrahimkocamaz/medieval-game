@@ -518,15 +518,21 @@ func _build_building(id: int, cells: Array) -> void:
 	var t := territory
 	var type: int = t.pieces[id].type if t.pieces.has(id) else 0
 	var style: Dictionary = STYLES[type]
-	var cs := Territory.CELL_SIZE
 	var wall_mat: Material = _material("stone") if style.get("stone", false) else _material("building", style.wall, style.get("timber", false))
 	var roof_mat := _material("prop", style.roof)
-	var rects := _rectangles(cells)
 	var g := _ground(cells)
 	if type == BARRACKS and _touches_wall(cells):
-		_build_fortified(id, cells, rects, g)
+		_build_joined_barracks(id, cells, g, wall_mat, roof_mat)
 		return
-	var wall_top: float = g.y + style.height
+	var rects := _rectangles(cells)
+	var highest := _build_body(id, rects, g, g.y + style.height, wall_mat, roof_mat)
+	_add_door(id, rects[0], g.y)
+	_add_label(t.piece_name(id), cells, highest)
+
+
+## Walls and a pitched roof for each rectangle of a building. Returns the highest point.
+func _build_body(id: int, rects: Array, g: Vector2, wall_top: float, wall_mat: Material, roof_mat: Material) -> float:
+	var cs := Territory.CELL_SIZE
 	var highest := wall_top
 	for r in rects:
 		var sides := {}  # side -> {"wall": squares of castle wall along it, "own": squares of this building, "length"}
@@ -552,13 +558,11 @@ func _build_building(id: int, cells: Array) -> void:
 		var roof_basis := Basis(Vector3.UP, PI / 2.0) if along_x else Basis()
 		_add(prism, roof_mat, Transform3D(roof_basis, Vector3(centre.x, wall_top + roof_h / 2.0, centre.y)))
 		highest = maxf(highest, wall_top + roof_h)
-	_add_door(id, rects[0], g.y)
-	_add_label(t.piece_name(id), cells, highest)
+	return highest
 
 
 const SIDES := [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 const BARRACKS := 1  # index in Territory.BUILDING_TYPES
-const FORTIFIED_RISE := 2.0  # a barracks joined to the wall stands this much above the wall-walk
 
 
 func _touches_wall(cells: Array) -> bool:
@@ -570,48 +574,56 @@ func _touches_wall(cells: Array) -> bool:
 	return false
 
 
-## A barracks built against the castle wall becomes part of the defences, joined the
-## way a tower is: stone walls rising above the wall-walk, a flat top with battlements
-## round its edge, the castle wall running straight into it, and a door from the wall-walk.
-func _build_fortified(id: int, cells: Array, rects: Array, g: Vector2) -> void:
+## A barracks built against the castle wall joins it the way a tower does, but only
+## along the side that touches the wall: that strip of squares is stone at the wall's
+## height with battlements, so the wall-walk carries straight on across it. The rest of
+## the barracks keeps its tiled roof, with walls raised to the same height as the wall.
+func _build_joined_barracks(id: int, cells: Array, g: Vector2, wall_mat: Material, roof_mat: Material) -> void:
 	var t := territory
 	var cs := Territory.CELL_SIZE
 	var stone := _material("stone")
-	var top := g.y + WALL_HEIGHT + FORTIFIED_RISE
-	for r in rects:
+	var top := g.y + WALL_HEIGHT
+	var strip := []
+	var rest := []
+	for c in cells:
+		(strip if _next_to_wall(c) else rest).append(c)
+	for r in _rectangles(strip):
 		var size := Vector2(r.size) * cs
 		var centre := _rect_centre(r)
 		_add(_box(Vector3(size.x, top - g.x, size.y)), stone, Transform3D(Basis(), Vector3(centre.x, (top + g.x) / 2.0, centre.y)))
-	var walls := {}  # direction -> castle wall squares touching that side
-	for c in cells:
+	# Battlements on the strip's open edges (not towards the wall or the rest of the barracks).
+	for c in strip:
 		var cc := t.cell_center(c)
 		for d in SIDES:
 			var n: Vector2i = c + d
-			if t.building_at(n) == id:
+			if t.building_at(n) == id or _is_wallish(n):
 				continue
-			# Battlements along every outer edge, one merlon per square.
 			var dir := Vector3(d.x, 0, d.y)
-			var along := Vector3(-d.y, 0, d.x)
+			var along := Vector3(absf(d.y), 0, absf(d.x))
+			var across := Vector3(absf(d.x), 0, absf(d.y))
 			var edge := Vector3(cc.x, top, cc.z) + dir * (cs / 2.0 - PARAPET_THICKNESS / 2.0)
-			var size := Vector3(absf(along.x) * cs + absf(dir.x) * PARAPET_THICKNESS, PARAPET_HEIGHT, absf(along.z) * cs + absf(dir.z) * PARAPET_THICKNESS)
-			_add(_box(size + Vector3(0.5, 0, 0.5) * Vector3(absf(along.x), 0, absf(along.z))), stone, Transform3D(Basis(), edge + Vector3(0, PARAPET_HEIGHT / 2.0, 0)))
-			var merlon := Vector3(absf(along.x) * MERLON.x + absf(dir.x) * MERLON.z, MERLON.y, absf(along.z) * MERLON.x + absf(dir.z) * MERLON.z)
-			_add(_box(merlon), stone, Transform3D(Basis(), edge + Vector3(0, PARAPET_HEIGHT + MERLON.y / 2.0, 0)))
-			if t.in_bounds(n) and t.plans[t.cell_index(n)] == Territory.Plan.WALL and t.is_built(t.cell_index(n)):
-				if not walls.has(d):
-					walls[d] = []
-				walls[d].append(n)
-	# A door from each wall-walk that reaches the barracks.
-	for d in walls:
-		var pos := Vector2.ZERO
-		var walk := 0.0
-		for n in walls[d]:
-			var wc := t.cell_center(n)
-			pos += Vector2(wc.x, wc.z) - Vector2(d) * (cs / 2.0 - 0.02)
-			walk += wc.y + WALL_HEIGHT
-		_add_wall_walk_door(pos / walls[d].size(), Vector2(d), walk / walls[d].size())
-	_add_door(id, rects[0], g.y)
-	_add_label(t.piece_name(id), cells, top + PARAPET_HEIGHT + MERLON.y)
+			_add(_box(along * (cs + 0.5) + across * PARAPET_THICKNESS + Vector3(0, PARAPET_HEIGHT, 0)), stone,
+					Transform3D(Basis(), edge + Vector3(0, PARAPET_HEIGHT / 2.0, 0)))
+			_add(_box(along * MERLON.x + across * MERLON.z + Vector3(0, MERLON.y, 0)), stone,
+					Transform3D(Basis(), edge + Vector3(0, PARAPET_HEIGHT + MERLON.y / 2.0, 0)))
+	var highest := top + PARAPET_HEIGHT + MERLON.y
+	var door_rect: Rect2i
+	if rest.is_empty():
+		door_rect = _rectangles(strip)[0]
+	else:
+		var rects := _rectangles(rest)
+		highest = maxf(highest, _build_body(id, rects, g, top, wall_mat, roof_mat))
+		door_rect = rects[0]
+	_add_door(id, door_rect, g.y)
+	_add_label(t.piece_name(id), cells, highest)
+
+
+func _next_to_wall(c: Vector2i) -> bool:
+	for d in SIDES:
+		var n: Vector2i = c + d
+		if territory.in_bounds(n) and territory.plans[territory.cell_index(n)] == Territory.Plan.WALL:
+			return true
+	return false
 
 
 ## What lies along one side of a rectangle of a building: castle wall, the same building, or open ground.

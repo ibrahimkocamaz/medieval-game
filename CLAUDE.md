@@ -63,9 +63,10 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - Gates: a gate placed on a thick wall reaches through its whole thickness (BuildMode._piece_cells);
   touching gate squares are drawn as ONE gate (StructureView groups them), battlements on outer edges only.
 - Ibrahim rejected lean-to roofs for buildings against walls (removed). Buildings keep pitched roofs.
-- A Barracks touching a wall becomes a fortified stone wing joined like a tower: rises 2 m above the
-  wall-walk, flat top with battlements, walls run straight into it, door from the wall-walk.
-- Where a wall-walk meets a tower, a gatehouse end or a fortified barracks: a wooden door at wall-walk height.
+- A Barracks touching a wall: ONLY the strip of squares next to the wall joins like a tower (stone, at
+  exactly wall height, battlements on its open edges, so the wall-walk carries on across it); the rest keeps
+  its tiled roof with walls raised to wall height (Ibrahim: "not the full barracks", "match the height").
+- Where a wall-walk meets a tower or a gatehouse end: a wooden door at wall-walk height.
 - scripts/camera_rig.gd: camera; its `eased` value drives the global shader parameter
   `paper_mix` (0 = 3D look, 1 = paper look) used by every shader.
 - scripts/build_mode.gd: painting tools. scripts/ui/hud.gd: UI. main.gd wires it all.
