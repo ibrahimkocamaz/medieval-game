@@ -48,7 +48,8 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   foragers / woodcutters (forager's hut, woodcutter's lodge: forest nearby), quarrymen / miners (quarry,
   mine: rock nearby), smiths (workshop: iron + timber -> tools), soldiers (manor 10 + 20 per barracks),
   builders (only when instant building is off). Leftover adults = "other work". Everyone eats 1 food/day;
-  no tools -> 60% work. Homes: 150 old village + houses. Storage per good 1000 + 1000 per storehouse.
+  no tools -> 75% work (0.6 made feeding everyone impossible: 1.8 food x 55% adults < 1). Red warnings in the
+  top panel (economy.warnings) for tools, food, starving, homes. Homes: 150 old village + houses. Storage per good 1000 + 1000 per storehouse.
   Population grows with food and free homes, starves without food. Labour panel (bottom left) reorders jobs.
   The land starts with ploughed village fields (TerritoryGenerator.add_village_fields; also added to
   pre-economy saves on load, save version 3). All rates PROPOSED.

@@ -19,6 +19,7 @@ var _piece_tool := -1
 var date_label: Label
 var stores_label: Label
 var people_label: Label
+var warning_label: Label
 var speed_buttons: Array[Button] = []
 var orders_box: VBoxContainer
 var orders_scroll: ScrollContainer
@@ -81,6 +82,11 @@ func setup(m) -> void:
 	stores_label = Label.new()
 	stores_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	time_box.add_child(stores_label)
+	warning_label = Label.new()
+	warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	warning_label.add_theme_color_override("font_color", Color(0.65, 0.12, 0.08))
+	warning_label.visible = false
+	time_box.add_child(warning_label)
 
 	# Labour: the jobs in order of importance. People fill the top jobs first,
 	# after enough food jobs to feed everyone.
@@ -402,6 +408,9 @@ func _process(delta: float) -> void:
 		for good in Estate.GOODS:
 			parts.append("%s %d %s" % [good.capitalize(), e.stock[good], _rate_text(eco.rates[good])])
 		stores_label.text = "   ".join(parts)
+		var warnings := eco.warnings()
+		warning_label.text = "\n".join(warnings)
+		warning_label.visible = not warnings.is_empty()
 		_update_labour()
 		_keep_orders_clear()
 		_update_orders()

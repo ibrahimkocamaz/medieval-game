@@ -24,7 +24,7 @@ const OUTPUT := {  # per worker per day, at full efficiency and with tools
 }
 const TOOL_INPUT := {"iron": 0.5, "timber": 0.3}  # used for each tool made
 const TOOL_WEAR := 0.01  # tools used up per working person per day
-const NO_TOOLS_FACTOR := 0.6  # how well people work without tools
+const NO_TOOLS_FACTOR := 0.75  # how well people work without tools (0.6 made feeding everyone impossible)
 const GROWTH_PER_DAY := 0.004  # with food and free homes
 const STARVING_PER_DAY := 0.02  # share lost per day when there is no food at all
 const LEAVING_PER_DAY := 0.01  # share of homeless people leaving per day
@@ -161,6 +161,29 @@ func assign(builder_demand: int) -> void:
 			workers[job] += n
 			free -= n
 	other_work = free
+
+
+## Problems the lord should know about, each with what to do about it.
+func warnings() -> PackedStringArray:
+	var out := PackedStringArray()
+	var s := estate.stock
+	var food_rate: float = rates.food
+	if s.tools <= 0.0:
+		out.append("No tools: everyone works at %d%%. Smiths in a workshop make tools from iron and timber." % roundi(NO_TOOLS_FACTOR * 100.0))
+	elif rates.tools < 0.0 and s.tools / -rates.tools < 30.0:
+		out.append("Tools will run out in about %d days. Smiths in a workshop make more." % ceili(s.tools / -rates.tools))
+	if food_rate < 0.0:
+		var food_full := true  # every food place taken?
+		for job in FOOD_JOBS:
+			food_full = food_full and workers[job] >= slots[job]
+		var advice := "Plant more fields." if food_full else "Not enough adults to work the fields."
+		if s.food <= 0.0:
+			out.append("People are starving: %d food short each day. %s" % [ceili(-food_rate), advice])
+		elif s.food / -food_rate < 30.0:
+			out.append("Food runs out in about %d days. %s" % [ceili(s.food / -food_rate), advice])
+	if estate.population > homes + 0.5:
+		out.append("Not enough homes: people are leaving. Build houses.")
+	return out
 
 
 func working_people() -> int:
