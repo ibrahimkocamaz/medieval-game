@@ -25,12 +25,14 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - 3D view: orbit/zoom/pan (trackpad scroll + pinch + -/= keys too). Tab folds the camera into the
   orthographic paper-filter planning view.
 - Planning tools (keys 1-8): Wall, Gate, Tower, Building, Road, Field, Erase, Demolish; brush; Shift line; undo.
-- Step 3: gates (paint into a wall; pillars + lintel + doors open inwards), towers (round alone,
-  half-round when touching a wall on exactly one side), buildings: drag any shape, then choose the type
-  (Ibrahim: outline first, type after). Types: House, Barracks, Storehouse, Workshop, Hall, Chapel
-  (a test set; Ibrahim: add anything later). Drag from a building to extend it; click one to change type.
-  Gates/towers may replace built wall squares. Buildings are split into rectangles, each with a pitched roof.
-  Ink labels with the type are shown on the planning table (Label3D in StructureView).
+- Gates, towers and buildings are READY-MADE PIECES (Ibrahim: "keep them as set buildings", realistic sizes,
+  no 6x6 gates), defined in scripts/territory/blueprints.gd. Pick one from the picker above the toolbar,
+  R rotates, click places; pieces never overlap; Erase/Demolish always remove a whole piece.
+  Gates: postern 1, gate 2, large gate 3, gatehouse 3x2. Towers: turret 2x2, round 3x3, great 4x4, square 3x3,
+  half-round 3x2 (flat side north at rotation 0). Buildings: cottage, house, longhouse, workshop, storehouse,
+  L-shaped barracks, great hall, cross-shaped chapel. Gates/towers may be set into built wall squares.
+  Walls, roads and fields are still painted square by square.
+  Ink labels with the piece name are shown on the planning table (Label3D in StructureView).
 - Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
   highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).
 - Time: Pause/1x/3x/10x (Space pauses). Stone/timber stock, no production yet.
@@ -47,7 +49,8 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - Save: user://territory.json (v2: plans, progress, orders, estate). Step 1 saves still load.
 
 ## Architecture
-- scripts/territory/territory.gd: land + plans + build progress + orders. The ONLY world data.
+- scripts/territory/territory.gd: land + plans + build progress + orders + placed pieces. The ONLY world data.
+- scripts/territory/blueprints.gd: catalogue of ready-made pieces (footprints as rows of '#').
 - scripts/sim/estate.gd: calendar, workers, stores. scripts/sim/construction.gd: building rules.
 - scripts/views/*: terrain (+ water, planning overlay), forest, stakes, walls (+ anything under
   construction), structures (finished gates/towers/buildings + labels), workers, manor.

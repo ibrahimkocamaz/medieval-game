@@ -13,9 +13,9 @@ var toolbar: PanelContainer
 var tool_buttons := {}
 var brush_label: Label
 var toast_label: Label
-var type_panel: PanelContainer
-var type_buttons: Array[Button] = []
-var _type_building := 0  # building whose type is being chosen
+var piece_panel: PanelContainer  # choose which gate / tower / building to place
+var piece_row: HBoxContainer
+var _piece_tool := -1
 var date_label: Label
 var stores_label: Label
 var people_label: Label
@@ -160,29 +160,14 @@ func setup(m) -> void:
 	root.add_child(toolbar)
 	toolbar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 16)
 
-	# "What is this building?" - shown after drawing a building, or clicking one.
-	type_panel = PanelContainer.new()
-	var type_col := VBoxContainer.new()
-	var question := Label.new()
-	question.text = "What is this building?"
-	question.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	type_col.add_child(question)
-	var type_row := HBoxContainer.new()
-	type_row.add_theme_constant_override("separation", 6)
-	var type_group := ButtonGroup.new()
-	for k in Territory.BUILDING_TYPES.size():
-		var b := _small_button(Territory.BUILDING_TYPES[k], _on_type_chosen.bind(k))
-		b.toggle_mode = true
-		b.button_group = type_group
-		b.custom_minimum_size = Vector2(96, 36)
-		type_row.add_child(b)
-		type_buttons.append(b)
-	type_col.add_child(type_row)
-	type_panel.add_child(type_col)
-	type_panel.visible = false
-	root.add_child(type_panel)
-	type_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 130)
-	main.build_mode.choose_building_type.connect(_ask_building_type)
+	# Piece picker, shown above the toolbar for the Gate, Tower and Building tools.
+	piece_panel = PanelContainer.new()
+	piece_row = HBoxContainer.new()
+	piece_row.add_theme_constant_override("separation", 6)
+	piece_panel.add_child(piece_row)
+	piece_panel.visible = false
+	root.add_child(piece_panel)
+	main.build_mode.blueprint_changed.connect(_refresh_pieces)
 
 	toast_label = Label.new()
 	toast_label.add_theme_font_size_override("font_size", 20)
@@ -200,15 +185,28 @@ func setup(m) -> void:
 	refresh()
 
 
-func _ask_building_type(id: int) -> void:
-	_type_building = id
-	type_buttons[main.territory.buildings[id].type].button_pressed = true
-	type_panel.visible = true
-
-
-func _on_type_chosen(type: int) -> void:
-	main.territory.set_building_type(_type_building, type)
-	type_panel.visible = false
+func _refresh_pieces() -> void:
+	var bm = main.build_mode
+	piece_panel.visible = main.rig.planning and bm.placing()
+	if not piece_panel.visible:
+		return
+	if _piece_tool != bm.tool:
+		_piece_tool = bm.tool
+		for child in piece_row.get_children():
+			child.queue_free()
+		var group := ButtonGroup.new()
+		for key in Blueprints.ORDER[bm.TOOL_PLANS[bm.tool]]:
+			var s := Blueprints.size(key, 0)
+			var b := _small_button("%s  %dx%d" % [Blueprints.CATALOG[key].name, s.x, s.y], bm.set_blueprint.bind(key))
+			b.toggle_mode = true
+			b.button_group = group
+			b.set_meta("key", key)
+			piece_row.add_child(b)
+	for b in piece_row.get_children():
+		if b.has_meta("key"):
+			b.set_pressed_no_signal(b.get_meta("key") == bm.current_blueprint())
+	piece_panel.reset_size()
+	piece_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 112)
 
 
 func _small_button(text: String, action: Callable) -> Button:
@@ -257,8 +255,7 @@ func refresh() -> void:
 	mode_button.text = "Leave planning table  (Tab)" if planning else "Planning table  (Tab)"
 	mode_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	toolbar.visible = planning
-	if not planning:
-		type_panel.visible = false
+	_refresh_pieces()
 	var bm = main.build_mode
 	tool_buttons[bm.tool].button_pressed = true
 	brush_label.text = "Brush %d" % bm.brush
@@ -338,12 +335,8 @@ func _process(delta: float) -> void:
 		var tip := "Hold Shift for a straight line"
 		if bm.tool == bm.Tool.FIELD:
 			tip = "Field: drag a rectangle"
-		elif bm.tool == bm.Tool.GATE:
-			tip = "Paint across a wall; 2-3 squares wide makes a good gate"
-		elif bm.tool == bm.Tool.TOWER:
-			tip = "Against a wall it is half-round, on its own round. 2x2 or 3x3 works well"
-		elif bm.tool == bm.Tool.BUILDING:
-			tip = "Drag its shape, then choose the type. Drag from a building to extend it; click one to change it"
+		elif bm.placing():
+			tip = "Click to place   R: rotate   Right drag: erase"
 		elif bm.tool == bm.Tool.DEMOLISH:
 			tip = "Paint over built things; workers tear them down (half the stone comes back)"
 		elif bm.tool == bm.Tool.ERASE:

@@ -1,12 +1,12 @@
 extends Node
-## The lord's planning tools: paint walls, gates, towers, buildings, roads and fields
-## onto the grid as plans.
-## Plans are orders, not buildings; later, workers will turn them into the real thing.
+## The lord's planning tools. Walls, roads and fields are painted square by square;
+## gates, towers and buildings are ready-made pieces (Blueprints) placed whole.
+## Plans are orders, not buildings; workers turn them into the real thing.
 
 signal tool_changed(tool: int)
 signal brush_changed(size: int)
+signal blueprint_changed
 signal message(text: String)
-signal choose_building_type(building_id: int)  # a building was drawn, or clicked to change its type
 
 enum Tool { WALL, GATE, TOWER, BUILDING, ROAD, FIELD, ERASE, DEMOLISH }  # keys 1-8
 
@@ -30,6 +30,7 @@ const TOOL_COLORS := {
 	Tool.ERASE: Color(0.2, 0.2, 0.25),
 	Tool.DEMOLISH: Color(0.75, 0.08, 0.05),
 }
+const BLOCKED_COLOR := Color(0.85, 0.1, 0.05)
 const MAX_UNDO := 200
 
 var territory: Territory
@@ -37,7 +38,13 @@ var rig
 var overlay: ShaderMaterial
 var tool: int = Tool.WALL
 var brush := 1  # brush width in squares
-var hover_info := ""  # size of the brush / drag shape, shown by the HUD
+var rotation := 0  # quarter turns for placed pieces
+var blueprint := {  # chosen piece per placing tool
+	Territory.Plan.GATE: "gate",
+	Territory.Plan.TOWER: "round_tower",
+	Territory.Plan.BUILDING: "house",
+}
+var hover_info := ""  # size of the brush / piece under the mouse, shown by the HUD
 var instant := false  # mirrors Construction.instant, so undo can take back instant buildings
 
 var _stroke_active := false
@@ -46,15 +53,23 @@ var _stroke_start := Vector2i.ZERO
 var _last_cell := Vector2i.ZERO
 var _stroke_changes := {}
 var _stroke_project := 0  # the order this stroke adds to (0 when erasing)
-var _stroke_building := 0  # Building tool: the building this stroke draws or extends
-var _extending := false  # the stroke started on an existing building
 var _undo_stack: Array[Dictionary] = []
+
+# The squares under the mouse are sent to the overlay shader as a small texture.
+var _hover_bytes := PackedByteArray()
+var _hover_image: Image
+var _hover_texture: ImageTexture
+var _hover_cells: Array[Vector2i] = []
 
 
 func setup(t: Territory, camera_rig, overlay_material: ShaderMaterial) -> void:
 	territory = t
 	rig = camera_rig
 	overlay = overlay_material
+	_hover_bytes.resize(t.size * t.size)
+	_hover_image = Image.create_from_data(t.size, t.size, false, Image.FORMAT_R8, _hover_bytes)
+	_hover_texture = ImageTexture.create_from_image(_hover_image)
+	overlay.set_shader_parameter("hover_tex", _hover_texture)
 
 
 func set_tool(t: int) -> void:
@@ -67,12 +82,31 @@ func set_brush(size: int) -> void:
 	brush_changed.emit(brush)
 
 
+func set_blueprint(key: String) -> void:
+	blueprint[Blueprints.CATALOG[key].kind] = key
+	blueprint_changed.emit()
+
+
+func rotate_piece() -> void:
+	rotation = (rotation + 1) % 4
+	blueprint_changed.emit()
+
+
 func undo() -> void:
 	if _undo_stack.is_empty():
 		message.emit("Nothing to undo")
 		return
 	territory.restore(_undo_stack.pop_back(), instant)
 	message.emit("Undone")
+
+
+## True when the current tool places ready-made pieces instead of painting squares.
+func placing() -> bool:
+	return tool in [Tool.GATE, Tool.TOWER, Tool.BUILDING]
+
+
+func current_blueprint() -> String:
+	return blueprint[TOOL_PLANS[tool]]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -92,32 +126,61 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_6: set_tool(Tool.FIELD)
 			KEY_7, KEY_X: set_tool(Tool.ERASE)
 			KEY_8: set_tool(Tool.DEMOLISH)
+			KEY_R: rotate_piece()
 			KEY_BRACKETLEFT: set_brush(brush - 1)
 			KEY_BRACKETRIGHT: set_brush(brush + 1)
 	elif not rig.is_flat():
 		return
 	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		var erase: bool = event.button_index == MOUSE_BUTTON_RIGHT
 		if event.pressed and not _stroke_active:
-			_begin(event.button_index == MOUSE_BUTTON_RIGHT)
+			if placing() and not erase:
+				_place()
+			else:
+				_begin(erase)
 		elif not event.pressed and _stroke_active:
 			_finish()
 	elif event is InputEventMouseMotion and _stroke_active:
 		_drag()
 
 
+# --- Placing pieces -------------------------------------------------------------------
+
+## The squares the chosen piece would cover, centred on square c.
+func _footprint(c: Vector2i) -> Array[Vector2i]:
+	var key := current_blueprint()
+	var origin := c - Blueprints.size(key, rotation) / 2
+	var cells := Blueprints.cells(key, rotation)
+	for k in cells.size():
+		cells[k] += origin
+	return cells
+
+
+func _place() -> void:
+	var key := current_blueprint()
+	var plan: int = TOOL_PLANS[tool]
+	var cells := _footprint(mouse_cell())
+	if not territory.can_place(cells, plan):
+		message.emit("Can't build there")
+		return
+	var id := territory.create_piece(key, rotation)
+	var changes := territory.paint(cells, plan, territory.create_project(plan), id)
+	_undo_stack.append(changes)
+	if _undo_stack.size() > MAX_UNDO:
+		_undo_stack.pop_front()
+
+
 # --- Strokes ---------------------------------------------------------------------
 # Freehand: paint squares under the brush as the mouse moves.
-# Shape: the Field and Building tools, or holding Shift, drag out a rectangle /
-# straight line that is only painted when the mouse is released.
-# Building tool: starting on an existing building extends it; a click without
-# dragging on a building lets the lord change its type.
+# Shape: the Field tool, or holding Shift, drags out a rectangle / straight line
+# that is only painted when the mouse is released.
 
 func _erasing() -> bool:
 	return tool == Tool.ERASE or (_stroke_active and _stroke_erase)
 
 
 func _uses_shape() -> bool:
-	return (tool in [Tool.FIELD, Tool.BUILDING] and not _erasing()) or Input.is_key_pressed(KEY_SHIFT)
+	return (tool == Tool.FIELD and not _erasing()) or Input.is_key_pressed(KEY_SHIFT)
 
 
 func _begin(erase: bool) -> void:
@@ -127,12 +190,6 @@ func _begin(erase: bool) -> void:
 	_last_cell = _stroke_start
 	_stroke_changes = {}
 	_stroke_project = 0 if _erasing() else territory.create_project(TOOL_PLANS[tool])
-	_stroke_building = 0
-	if tool == Tool.BUILDING and not _erasing():
-		_stroke_building = territory.building_at(_stroke_start)
-		_extending = _stroke_building != 0
-		if not _extending:
-			_stroke_building = territory.create_building()
 	if not _uses_shape():
 		_paint(_brush_cells(_stroke_start))
 
@@ -151,14 +208,6 @@ func _finish() -> void:
 	if _stroke_project != 0:
 		territory.discard_if_empty(_stroke_project)
 	territory.prune_projects()  # erasing may have emptied some orders
-	if _stroke_building != 0:
-		if _extending and _stroke_changes.is_empty():
-			choose_building_type.emit(_stroke_building)  # clicked an existing building
-		elif not _extending:
-			if _stroke_changes.is_empty():
-				territory.buildings.erase(_stroke_building)  # nothing was drawn
-			else:
-				choose_building_type.emit(_stroke_building)
 	if not _stroke_changes.is_empty():
 		_undo_stack.append(_stroke_changes)
 		if _undo_stack.size() > MAX_UNDO:
@@ -168,10 +217,11 @@ func _finish() -> void:
 func _paint(cells: Array[Vector2i]) -> void:
 	var changes: Dictionary
 	if tool == Tool.DEMOLISH and not _erasing():
-		changes = territory.mark_demolish(cells, _stroke_project)
+		changes = territory.mark_demolish(territory.expand_pieces(cells), _stroke_project)
+	elif _erasing():
+		changes = territory.paint(territory.expand_pieces(cells), Territory.Plan.NONE)
 	else:
-		var plan: int = Territory.Plan.NONE if _erasing() else TOOL_PLANS[tool]
-		changes = territory.paint(cells, plan, _stroke_project, _stroke_building)
+		changes = territory.paint(cells, TOOL_PLANS[tool], _stroke_project)
 	for i in changes:
 		if not _stroke_changes.has(i):
 			_stroke_changes[i] = changes[i]  # keep the value from before the stroke
@@ -214,7 +264,7 @@ func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 
 func _shape_rect() -> Rect2i:
 	var end := mouse_cell()
-	if tool in [Tool.FIELD, Tool.BUILDING] and not _erasing() and not Input.is_key_pressed(KEY_SHIFT):
+	if tool == Tool.FIELD and not _erasing() and not Input.is_key_pressed(KEY_SHIFT):
 		var lo := Vector2i(mini(_stroke_start.x, end.x), mini(_stroke_start.y, end.y))
 		var hi := Vector2i(maxi(_stroke_start.x, end.x), maxi(_stroke_start.y, end.y))
 		return Rect2i(lo, hi - lo + Vector2i.ONE)
@@ -226,15 +276,43 @@ func _shape_rect() -> Rect2i:
 	return _brush_rect(_stroke_start).merge(_brush_rect(end))
 
 
+# --- Cursor ---------------------------------------------------------------------------
+
+func _set_hover(cells: Array[Vector2i]) -> void:
+	if cells == _hover_cells:
+		return
+	for c in _hover_cells:
+		if territory.in_bounds(c):
+			_hover_bytes[territory.cell_index(c)] = 0
+	for c in cells:
+		if territory.in_bounds(c):
+			_hover_bytes[territory.cell_index(c)] = 255
+	_hover_cells = cells
+	_hover_image.set_data(territory.size, territory.size, false, Image.FORMAT_R8, _hover_bytes)
+	_hover_texture.update(_hover_image)
+
+
 func _process(_delta: float) -> void:
 	if overlay == null:
 		return
 	if not rig.is_flat():
-		overlay.set_shader_parameter("hover_rect", Vector4(-10, -10, -11, -11))
+		_set_hover([])
 		hover_info = ""
 		return
-	var r := _shape_rect() if _stroke_active and _uses_shape() else _brush_rect(mouse_cell())
-	overlay.set_shader_parameter("hover_rect", Vector4(r.position.x, r.position.y, r.end.x - 1, r.end.y - 1))
-	overlay.set_shader_parameter("hover_color", TOOL_COLORS[Tool.ERASE if _erasing() else tool])
 	var cs := Territory.CELL_SIZE
+	if placing() and not _stroke_active:
+		var key := current_blueprint()
+		var cells := _footprint(mouse_cell())
+		var ok := territory.can_place(cells, TOOL_PLANS[tool])
+		_set_hover(cells)
+		overlay.set_shader_parameter("hover_color", TOOL_COLORS[tool] if ok else BLOCKED_COLOR)
+		var s := Blueprints.size(key, rotation)
+		hover_info = "%s  %d x %d squares (%d m x %d m)%s" % [Blueprints.CATALOG[key].name, s.x, s.y,
+				s.x * cs, s.y * cs, "" if ok else "  -  can't build here"]
+		if Blueprints.CATALOG[key].get("shape", "") == "half":
+			hover_info += "  -  flat side faces %s" % Blueprints.DIRECTIONS[rotation]
+		return
+	var r := _shape_rect() if _stroke_active and _uses_shape() else _brush_rect(mouse_cell())
+	_set_hover(_rect_cells(r))
+	overlay.set_shader_parameter("hover_color", TOOL_COLORS[Tool.ERASE if _erasing() else tool])
 	hover_info = "%d x %d squares  (%d m x %d m)" % [r.size.x, r.size.y, r.size.x * cs, r.size.y * cs]

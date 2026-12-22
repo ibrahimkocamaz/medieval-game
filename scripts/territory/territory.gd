@@ -17,8 +17,9 @@ const CELL_SIZE := 2.0  # metres per grid square (PROPOSED, see docs)
 const PLAN_NAMES := {Plan.WALL: "Wall", Plan.ROAD: "Road", Plan.FIELD: "Field", Plan.DEMOLISH: "Demolition",
 		Plan.GATE: "Gate", Plan.TOWER: "Tower", Plan.BUILDING: "Building"}
 const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD, Plan.FIELD]
-## Building types the lord can choose after drawing a building's outline (a test set; add freely).
+## Building types; they set a building's look (see StructureView.STYLES). Pieces come from Blueprints.
 const BUILDING_TYPES := ["House", "Barracks", "Storehouse", "Workshop", "Hall", "Chapel"]
+const PIECE_PLANS := [Plan.GATE, Plan.TOWER, Plan.BUILDING]  # placed whole, from Blueprints
 
 var size := 256  # squares per side
 var map_seed := 0
@@ -31,7 +32,7 @@ var progress := PackedFloat32Array()  # size^2, 0 = only planned ... 1 = built
 var progress_bytes := PackedByteArray()  # the same progress as 0-255, for the GPU
 var project_bytes := PackedByteArray()  # 2 bytes per square: id of the order it belongs to
 var demolish := PackedByteArray()  # size^2, 1 = marked to be torn down
-var building_bytes := PackedByteArray()  # 2 bytes per square: which building it is part of
+var building_bytes := PackedByteArray()  # 2 bytes per square: which piece (gate, tower, building) it is part of
 var building_type_bytes := PackedByteArray()  # size^2, building type + 1 (0 = not a building), for the GPU
 var progress_dirty := false  # set when progress changed and the GPU copy needs updating
 var manor_rect := Rect2i()
@@ -40,8 +41,8 @@ var projects: Array[Dictionary] = []  # orders in priority order
 var next_project_id := 1
 var name_counters := {}  # per plan type, for names like "Wall 3"
 var _removed_projects := {}  # id -> order, so undo can bring an order back
-var buildings := {}  # building id -> {"type": index into BUILDING_TYPES}
-var next_building_id := 1
+var pieces := {}  # piece id -> {"preset": Blueprints key, "type": building type, "rot": quarter turns}
+var next_piece_id := 1
 
 
 func init_plan_data() -> void:
@@ -391,9 +392,9 @@ func count_plans() -> Dictionary:
 	return counts
 
 
-# --- Buildings --------------------------------------------------------------------
-# A building is a group of BUILDING squares sharing a building id. Its shape is whatever
-# the lord drew; its type (House, Barracks, ...) is chosen afterwards and can be changed.
+# --- Placed pieces -------------------------------------------------------------------
+# Gates, towers and buildings are ready-made pieces (see Blueprints). All squares of one
+# piece share a piece id; the piece record says which blueprint it is and how it is turned.
 
 func building_of(i: int) -> int:
 	return building_bytes[i * 2] | (building_bytes[i * 2 + 1] << 8)
@@ -402,32 +403,51 @@ func building_of(i: int) -> int:
 func _set_building_of(i: int, id: int) -> void:
 	building_bytes[i * 2] = id & 0xFF
 	building_bytes[i * 2 + 1] = (id >> 8) & 0xFF
-	building_type_bytes[i] = int(buildings[id].type) + 1 if id != 0 and buildings.has(id) else 0
+	var is_building := id != 0 and plans[i] == Plan.BUILDING and pieces.has(id)
+	building_type_bytes[i] = int(pieces[id].type) + 1 if is_building else 0
 
 
 func building_at(c: Vector2i) -> int:
-	return building_of(cell_index(c)) if in_bounds(c) and plans[cell_index(c)] == Plan.BUILDING else 0
+	return building_of(cell_index(c)) if in_bounds(c) and plans[cell_index(c)] in PIECE_PLANS else 0
 
 
-func create_building(type: int = 0) -> int:
-	var id := next_building_id
-	next_building_id += 1
-	buildings[id] = {"type": type}
+func create_piece(preset: String, rot: int) -> int:
+	var id := next_piece_id
+	next_piece_id += 1
+	pieces[id] = {"preset": preset, "type": int(Blueprints.CATALOG[preset].get("type", 0)), "rot": rot}
 	return id
 
 
-func set_building_type(id: int, type: int) -> void:
-	if not buildings.has(id):
-		return
-	buildings[id].type = type
+func piece_name(id: int) -> String:
+	if not pieces.has(id):
+		return "Building"
+	var preset: String = pieces[id].preset
+	return Blueprints.CATALOG[preset].name if Blueprints.CATALOG.has(preset) else BUILDING_TYPES[pieces[id].type]
+
+
+## True if every square of a piece can be planned there and no other piece is in the way.
+func can_place(cells: Array[Vector2i], plan: int) -> bool:
+	for c in cells:
+		if not can_plan(c, plan) or building_at(c) != 0:
+			return false
+	return true
+
+
+## Adds the remaining squares of any piece the given squares touch, so pieces are
+## always erased or demolished whole.
+func expand_pieces(cells: Array[Vector2i]) -> Array[Vector2i]:
+	var ids := {}
+	for c in cells:
+		var id := building_at(c)
+		if id != 0:
+			ids[id] = true
+	if ids.is_empty():
+		return cells
+	var out := cells.duplicate()
 	for i in plans.size():
-		if plans[i] == Plan.BUILDING and building_of(i) == id:
-			building_type_bytes[i] = type + 1
-	plans_changed.emit()
-
-
-func building_type_name(id: int) -> String:
-	return BUILDING_TYPES[buildings[id].type] if buildings.has(id) else "Building"
+		if plans[i] in PIECE_PLANS and ids.has(building_of(i)):
+			out.append(cell_of(i))
+	return out
 
 
 # --- Saving --------------------------------------------------------------------------
@@ -447,7 +467,7 @@ func save_data() -> Dictionary:
 		"project_map": Marshalls.raw_to_base64(project_bytes),
 		"demolish": Marshalls.raw_to_base64(demolish),
 		"building_map": Marshalls.raw_to_base64(building_bytes),
-		"buildings": buildings, "next_building_id": next_building_id,
+		"pieces": pieces, "next_piece_id": next_piece_id,
 		"projects": orders, "next_project_id": next_project_id, "name_counters": name_counters,
 	}
 
@@ -470,12 +490,13 @@ func load_data(data: Dictionary) -> bool:
 		demolish = Marshalls.base64_to_raw(str(data.demolish))
 	if data.has("building_map"):
 		building_bytes = Marshalls.base64_to_raw(str(data.building_map))
-		next_building_id = int(data.next_building_id)
-		for key in data.buildings:
-			buildings[int(key)] = {"type": int(data.buildings[key].type)}
+		next_piece_id = int(data.get("next_piece_id", data.get("next_building_id", 1)))
+		var saved: Dictionary = data.get("pieces", data.get("buildings", {}))
+		for key in saved:
+			var r: Dictionary = saved[key]
+			pieces[int(key)] = {"preset": str(r.get("preset", "")), "type": int(r.get("type", 0)), "rot": int(r.get("rot", 0))}
 		for i in plans.size():
-			var b := building_of(i)
-			building_type_bytes[i] = int(buildings[b].type) + 1 if b != 0 and buildings.has(b) else 0
+			_set_building_of(i, building_of(i))
 	next_project_id = int(data.next_project_id)
 	for key in data.name_counters:
 		name_counters[int(key)] = int(data.name_counters[key])

@@ -9,7 +9,7 @@ global uniform float paper_mix;
 uniform sampler2D struct_tex : filter_nearest, repeat_disable;
 uniform sampler2D building_tex : filter_nearest, repeat_disable;  // building id, 2 bytes
 uniform sampler2D btype_tex : filter_nearest, repeat_disable;  // building type + 1
-uniform vec4 hover_rect = vec4(-10.0, -10.0, -11.0, -11.0);  // first and last square (x0, y0, x1, y1)
+uniform sampler2D hover_tex : filter_nearest, repeat_disable;  // squares under the brush / piece cursor
 uniform vec4 hover_color : source_color = vec4(0.3, 0.2, 0.1, 1.0);
 
 varying vec3 wpos;
@@ -61,6 +61,13 @@ vec3 building_color(int type) {
 	if (type == 4) { return vec3(0.42, 0.38, 0.52); }  // hall
 	if (type == 5) { return vec3(0.4, 0.48, 0.62); }  // chapel
 	return vec3(0.8, 0.6, 0.32);  // house
+}
+
+bool hovered(ivec2 c) {
+	if (c.x < 0 || c.y < 0 || c.x >= int(map_cells) || c.y >= int(map_cells)) {
+		return false;
+	}
+	return texelFetch(hover_tex, c, 0).r > 0.5;
 }
 
 vec4 over(vec4 base, vec3 c, float a) {
@@ -158,10 +165,14 @@ void fragment() {
 		col = over(col, vec3(0.95, 0.65, 0.1), 0.35 + 0.15 * sin(TIME * 5.0));
 	}
 
-	// Brush cursor / drag preview.
-	if (cf.x >= hover_rect.x && cf.y >= hover_rect.y && cf.x < hover_rect.z + 1.0 && cf.y < hover_rect.w + 1.0) {
-		col = over(col, hover_color.rgb, 0.3);
-		float e = min(min(cf.x - hover_rect.x, hover_rect.z + 1.0 - cf.x), min(cf.y - hover_rect.y, hover_rect.w + 1.0 - cf.y));
+	// Brush cursor / piece preview, outlined around its whole shape.
+	if (hovered(c)) {
+		col = over(col, hover_color.rgb, 0.35);
+		float e = 10.0;
+		if (!hovered(c + ivec2(-1, 0))) { e = min(e, f.x); }
+		if (!hovered(c + ivec2(1, 0))) { e = min(e, 1.0 - f.x); }
+		if (!hovered(c + ivec2(0, -1))) { e = min(e, f.y); }
+		if (!hovered(c + ivec2(0, 1))) { e = min(e, 1.0 - f.y); }
 		col = over(col, hover_color.rgb, ink_line(e, px * 1.5, px));
 	}
 

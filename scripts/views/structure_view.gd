@@ -51,28 +51,37 @@ func _rebuild() -> void:
 		child.queue_free()
 	_labels.clear()
 	var t := territory
-	var gates := {}
-	var towers := {}
-	var buildings := {}  # building id -> Array of squares
+	var pieces := {}  # piece id -> {"plan", "cells"}
+	var loose_gates := {}  # from older saves, without a piece id
+	var loose_towers := {}
 	for i in t.plans.size():
 		var p := t.plans[i]
-		if p < Territory.Plan.GATE or not t.is_built(i):
+		if not p in Territory.PIECE_PLANS or not t.is_built(i):
 			continue
 		var c := t.cell_of(i)
-		if p == Territory.Plan.GATE:
-			gates[c] = true
+		var id := t.building_of(i)
+		if id != 0 and t.pieces.has(id):
+			if not pieces.has(id):
+				pieces[id] = {"plan": p, "cells": []}
+			pieces[id].cells.append(c)
+		elif p == Territory.Plan.GATE:
+			loose_gates[c] = true
 		elif p == Territory.Plan.TOWER:
-			towers[c] = true
-		else:
-			var b := t.building_of(i)
-			if not buildings.has(b):
-				buildings[b] = []
-			buildings[b].append(c)
-	_build_gates(gates)
-	for group in _groups(towers):
-		_build_tower(group)
-	for b in buildings:
-		_build_building(b, buildings[b])
+			loose_towers[c] = true
+	for id in pieces:
+		var piece: Dictionary = pieces[id]
+		var record: Dictionary = t.pieces[id]
+		var blueprint: Dictionary = Blueprints.CATALOG.get(record.preset, {})
+		match piece.plan:
+			Territory.Plan.GATE:
+				_build_gate(piece.cells, _gate_is_horizontal(piece.cells), blueprint.get("tall", false))
+			Territory.Plan.TOWER:
+				_build_tower(piece.cells, blueprint.get("shape", ""), Blueprints.flat_side(record.rot))
+			_:
+				_build_building(id, piece.cells)
+	_build_loose_gates(loose_gates)
+	for group in _groups(loose_towers):
+		_build_tower(group, "", Vector2i.ZERO)
 
 
 # --- Helpers --------------------------------------------------------------------------
@@ -161,7 +170,17 @@ func _rect_centre(r: Rect2i) -> Vector2:
 # a block over the opening with battlements, and two wooden doors standing open
 # (swung inwards, as castle gates open).
 
-func _build_gates(cells: Dictionary) -> void:
+## A gate's long side runs along the wall; a one-square postern follows the wall next to it.
+func _gate_is_horizontal(cells: Array) -> bool:
+	var r := _bounds(cells)
+	if r.size.x != r.size.y:
+		return r.size.x > r.size.y
+	var c: Vector2i = cells[0]
+	return _is_wallish(c + Vector2i.LEFT) or _is_wallish(c + Vector2i.RIGHT)
+
+
+## Gates from older saves had no piece id: group touching squares along the wall.
+func _build_loose_gates(cells: Dictionary) -> void:
 	var done := {}
 	for c in cells:
 		if done.has(c):
@@ -177,62 +196,71 @@ func _build_gates(cells: Dictionary) -> void:
 			run.append(k)
 			done[k] = true
 			k += step
-		_build_gate(run, horizontal)
+		_build_gate(run, horizontal, false)
 
 
-func _build_gate(run: Array, horizontal: bool) -> void:
+func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:
 	var cs := Territory.CELL_SIZE
-	var r := _bounds(run)
+	var r := _bounds(cells)
 	var mid := _rect_centre(r)
-	var g := _ground(run)
-	var length := run.size() * cs
-	var height := g.y + WALL_HEIGHT - g.x
+	var g := _ground(cells)
+	var length := (r.size.x if horizontal else r.size.y) * cs
+	var depth := (r.size.y if horizontal else r.size.x) * cs
+	var height := g.y + WALL_HEIGHT + (3.0 if tall else 0.0) - g.x
 	var basis := Basis() if horizontal else Basis(Vector3.UP, PI / 2.0)
 	var origin := Vector3(mid.x, g.x, mid.y)
 	var stone := _material("stone")
-	var pillar := 0.55
+	var pillar := 0.55 if length > cs else 0.45
 	var opening := length - 2.0 * pillar
 	for side in [-1.0, 1.0]:
 		var px: float = side * (length / 2.0 - pillar / 2.0)
-		_add(_box(Vector3(pillar, height + 0.6, cs + 0.3)), stone, Transform3D(basis, origin + basis * Vector3(px, (height + 0.6) / 2.0, 0)))
-	var lintel_bottom := (g.y - g.x) + 3.6
+		_add(_box(Vector3(pillar, height + 0.6, depth + 0.3)), stone, Transform3D(basis, origin + basis * Vector3(px, (height + 0.6) / 2.0, 0)))
+	var lintel_bottom := (g.y - g.x) + (3.6 if length > cs else 2.6)
 	var lintel := height - lintel_bottom
-	_add(_box(Vector3(opening, lintel, cs)), stone, Transform3D(basis, origin + basis * Vector3(0, lintel_bottom + lintel / 2.0, 0)))
+	_add(_box(Vector3(opening, lintel, depth)), stone, Transform3D(basis, origin + basis * Vector3(0, lintel_bottom + lintel / 2.0, 0)))
 	var merlon := _box(Vector3(0.9, 0.9, 1.0))
 	var n := maxi(1, int(length / 1.8))
 	for m in n:
 		var mx := -length / 2.0 + (m + 0.5) * length / n
 		_add(merlon, stone, Transform3D(basis, origin + basis * Vector3(mx, height + 0.45, 0)))
 	# Two door leaves, swung open inwards from the pillars.
-	var leaf := _box(Vector3(opening / 2.0, 3.4, 0.12))
+	var door_h := lintel_bottom - (g.y - g.x) - 0.2
+	var leaf := _box(Vector3(opening / 2.0, door_h, 0.12))
 	for side in [-1.0, 1.0]:
-		var hinge := Vector3(side * opening / 2.0, (g.y - g.x) + 1.7, -cs / 2.0 + 0.1)
+		var hinge := Vector3(side * opening / 2.0, (g.y - g.x) + door_h / 2.0, -depth / 2.0 + 0.1)
 		var swing := Basis(Vector3.UP, -side * 1.25)
 		var offset := swing * Vector3(-side * opening / 4.0, 0, 0)
 		_add(leaf, _material("prop", WOOD), Transform3D(basis * swing, origin + basis * (hinge + offset)))
 
 
 # --- Towers ---------------------------------------------------------------------------
-# A tower standing on its own is round. A tower set against a wall on one side is
-# half-round: flat towards the wall, round towards the outside.
+# Shapes: "round", "square", or "half" (half-round: flat side `flat` towards the wall,
+# round towards the outside). An empty shape (older saves) is round, or half-round
+# when it touches a wall on exactly one side.
 
-func _build_tower(cells: Array) -> void:
+func _build_tower(cells: Array, shape: String, flat: Vector2i) -> void:
 	var cs := Territory.CELL_SIZE
 	var r := _bounds(cells)
 	var centre := _rect_centre(r)
 	var half := Vector2(r.size) * cs / 2.0 + Vector2(0.25, 0.25)
-	var attached := []
-	for side in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-		for c in cells:
-			var n: Vector2i = c + side
-			if not r.has_point(n) and _is_wallish(n):
-				attached.append(side)
-				break
+	if shape == "":
+		var attached := []
+		for side in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			for c in cells:
+				var n: Vector2i = c + side
+				if not r.has_point(n) and _is_wallish(n):
+					attached.append(side)
+					break
+		shape = "half" if attached.size() == 1 else "round"
+		if attached.size() == 1:
+			flat = attached[0]
 	var outline := PackedVector2Array()
 	var segments := 28
-	if attached.size() == 1:
-		# Half-round: u runs along the wall, v points away from it.
-		var away: Vector2i = -attached[0]
+	if shape == "square":
+		outline = PackedVector2Array([Vector2(-half.x, -half.y), Vector2(half.x, -half.y), Vector2(half.x, half.y), Vector2(-half.x, half.y)])
+	elif shape == "half":
+		# u runs along the wall, v points away from it.
+		var away: Vector2i = -flat
 		var v := Vector2(away)
 		var u := Vector2(-v.y, v.x)
 		var hu := absf(u.x) * half.x + absf(u.y) * half.y
@@ -250,10 +278,25 @@ func _build_tower(cells: Array) -> void:
 	_add(_extrude(outline, g.x, top), stone, Transform3D(Basis(), Vector3(centre.x, 0, centre.y)))
 	# Battlements around the rim.
 	var merlon := _box(Vector3(0.8, 1.0, 0.8))
-	for k in range(0, outline.size(), 2):
-		var p := outline[k]
+	for p in _along_outline(outline, 1.6):
 		var inset := p - p.normalized() * 0.4 if p.length() > 0.5 else p
 		_add(merlon, stone, Transform3D(Basis(Vector3.UP, -atan2(p.y, p.x)), Vector3(centre.x + inset.x, top + 0.5, centre.y + inset.y)))
+
+
+## Points spaced evenly along a closed outline (for battlements).
+func _along_outline(points: PackedVector2Array, spacing: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var carry := 0.0
+	for k in points.size():
+		var a := points[k]
+		var b := points[(k + 1) % points.size()]
+		var length := a.distance_to(b)
+		var d := carry
+		while d < length:
+			out.append(a.lerp(b, d / length))
+			d += spacing
+		carry = d - length
+	return out
 
 
 ## A solid shape from a 2D outline (x, z): side walls plus a flat top.
@@ -294,7 +337,7 @@ func _double_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal: Ve
 
 func _build_building(id: int, cells: Array) -> void:
 	var t := territory
-	var type: int = t.buildings[id].type if t.buildings.has(id) else 0
+	var type: int = t.pieces[id].type if t.pieces.has(id) else 0
 	var style: Dictionary = STYLES[type]
 	var cs := Territory.CELL_SIZE
 	var wall_mat: Material = _material("stone") if style.get("stone", false) else _material("building", style.wall, style.get("timber", false))
@@ -322,7 +365,7 @@ func _build_building(id: int, cells: Array) -> void:
 	if t.building_at(door_cell + Vector2i.DOWN) != id:
 		var dc := _rect_centre(main_rect)
 		_add(_box(Vector3(1.1, 2.1, 0.15)), _material("prop", WOOD), Transform3D(Basis(), Vector3(dc.x, g.y + 1.05, main_rect.end.y * cs + 0.05)))
-	_add_label(t.building_type_name(id), cells, highest)
+	_add_label(t.piece_name(id), cells, highest)
 
 
 ## Greedy split of a set of squares into rectangles, largest-first from the top-left.
@@ -366,13 +409,19 @@ func _add_label(text: String, cells: Array, height: float) -> void:
 	label.outline_size = 14
 	label.modulate = INK
 	label.outline_modulate = PAPER
-	label.pixel_size = clampf(minf(r.size.x, r.size.y) * Territory.CELL_SIZE * 0.3, 1.0, 4.0) / 64.0
+	# Write along the longer side, and small enough to fit inside the building.
+	var cs := Territory.CELL_SIZE
+	var along := maxf(r.size.x, r.size.y) * cs
+	var across := minf(r.size.x, r.size.y) * cs
+	var fit_length := along * 0.85 / (text.length() * 64.0 * 0.55)
+	var fit_height := clampf(across * 0.35, 0.8, 3.0) / 64.0
+	label.pixel_size = minf(fit_length, fit_height)
 	label.no_depth_test = true
 	label.shaded = false
 	label.double_sided = true
 	label.render_priority = 30
 	label.outline_render_priority = 29
-	label.rotation = Vector3(-PI / 2.0, 0, 0)
+	label.rotation = Vector3(-PI / 2.0, PI / 2.0 if r.size.y > r.size.x else 0.0, 0)
 	label.position = Vector3(centre.x, height + 2.0, centre.y)
 	label.visible = labels_visible
 	add_child(label)
