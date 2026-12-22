@@ -57,6 +57,9 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - scripts/sim/estate.gd: calendar, workers, stores. scripts/sim/construction.gd: building rules.
 - scripts/views/*: terrain (+ water, planning overlay), forest, stakes, walls (+ anything under
   construction), structures (finished gates/towers/buildings + labels), workers, manor.
+- Walls are ONE generated mesh (wall_view.gd), not per-square boxes: top follows ground corners (no seams),
+  battlements only on outer edges (thick walls get a walkway), walls pointing into a tower extend to its
+  centre (no gaps at round towers), gate pillars close wall ends. Ibrahim: smooth joins are very important.
 - scripts/camera_rig.gd: camera; its `eased` value drives the global shader parameter
   `paper_mix` (0 = 3D look, 1 = paper look) used by every shader.
 - scripts/build_mode.gd: painting tools. scripts/ui/hud.gd: UI. main.gd wires it all.

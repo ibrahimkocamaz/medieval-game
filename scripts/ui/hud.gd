@@ -331,6 +331,7 @@ func _process(delta: float) -> void:
 				(",  other work %d" % other) if other > 0 else ""]
 		stores_label.text = "Stone %d     Timber %d" % [e.stock.stone, e.stock.timber]
 		_update_orders()
+		refresh()  # keep the built / planned counts current while workers build
 	_toast_time = maxf(0.0, _toast_time - delta)
 	toast_label.modulate.a = clampf(_toast_time * 2.0, 0.0, 1.0)
 	if toolbar.visible:
