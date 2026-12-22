@@ -20,6 +20,7 @@ var date_label: Label
 var stores_label: Label
 var people_label: Label
 var warning_label: Label
+var site_label: Label  # big efficiency readout beside the mouse while placing a workplace
 var speed_buttons: Array[Button] = []
 var orders_box: VBoxContainer
 var orders_scroll: ScrollContainer
@@ -196,6 +197,14 @@ func setup(m) -> void:
 	piece_panel.visible = false
 	root.add_child(piece_panel)
 	main.build_mode.blueprint_changed.connect(_refresh_pieces)
+
+	site_label = Label.new()
+	site_label.add_theme_font_size_override("font_size", 26)
+	site_label.add_theme_color_override("font_outline_color", PARCHMENT)
+	site_label.add_theme_constant_override("outline_size", 10)
+	site_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	site_label.visible = false
+	root.add_child(site_label)
 
 	toast_label = Label.new()
 	toast_label.add_theme_font_size_override("font_size", 20)
@@ -415,6 +424,13 @@ func _process(delta: float) -> void:
 		_keep_orders_clear()
 		_update_orders()
 		refresh()  # keep the built / planned counts current while workers build
+	var bm_site = main.build_mode
+	site_label.visible = bm_site.site_quality >= 0.0
+	if site_label.visible:
+		var q: float = bm_site.site_quality
+		site_label.text = bm_site.site_text
+		site_label.add_theme_color_override("font_color", Color(0.15, 0.45, 0.12) if q >= 0.7 else Color(0.7, 0.45, 0.05) if q >= 0.3 else Color(0.7, 0.1, 0.06))
+		site_label.position = site_label.get_parent().get_local_mouse_position() + Vector2(28, 20)
 	_toast_time = maxf(0.0, _toast_time - delta)
 	toast_label.modulate.a = clampf(_toast_time * 2.0, 0.0, 1.0)
 	if toolbar.visible:

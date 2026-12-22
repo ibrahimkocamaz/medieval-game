@@ -49,6 +49,7 @@ func _ready() -> void:
 	_make_texture("demolish_tex", territory.demolish, Image.FORMAT_R8)
 	_make_texture("building_tex", territory.building_bytes, Image.FORMAT_RG8)
 	_make_texture("btype_tex", territory.building_type_bytes, Image.FORMAT_R8)
+	_make_texture("ground_type_tex", territory.ground, Image.FORMAT_R8)
 
 	_setup_world()
 	terrain_view.build(territory, _textures)

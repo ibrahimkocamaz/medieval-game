@@ -31,7 +31,8 @@ PEOPLE, JOBS AND GOODS
   People first take enough food jobs to feed everyone, then fill the list from the top.
   Workplaces: fields (farmers), forager's hut, woodcutter's lodge (near forest), quarry, mine
   (near rock), workshop (tools from iron + timber), barracks (soldiers). Houses add homes,
-  storehouses add storage. The hint shows "Forest/Rock nearby: %" while placing.
+  storehouses add storage. On the planning table rock is grey hatching and forest a green wash;
+  placing a workplace shows the area it draws from and its efficiency beside the mouse.
 
 BUILD INSTANTLY (testing)
   The "Build instantly" switch in the orders panel is on by default: everything you draw

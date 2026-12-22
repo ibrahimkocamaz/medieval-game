@@ -47,6 +47,8 @@ var blueprint := {  # chosen piece per placing tool
 	Territory.Plan.BUILDING: "house",
 }
 var hover_info := ""  # size of the brush / piece under the mouse, shown by the HUD
+var site_text := ""  # e.g. "Forest nearby: 80%", shown big beside the mouse while placing a workplace
+var site_quality := -1.0  # 0..1 for site_text, or -1 when not placing a workplace
 var instant := false  # mirrors Construction.instant, so undo can take back instant buildings
 
 var _stroke_active := false
@@ -334,6 +336,9 @@ func _set_hover(cells: Array[Vector2i]) -> void:
 func _process(_delta: float) -> void:
 	if overlay == null:
 		return
+	site_text = ""
+	site_quality = -1.0
+	overlay.set_shader_parameter("area_rect", Vector4(-10, -10, -11, -11))
 	if not rig.is_flat():
 		_set_hover([])
 		structure_view.clear_ghost()
@@ -360,8 +365,12 @@ func _process(_delta: float) -> void:
 			hover_info += "  -  flat side faces %s" % Blueprints.DIRECTIONS[rotation]
 		var work: Dictionary = Economy.WORKPLACES.get(key, {})
 		if economy and work.get("needs", "") != "":
-			var q := economy.site_quality(work.needs, mouse_cell())
-			hover_info += "  -  %s nearby: %d%%" % [work.needs.capitalize(), roundi(q * 100.0)]
+			var centre := mouse_cell()
+			site_quality = economy.site_quality(work.needs, centre)
+			site_text = "%s nearby: %d%%" % [work.needs.capitalize(), roundi(site_quality * 100.0)]
+			hover_info += "  -  " + site_text
+			var n := Economy.NEARBY
+			overlay.set_shader_parameter("area_rect", Vector4(centre.x - n, centre.y - n, centre.x + n, centre.y + n))
 		return
 	var r := _shape_rect() if _stroke_active and _uses_shape() else _brush_rect(mouse_cell())
 	structure_view.clear_ghost()

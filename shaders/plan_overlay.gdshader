@@ -10,6 +10,8 @@ uniform sampler2D struct_tex : filter_nearest, repeat_disable;
 uniform sampler2D building_tex : filter_nearest, repeat_disable;  // building id, 2 bytes
 uniform sampler2D btype_tex : filter_nearest, repeat_disable;  // building type + 1
 uniform sampler2D hover_tex : filter_nearest, repeat_disable;  // squares under the brush / piece cursor
+uniform sampler2D ground_type_tex : filter_nearest, repeat_disable;  // Territory.Ground per square
+uniform vec4 area_rect = vec4(-10.0, -10.0, -11.0, -11.0);  // area a workplace draws on (first and last square)
 uniform vec4 hover_color : source_color = vec4(0.3, 0.2, 0.1, 1.0);
 
 varying vec3 wpos;
@@ -112,6 +114,16 @@ void fragment() {
 
 	float lw = px * 1.3;  // outlines keep the same thickness on screen at any zoom
 
+	// Resources: rock as grey stone hatching, forest as a green wash (Territory.Ground: 1 forest, 3 rock).
+	int ground = int(texelFetch(ground_type_tex, c, 0).r * 255.0 + 0.5);
+	if (ground == 3) {
+		vec3 rock = vec3(0.42, 0.42, 0.44);
+		col = over(col, rock, 0.35);
+		col = over(col, rock * 0.6, max(hatch(cf.x - cf.y, 2.5, 0.03, px), hatch(cf.x + cf.y, 2.5, 0.03, px)) * 0.5);
+	} else if (ground == 1) {
+		col = over(col, vec3(0.3, 0.5, 0.2), 0.2);
+	}
+
 	if (struct_at(c) > 0) {
 		col = over(col, vec3(0.55, 0.5, 0.45), 0.6);
 		col = over(col, INK, hatch(cf.x - cf.y, 2.0, 0.03, px) * 0.6);
@@ -167,6 +179,14 @@ void fragment() {
 	}
 	if (p > 0 && highlighted(c)) {
 		col = over(col, vec3(0.95, 0.65, 0.1), 0.35 + 0.15 * sin(TIME * 5.0));
+	}
+
+	// The area a workplace being placed draws its forest or rock from: light wash, dashed edge.
+	if (cf.x >= area_rect.x && cf.y >= area_rect.y && cf.x < area_rect.z + 1.0 && cf.y < area_rect.w + 1.0) {
+		col = over(col, hover_color.rgb, 0.08);
+		float e = min(min(cf.x - area_rect.x, area_rect.z + 1.0 - cf.x), min(cf.y - area_rect.y, area_rect.w + 1.0 - cf.y));
+		float dash = step(0.5, fract((cf.x + cf.y) * 0.5));
+		col = over(col, hover_color.rgb, ink_line(e, px * 1.5, px) * dash);
 	}
 
 	// Brush cursor / piece preview, outlined around its whole shape.
