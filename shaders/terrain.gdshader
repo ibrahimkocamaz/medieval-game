@@ -1,0 +1,59 @@
+// The ground. In the 3D view it looks like land, with plans marked by pegged string.
+// As paper_mix goes to 1 it turns into a washed, paper-like map with height contour lines.
+shader_type spatial;
+render_mode cull_back;
+
+#include "res://shaders/common.gdshaderinc"
+
+global uniform float paper_mix;
+uniform sampler2D ground_tex : source_color, filter_linear, repeat_disable;
+
+varying vec3 wpos;
+varying vec3 wnormal;
+
+vec3 plan_tint(int p) {
+	if (p == 1) { return vec3(0.55, 0.5, 0.45); }
+	if (p == 2) { return vec3(0.55, 0.42, 0.28); }
+	return vec3(0.62, 0.58, 0.25);
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnormal = NORMAL;
+}
+
+void fragment() {
+	vec2 cf = wpos.xz / cell_size;
+	vec3 base = texture(ground_tex, cf / map_cells).rgb;
+	float n = vnoise(wpos.xz * 0.6) * 0.6 + vnoise(wpos.xz * 3.1) * 0.4;
+	base *= 0.82 + 0.36 * n;
+	float steep = smoothstep(0.8, 0.55, wnormal.y);
+	base = mix(base, vec3(0.42, 0.4, 0.37) * (0.85 + 0.3 * n), steep);
+
+	// Plans in the 3D world: lightly marked ground with a pegged string outline.
+	ivec2 c = ivec2(floor(cf));
+	int p = plan_at(c);
+	if (p > 0) {
+		float mark = 1.0 - paper_mix;
+		float d = plan_edge(c, fract(cf), p);
+		float dash = step(0.4, fract((cf.x + cf.y) * 1.5));
+		float string_line = (1.0 - smoothstep(0.035, 0.07, d)) * dash;
+		base = mix(base, plan_tint(p), 0.3 * mark);
+		base = mix(base, vec3(0.96, 0.93, 0.85), string_line * 0.9 * mark);
+	}
+
+	// Paper filter: the same land, washed out like ink and watercolour on parchment.
+	vec3 paper = vec3(0.94, 0.9, 0.81);
+	float lum = dot(base, vec3(0.299, 0.587, 0.114));
+	vec3 wash = mix(vec3(lum), base, 0.7) * 1.7;
+	vec3 washed = mix(paper, wash * paper, 0.45);
+	float hc = wpos.y / 2.0;  // contour line every 2 m of height
+	float contour = 1.0 - clamp(abs(fract(hc + 0.5) - 0.5) / max(fwidth(hc), 1e-4) - 0.5, 0.0, 1.0);
+	float h10 = wpos.y / 10.0;  // stronger line every 10 m
+	float major = 1.0 - clamp(abs(fract(h10 + 0.5) - 0.5) / max(fwidth(h10), 1e-4) - 0.8, 0.0, 1.0);
+	washed = mix(washed, vec3(0.5, 0.4, 0.3), max(contour * 0.3, major * 0.55));
+
+	ALBEDO = mix(base, washed * 0.35, paper_mix);
+	EMISSION = washed * 0.72 * paper_mix;
+	ROUGHNESS = 0.95;
+}

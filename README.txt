@@ -1,11 +1,15 @@
-SETUP
-1. Install Godot (standard version, not .NET), 4.3 or newer: https://godotengine.org/download
-2. Unzip this folder somewhere permanent.
-3. Godot > Import > project.godot > press F5 to try the prototype.
-4. Open the Claude desktop app > Code tab (or run "claude" in a terminal) and choose this folder.
-5. First message to send:
-   "Read CLAUDE.md and docs/DESIGN_ROADMAP.txt, run the project, and tell me what you suggest next."
+MEDIEVAL WORLD - step 1: the planning table
+
+HOW TO RUN
+Godot > Import > choose project.godot in this folder > Import & Edit > press F5 (or the play button).
 
 CONTROLS
-1 Wall, 2 Tower, 3 Building (drag), 4 Gate, R rotate, Tab change view
-Left click build, right click remove, wheel zoom, middle-drag orbit, WASD walk
+Looking over your land (3D):
+  WASD move, Q/E or right-drag rotate, middle-drag tilt, mouse wheel zoom
+Tab (or the button top-right): open / close the planning table (top-down paper view)
+Planning table:
+  1 Wall, 2 Road, 3 Field (drag a rectangle), 4 Erase  (or click the buttons)
+  Left-drag draw, right-drag erase, hold Shift for a straight line
+  [ and ] change brush size, Ctrl+Z (Cmd+Z on Mac) undo
+  Middle-drag or WASD move the map, wheel zoom
+Plans are saved automatically when you leave the planning table or quit (Ctrl+S saves too).

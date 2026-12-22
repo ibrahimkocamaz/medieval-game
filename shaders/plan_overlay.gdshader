@@ -1,0 +1,104 @@
+// The planning table: drawn on top of the terrain only in the top-down view.
+// Squared-paper grid, the existing manor and the lord's plans in ink, plus the brush cursor.
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+
+#include "res://shaders/common.gdshaderinc"
+
+global uniform float paper_mix;
+uniform sampler2D struct_tex : filter_nearest, repeat_disable;
+uniform vec4 hover_rect = vec4(-10.0, -10.0, -11.0, -11.0);  // first and last square (x0, y0, x1, y1)
+uniform vec4 hover_color : source_color = vec4(0.3, 0.2, 0.1, 1.0);
+
+varying vec3 wpos;
+
+const vec3 INK = vec3(0.22, 0.17, 0.12);
+
+int struct_at(ivec2 c) {
+	if (c.x < 0 || c.y < 0 || c.x >= int(map_cells) || c.y >= int(map_cells)) {
+		return 0;
+	}
+	return int(texelFetch(struct_tex, c, 0).r * 255.0 + 0.5);
+}
+
+float struct_edge(ivec2 c, vec2 f) {
+	float d = 10.0;
+	if (struct_at(c + ivec2(-1, 0)) == 0) { d = min(d, f.x); }
+	if (struct_at(c + ivec2(1, 0)) == 0) { d = min(d, 1.0 - f.x); }
+	if (struct_at(c + ivec2(0, -1)) == 0) { d = min(d, f.y); }
+	if (struct_at(c + ivec2(0, 1)) == 0) { d = min(d, 1.0 - f.y); }
+	return d;
+}
+
+vec4 over(vec4 base, vec3 c, float a) {
+	a = clamp(a, 0.0, 1.0);
+	return vec4(mix(base.rgb, c, a), base.a + a * (1.0 - base.a));
+}
+
+// Anti-aliased line: d and width in squares, px = squares per screen pixel.
+float ink_line(float d, float width, float px) {
+	return 1.0 - smoothstep(width, width + px * 1.5, d);
+}
+
+float hatch(float v, float freq, float width, float px) {
+	return ink_line(abs(fract(v * freq + 0.5) - 0.5) / freq, width, px);
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	float vis = smoothstep(0.7, 1.0, paper_mix);
+	if (vis < 0.001) {
+		discard;
+	}
+	vec2 cf = wpos.xz / cell_size;
+	float px = max(fwidth(cf.x), fwidth(cf.y));
+	ivec2 c = ivec2(floor(cf));
+	// Slight wobble so outlines look hand-drawn rather than computer-perfect.
+	vec2 wob = (vec2(vnoise(cf * 0.9), vnoise(cf * 0.9 + 31.7)) - 0.5) * 0.08;
+	vec2 f = cf + wob - vec2(c);
+	vec4 col = vec4(0.0);
+
+	// Squared paper: every square, and a stronger line every 8 squares (16 m).
+	float minor_fade = 1.0 - smoothstep(0.08, 0.3, px);
+	vec2 g = abs(fract(cf + 0.5) - 0.5) / px;
+	col = over(col, INK, (1.0 - clamp(min(g.x, g.y) - 0.3, 0.0, 1.0)) * 0.2 * minor_fade);
+	vec2 g8 = abs(fract(cf / 8.0 + 0.5) - 0.5) * 8.0 / px;
+	col = over(col, INK, (1.0 - clamp(min(g8.x, g8.y) - 0.6, 0.0, 1.0)) * 0.32);
+
+	float lw = max(0.07, px * 1.1);
+
+	if (struct_at(c) > 0) {
+		col = over(col, vec3(0.55, 0.5, 0.45), 0.6);
+		col = over(col, INK, hatch(cf.x - cf.y, 2.0, 0.03, px) * 0.6);
+		col = over(col, INK, ink_line(struct_edge(c, f), lw * 1.8, px));
+	}
+
+	int p = plan_at(c);
+	if (p == 1) {  // wall: dense red-brown ink, thick outline
+		vec3 wall_ink = vec3(0.45, 0.16, 0.1);
+		col = over(col, wall_ink, 0.45);
+		col = over(col, wall_ink, hatch(cf.x + cf.y, 3.0, 0.045, px) * 0.85);
+		col = over(col, INK, ink_line(plan_edge(c, f, p), lw * 1.6, px));
+	} else if (p == 2) {  // road: sepia wash, thin edges
+		col = over(col, vec3(0.7, 0.53, 0.32), 0.42);
+		col = over(col, vec3(0.42, 0.3, 0.18), ink_line(plan_edge(c, f, p), lw, px) * 0.9);
+	} else if (p == 3) {  // field: green wash with furrow lines
+		vec3 green = vec3(0.38, 0.5, 0.16);
+		col = over(col, green, 0.22);
+		col = over(col, green, hatch(cf.x, 3.0, 0.03, px) * 0.55);
+		col = over(col, green * 0.65, ink_line(plan_edge(c, f, p), lw, px));
+	}
+
+	// Brush cursor / drag preview.
+	if (cf.x >= hover_rect.x && cf.y >= hover_rect.y && cf.x < hover_rect.z + 1.0 && cf.y < hover_rect.w + 1.0) {
+		col = over(col, hover_color.rgb, 0.3);
+		float e = min(min(cf.x - hover_rect.x, hover_rect.z + 1.0 - cf.x), min(cf.y - hover_rect.y, hover_rect.w + 1.0 - cf.y));
+		col = over(col, hover_color.rgb, ink_line(e, px * 1.5, px));
+	}
+
+	ALBEDO = col.rgb;
+	ALPHA = col.a * vis;
+}
