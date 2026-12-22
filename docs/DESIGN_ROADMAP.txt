@@ -1,0 +1,649 @@
+MEDIEVAL WORLD SIMULATION
+MASTER GAME DESIGN ROADMAP
+Version 1.0 | 22 December 2026
+
+============================================================
+1. GAME IDENTITY
+============================================================
+
+A deep medieval world simulation in which the player controls one
+person, leads a noble dynasty, develops and protects a home domain,
+and may eventually rise from lord to king.
+
+The player does not directly manage every town and city. Power is
+exercised through authority, personal relationships, vassals,
+appointments, obligations, orders, diplomacy and force.
+
+The world should continue evolving independently of the player.
+Other rulers, families, settlements, economies and armies have their
+own interests and histories.
+
+Core pillars:
+- Personal rule and dynasty.
+- Feudal hierarchy, vassals and loyalty.
+- Freeform city construction.
+- Geography, resources and logistics.
+- Population, society and education.
+- Production, economy and trade.
+- Military organisation and warfare.
+- Diplomacy, espionage and intelligence.
+- Autonomous world simulation.
+- Deep interconnected systems without excessive micromanagement.
+
+The original childhood tabletop concept is an important inspiration:
+a lord builds and defends a city using physical, tile-based
+construction pieces, manages material resources, and commands
+physical troops. The modern game should preserve that sense of
+building a place piece by piece, while presenting it with rich,
+modern visuals and a much deeper simulation.
+
+============================================================
+2. CONFIRMED DESIGN DIRECTIONS
+============================================================
+
+PLAYER AND DYNASTY
+- The player controls one character, not a collection of cities.
+- The player begins as a relatively small lord and may eventually
+  become a king.
+- The family has a history, inherited relationships, alliances,
+  rivalries and claims.
+- Succession, marriage, inheritance and family politics matter.
+- The opening may involve the death of the player's father and
+  rivals attempting to exploit the succession.
+- The exact opening scenario is not yet final.
+
+FEUDAL GOVERNANCE
+- The player's original city/domain remains their personal home base.
+- Conquered settlements and territories are not automatically
+  managed directly by the player.
+- The player appoints vassals or governors to administer them.
+- The player can issue orders and demand obligations.
+- Vassals have their own interests, families, ambitions and
+  relationships.
+- Vassals may obey, delay, refuse, undermine, rebel or seek
+  independence.
+- Loyalty is a major system and must have understandable causes.
+- Whether vassals can appoint their own vassals remains undecided.
+
+MAPS AND CITY EXPERIENCE
+- The game has a strategic world map and a detailed city environment.
+- The world and city must share underlying geography and simulation
+  data.
+- The player can experience the city through three modes:
+  1. Rotatable 3D isometric-style city view.
+  2. Top-down blueprint construction mode.
+  3. Free third-person exploration as the lord.
+- These are different views of the same city, not separate cities
+  or duplicate construction systems.
+
+CONSTRUCTION
+- The city uses a square grid.
+- Half-round pieces can be used for shapes such as towers.
+- Walls are constructed segment by segment.
+- Buildings and functional spaces should not be limited to fixed,
+  predefined footprints or sizes.
+- Players can create larger barracks, training grounds, depots and
+  other structures.
+- Construction should preserve the spirit of the original
+  tile-by-tile tabletop idea, but look polished and detailed.
+
+TIME AND SIMULATION
+- Preferred direction: hybrid real-time simulation with pause.
+- Routine activity should be automated where appropriate.
+- The player sets priorities, policies and strategic orders rather
+  than micromanaging every person and transaction.
+
+GEOGRAPHY AND RESOURCES
+- Regions have different terrain, climate, resources and advantages.
+- Geography creates economic and military opportunities.
+- Examples include fertile valleys, mineral-rich mountains,
+  exceptional timber forests, coastal regions and navigable rivers.
+- Geography alone does not create power: knowledge, investment,
+  infrastructure and skilled people are also required.
+
+MILITARY AND MOVEMENT
+- Troops are physical units, not only abstract numbers.
+- At peace, most of the player's army is stationed at the home city.
+- When war begins, part of the force may remain to defend the city
+  while the rest is deployed.
+- Armies are assigned missions and planned routes; the player does
+  not freely roam the world map with an army.
+- The player may dispatch an army independently or accompany it.
+- Roads, terrain, weather, supply, intelligence and distance affect
+  movement and operations.
+- Battlefields should be generated from the actual geography where
+  armies meet, not selected from unrelated generic maps.
+- Battles can permanently damage forests, roads, bridges, villages,
+  fields and fortifications.
+
+DIPLOMACY AND INTELLIGENCE
+- Diplomacy and espionage are major systems.
+- The player should not have omniscient knowledge of the world.
+- Information comes from scouts, reports, merchants, travellers,
+  allies, informants and spies.
+- Information can be incomplete, delayed or inaccurate.
+
+============================================================
+3. VISUAL DIRECTION
+============================================================
+
+CITY VIEW: ROTATABLE 3D ISOMETRIC-STYLE
+- The city is fully 3D.
+- The camera uses an isometric-style perspective but can rotate
+  around the settlement.
+- The player can zoom in to inspect streets and buildings and zoom
+  out to see the whole settlement.
+- The camera can tilt to inspect the city from different angles.
+- Buildings, walls, towers, terrain and vegetation have real depth.
+- Lighting, shadows, seasons and weather contribute to atmosphere.
+- Citizens and soldiers move through the same physical city.
+
+BUILD MODE: TOP-DOWN BLUEPRINT
+- A direct top-down orthographic view.
+- A clear square construction grid.
+- An architectural planning-board feeling, inspired by the
+  childhood tabletop game.
+- Individual wall segments and building components.
+- Square and half-round pieces.
+- Freeform dimensions and shapes.
+- Precise placement, grid snapping and measurement.
+- Building footprints, construction previews and cost information.
+- Terrain and elevation information.
+- The grid can be visible during construction and hidden outside
+  build mode.
+- It should not look like crude graph paper or a generic modern
+  city-builder placement screen.
+
+SHARED CITY MODEL
+- Blueprint mode and 3D city mode operate on the same city data.
+- A tower assembled in blueprint mode appears as that same tower
+  in 3D.
+- Extending a wall changes the same wall in every view.
+- Coordinates, terrain, structures and construction state are
+  shared. There must not be duplicate representations.
+
+THIRD-PERSON LORD MODE
+- The player can freely walk through the city.
+- This mode uses the same buildings, streets, terrain and citizens
+  as the other city views.
+- The degree of direct interaction with citizens and officials is
+  still to be designed.
+
+WORLD MAP ART DIRECTION
+- An illustrated strategic map is a possible direction, with
+  geography, borders, heraldry, settlements, armies and routes.
+- Exact visual treatment remains open.
+
+OVERALL ART DIRECTION
+- Different camera modes may use different presentation techniques,
+  but should share a consistent visual identity.
+- Final choices for realism, stylisation, colour palette, materials
+  and interface design remain open.
+
+============================================================
+4. COMPLETE GAME SYSTEMS
+============================================================
+
+A. WORLD AND GEOGRAPHY
+Build:
+- World map and geographical regions.
+- Kingdoms, territories and borders.
+- Terrain, elevation, slopes and ground types.
+- Rivers, lakes, coastlines and crossing points.
+- Forests, mountains, plains, marshes and valleys.
+- Climate, seasons and weather.
+- Roads, paths, bridges and trade routes.
+- Natural resource deposits and resource quality.
+Calculate:
+- World dimensions and map scale.
+- Distance and area.
+- Terrain movement costs.
+- Climate and seasonal effects.
+- Resource distribution, quantity, quality and regeneration.
+- Visibility and line of sight.
+Open questions:
+- World size and kilometres per world-map unit.
+- Procedural, handcrafted or hybrid world generation.
+- Which resources are known initially and which must be discovered.
+
+B. CHARACTERS AND DYNASTIES
+Build:
+- Player character and family tree.
+- Parents, children, siblings, spouses and heirs.
+- Noble families and their histories.
+- Personal relationships, rivalries and reputations.
+- Character ambitions, personality and capabilities.
+- Marriage, inheritance, succession and claims.
+Calculate:
+- Character attributes and their effects.
+- Ageing and life events.
+- Succession eligibility and inheritance.
+- Relationship changes from actions and history.
+- Family prestige, claims and reputation.
+- Competing succession claims.
+Open questions:
+- Exact character attributes.
+- How much of the pre-campaign family history is simulated versus
+  authored as starting history.
+
+C. POLITICAL STRUCTURE AND VASSALS
+Build:
+- Kingdoms, lordships, titles and legal claims.
+- Land ownership and governance.
+- Vassal relationships and subordinate obligations.
+- Appointments, councils, officials and local administration.
+- Orders, requests, taxes, levies and military obligations.
+- Rebellion, independence and succession disputes.
+Calculate:
+- Authority and legitimacy.
+- Vassal obligations and available resources.
+- Loyalty and obedience.
+- Order compliance, delays and refusal.
+- Rebellion risk and political stability.
+- Relative political power.
+Open questions:
+- Exact hierarchy and titles.
+- Whether vassals can have their own vassals.
+- Which decisions are reserved to the liege and which belong to
+  the local ruler.
+
+D. SETTLEMENTS AND CONSTRUCTION
+Build:
+- Cities, towns, villages, castles and other settlements.
+- Square-grid construction coordinates.
+- Wall segments, towers, gates and defensive structures.
+- Freeform buildings and functional spaces.
+- Roads, storage, workshops, farms and infrastructure.
+- Terrain modification and foundations.
+- Blueprint, 3D isometric-style and third-person views.
+Calculate:
+- Tile dimensions and real-world scale.
+- Building area and occupied space.
+- Material and labour requirements.
+- Construction time and costs.
+- Capacity, productivity and accessibility.
+- Maintenance and defensive properties.
+Open questions:
+- Exact tile size.
+- How interior layouts affect building functionality.
+- Which structures can be freely shaped and which need special
+  components or rules.
+
+E. POPULATION AND SOCIETY
+Build:
+- Population groups such as farmers, labourers, craftsmen,
+  merchants, soldiers, clergy, officials and nobility.
+- Housing, workplaces, markets and public services.
+- Education, healthcare, religion and culture.
+- Social needs and local services.
+Calculate:
+- Births, deaths and migration.
+- Employment and labour availability.
+- Food and other consumption.
+- Housing capacity and quality.
+- Happiness and satisfaction by social group.
+- Education, productivity and social stability.
+- Unrest, crime and emigration.
+Design principle:
+- People may exist physically in the city, while some social and
+  economic calculations are aggregated by group to avoid excessive
+  micromanagement.
+
+F. RESOURCES, PRODUCTION AND ECONOMY
+Build resource categories:
+- Natural: timber, stone, iron ore, clay and other deposits.
+- Agricultural: grain, vegetables, livestock and other food.
+- Processed: planks, bricks, iron bars and other materials.
+- Construction: tools, doors, roofing and components.
+- Military: weapons, armour, shields and equipment.
+- Luxury: wine, jewellery, fine clothing and other goods.
+Build:
+- Extraction, harvesting and processing.
+- Farms, mines, quarries, forests and workshops.
+- Storage and warehouses.
+- Labour allocation and wages.
+- Transport and trade.
+- Markets, taxation, treasury and maintenance.
+Calculate:
+- Production per worker and per time unit.
+- Extraction limits and regeneration.
+- Processing ratios and input requirements.
+- Storage capacity and spoilage.
+- Transport capacity, weight, volume and cost.
+- Supply, demand and market prices.
+- Taxes, income, expenses and upkeep.
+Core stock equation:
+  Stock at next step = Current stock + Production
+                       - Consumption - Losses
+
+G. TECHNOLOGY AND EDUCATION
+Build:
+- Knowledge and research progression.
+- Schools, institutions, workshops and training.
+- Skilled occupations and specialist infrastructure.
+- Regional knowledge and exchange.
+Calculate:
+- Research requirements and time.
+- Knowledge prerequisites.
+- Material and funding requirements.
+- Skilled labour requirements.
+- Productivity and quality improvements.
+Design principle:
+- Technology should require knowledge, materials, infrastructure,
+  trained labour, investment and time, not merely a timer.
+
+H. MILITARY ORGANISATION
+Build:
+- Recruitment and conscription.
+- Soldier types and unit organisation.
+- Infantry, archers, cavalry and specialist forces.
+- Equipment, training and experience.
+- Officers, commanders and formations.
+- Garrisons, field armies and mobilisation.
+- Army missions and standing orders.
+Calculate:
+- Recruitment rate and available manpower.
+- Training time and experience.
+- Equipment required per soldier.
+- Food, wages and daily upkeep.
+- Unit strength, cohesion and morale.
+- Mobilisation and reinforcement time.
+- Military readiness and total military capacity.
+Illustrative army scale discussed, not final balance:
+- Small lord: approximately 50-150 troops.
+- Established lord: approximately 150-500.
+- Regional power: approximately 500-2,000.
+- Major kingdom: approximately 2,000-10,000 or more.
+These values must be tested against population, economy and
+logistics before being adopted.
+
+I. MOVEMENT AND LOGISTICS
+Build movement for:
+- Individual characters.
+- Citizens and workers.
+- Caravans and merchants.
+- Armies and patrols.
+- Messengers and scouts.
+- Ships, if naval systems are included.
+Calculate:
+- Base movement speeds.
+- Route distance and travel time.
+- Terrain, weather and road modifiers.
+- Cargo weight and volume penalties.
+- Army formation and supply effects.
+- Fatigue and endurance.
+- Messenger delivery time.
+- Scouting range and detection.
+Possible starting travel model:
+  Travel time = Distance /
+    (Base speed x Terrain modifier x Weather modifier
+     x Load/logistics modifier)
+The actual units and coefficients remain to be designed.
+
+J. BATTLES AND SIEGES
+Build:
+- Battlefield generation from world terrain.
+- Elevation, forests, rivers, roads and bridges.
+- Unit formations and tactical orders.
+- Weapons, armour and defensive equipment.
+- Morale, discipline, fatigue and command.
+- Sieges, walls, gates and siege equipment.
+- Retreat, capture, prisoners and aftermath.
+Calculate:
+- Weapon damage and armour mitigation.
+- Hit probability and defensive effects.
+- Morale changes and rout conditions.
+- Casualties and recovery.
+- Siege progress and structural damage.
+- Terrain and weather effects.
+- Permanent damage to the world.
+Core principle:
+- The battlefield must reflect the actual geographical location
+  where the armies meet.
+
+K. DIPLOMACY, ESPIONAGE AND INTELLIGENCE
+Build diplomacy:
+- Alliances and non-aggression agreements.
+- Trade agreements and treaties.
+- Marriage alliances.
+- Vassal agreements and obligations.
+- Claims, negotiations, threats and tribute.
+Build espionage:
+- Spies, informants and intelligence networks.
+- Military and political intelligence.
+- Secret agreements and hostile intentions.
+- Sabotage and counterintelligence.
+Calculate:
+- Relationship changes.
+- Diplomatic acceptance and refusal.
+- Trust, reputation and treaty reliability.
+- Information accuracy and age.
+- Spy success, exposure and risk.
+- Intelligence coverage and uncertainty.
+
+L. AUTONOMOUS WORLD SIMULATION
+Build:
+- Independent rulers, families and vassals.
+- Autonomous settlements and economies.
+- AI diplomacy and military planning.
+- Wars, succession crises and rebellions.
+- Trade, resource competition and expansion.
+- Historical records and event consequences.
+Calculate:
+- AI goals, capabilities and priorities.
+- Decisions under incomplete information.
+- Economic and military feasibility.
+- Simulation detail at different distances from the player.
+- Event propagation and long-term consequences.
+Design principle:
+- The world must not wait for the player. Other powers act
+  according to their own interests and information.
+
+============================================================
+5. POWER SCALES TO DESIGN
+============================================================
+
+Power must not be represented by one score alone.
+
+Define separate measures for:
+- Personal power: character ability, prestige and reputation.
+- Dynastic power: family size, claims, marriages and prestige.
+- Political power: titles, authority, legitimacy and vassals.
+- Territorial power: land, settlements and strategic locations.
+- Economic power: income, assets, production and trade access.
+- Military power: troops, equipment, commanders and readiness.
+- Technological power: knowledge, skills and infrastructure.
+- Diplomatic power: alliances, influence and obligations.
+- Intelligence power: information networks and knowledge.
+
+The game must define how these measures influence each other.
+For example, economic strength can sustain a larger army, but
+military expansion can also drain the treasury and weaken the
+population.
+
+============================================================
+6. TIME, DISTANCE AND MEASUREMENT SCALES
+============================================================
+
+A consistent measurement framework is required before balancing.
+
+Define:
+- Calendar: day, month, year and seasons.
+- Simulation time: tick size, pause and speed controls.
+- World distance: map units and real-world equivalents.
+- City scale: construction tile dimensions.
+- Land: area of farms, settlements and territories.
+- Population: people per settlement and social group.
+- Resources: units, weight, volume and quality.
+- Economy: currency, prices, wages and taxes.
+- Military: soldiers per unit, formation size and supply.
+- Movement: speed and travel time for each entity type.
+- Construction: material quantities, labour and duration.
+- Technology: research time and progression.
+All scales must be mutually consistent.
+
+============================================================
+7. SYSTEM INTERDEPENDENCY EXAMPLES
+============================================================
+
+GEOGRAPHY -> ECONOMY
+Regional resources and terrain determine production and trade
+opportunities.
+
+ECONOMY -> POPULATION
+Food, wages, housing and employment affect growth and happiness.
+
+ECONOMY -> MILITARY
+The treasury, production and logistics determine how large an army
+can be maintained.
+
+CONSTRUCTION -> MILITARY
+Walls, towers, gates, barracks, depots and training grounds affect
+defence and military capacity.
+
+EDUCATION -> ECONOMY AND TECHNOLOGY
+Knowledge and skilled labour improve production and unlock more
+advanced capabilities.
+
+MILITARY -> POLITICS
+Victories, defeats, protection and military dependence affect
+authority, prestige and vassal loyalty.
+
+POLITICS -> ECONOMY
+Taxes, obligations, rebellions and territorial control affect
+production and trade.
+
+DIPLOMACY -> INTELLIGENCE
+Allies may share information; rivals may conceal intentions or
+infiltrate courts.
+
+WAR -> WORLD AND ECONOMY
+A destroyed bridge can reduce trade, create shortages, increase
+prices, lower happiness and weaken political stability.
+
+These connections are essential. Systems must not be designed as
+isolated feature lists.
+
+============================================================
+8. DEVELOPMENT AND DESIGN ROADMAP
+============================================================
+
+The following is the proposed order for completing the design.
+It is not an engine or programming implementation plan.
+
+PHASE 1 - FOUNDATIONS
+1. Calendar and time progression.
+2. World dimensions and geographical scale.
+3. Political hierarchy, titles and land ownership.
+4. Character, family and population scales.
+5. Starting campaign and initial conditions.
+
+PHASE 2 - WORLD AND GEOGRAPHY
+1. World map structure.
+2. Terrain, climate and seasons.
+3. Resources and regional specialisation.
+4. Kingdoms, territories and settlements.
+5. Roads, rivers, crossings and trade routes.
+
+PHASE 3 - CITY AND CONSTRUCTION
+1. City grid and tile dimensions.
+2. Blueprint construction rules.
+3. Walls, towers, gates and roads.
+4. Freeform buildings and functionality.
+5. Shared 3D city representation and camera modes.
+
+PHASE 4 - POPULATION AND ECONOMY
+1. Population groups and demographics.
+2. Labour and employment.
+3. Resource catalogue and units.
+4. Production chains.
+5. Storage, transport and logistics.
+6. Markets, taxation and maintenance.
+7. Happiness and social stability.
+
+PHASE 5 - DYNASTY AND POLITICS
+1. Character attributes and personalities.
+2. Family histories and relationships.
+3. Succession and inheritance.
+4. Titles, land ownership and governance.
+5. Vassal hierarchy and loyalty.
+6. Orders, obligations and rebellion.
+7. Diplomacy and espionage.
+
+PHASE 6 - MILITARY AND WARFARE
+1. Recruitment and unit categories.
+2. Equipment and training.
+3. Army organisation and command.
+4. Food, wages and maintenance.
+5. Movement, routes and intelligence.
+6. Battlefield generation.
+7. Combat, sieges and aftermath.
+
+PHASE 7 - TECHNOLOGY AND PROGRESSION
+1. Education and knowledge.
+2. Research prerequisites.
+3. Materials and infrastructure requirements.
+4. Skilled labour and investment.
+5. Regional specialisation and advancement.
+
+PHASE 8 - AUTONOMOUS WORLD
+1. Independent rulers and families.
+2. AI economic decisions.
+3. AI diplomacy and political goals.
+4. AI military decisions.
+5. Wars, succession crises and rebellions.
+6. Historical records and persistent consequences.
+
+PHASE 9 - COMPLETE SPECIFICATION
+1. Connect all systems and formulas.
+2. Define balancing values and test scenarios.
+3. Identify edge cases and exploit prevention.
+4. Document every entity, rule and dependency.
+5. Review the full design for consistency.
+6. Only then select the appropriate implementation
+   architecture and begin full development.
+
+============================================================
+9. DOCUMENTATION RULES
+============================================================
+
+Every system specification must contain:
+
+1. Purpose: Why the system exists.
+2. Entities: Which people, objects and variables exist.
+3. Rules: What can happen and under what conditions.
+4. Mathematics: Formulas, units, coefficients and calculations.
+5. Interactions: Which other systems it affects.
+6. Progression and balance: How it changes from a small lordship
+   to a kingdom.
+7. Examples: Worked examples with actual numbers.
+8. Open questions: What remains unresolved.
+
+Use three decision statuses:
+- CONFIRMED: Explicitly established design direction.
+- PROPOSED: A suggestion to evaluate.
+- UNDECIDED: A question that still needs a decision.
+
+Do not turn proposals or illustrative numbers into confirmed rules
+without discussion.
+
+============================================================
+10. CURRENT NEXT STEP
+============================================================
+
+Begin Phase 1: Foundations.
+
+Recommended first topic: CALENDAR AND TIME.
+
+Define:
+- Length of a day, month and year.
+- Seasonal structure.
+- Simulation tick and real-time speed.
+- How quickly construction, production, travel, ageing and wars
+  progress.
+- How time is experienced by the player.
+
+Then define world dimensions and distance. These two foundations
+will inform nearly every later calculation.
+
+END OF DOCUMENT
