@@ -4,6 +4,7 @@ extends Node3D
 ## rules that turn plans into buildings. Views only draw; BuildMode only edits plans.
 
 const SAVE_PATH := "user://territory.json"
+const SETTINGS_PATH := "user://settings.cfg"
 const MAP_SEED := 1066
 const MAP_SIZE := 256
 const FOG_DENSITY := 0.0003
@@ -15,6 +16,7 @@ var estate := Estate.new()
 var construction: Construction
 var economy: Economy
 var environment: Environment
+var ui_scale := 1.0  # extra interface size on top of scaling with the window (Ctrl/Cmd + = / -)
 # Plan data is copied to small GPU textures (one pixel per square) so every shader
 # that draws the land reads exactly the same plans.
 var _images := {}
@@ -33,6 +35,7 @@ var _textures := {}
 
 
 func _ready() -> void:
+	_load_settings()
 	TerritoryGenerator.generate(territory, MAP_SEED, MAP_SIZE)
 	_load_game()
 	construction = Construction.new(territory, estate)
@@ -138,10 +141,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_command_or_control_pressed() and event.physical_keycode == KEY_S:
 			save_game()
 			ui.toast("Territory saved")
+		elif event.is_command_or_control_pressed() and event.physical_keycode in [KEY_EQUAL, KEY_KP_ADD]:
+			set_ui_scale(ui_scale + 0.1)
+		elif event.is_command_or_control_pressed() and event.physical_keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
+			set_ui_scale(ui_scale - 0.1)
 		elif event.physical_keycode == KEY_TAB or event.physical_keycode == KEY_B:
 			toggle_planning()
 		elif event.physical_keycode == KEY_SPACE:
 			set_speed(1 if estate.speed_index == 0 else 0)
+
+
+## Makes the whole interface bigger or smaller, and remembers it for next time.
+func set_ui_scale(value: float) -> void:
+	ui_scale = clampf(snappedf(value, 0.1), 0.7, 2.0)
+	get_tree().root.content_scale_factor = ui_scale
+	var cfg := ConfigFile.new()
+	cfg.set_value("interface", "scale", ui_scale)
+	cfg.save(SETTINGS_PATH)
+	if ui:
+		ui.toast("Interface size %d%%" % roundi(ui_scale * 100.0))
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		ui_scale = float(cfg.get_value("interface", "scale", 1.0))
+	get_tree().root.content_scale_factor = ui_scale
 
 
 func toggle_planning() -> void:

@@ -28,6 +28,8 @@ var _toast_time := 0.0
 var _slow_timer := 0.0
 var labour_box: VBoxContainer
 var labour_panel: PanelContainer
+var time_panel: PanelContainer
+var orders_panel: PanelContainer
 var _labour_rows := {}  # job -> {"count": Label}
 var other_label: Label
 
@@ -55,12 +57,12 @@ func setup(m) -> void:
 	root.add_child(info_panel)
 
 	# Clock and speed, top centre.
-	var time_panel := PanelContainer.new()
+	time_panel = PanelContainer.new()
 	var time_box := VBoxContainer.new()
 	var time_row := HBoxContainer.new()
 	time_row.add_theme_constant_override("separation", 6)
 	date_label = Label.new()
-	date_label.custom_minimum_size = Vector2(230, 0)
+	date_label.custom_minimum_size = Vector2(200, 0)
 	date_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	time_row.add_child(date_label)
 	var speed_group := ButtonGroup.new()
@@ -107,7 +109,7 @@ func setup(m) -> void:
 	time_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
 
 	# Orders list, right side: workers build the top order first.
-	var orders_panel := PanelContainer.new()
+	orders_panel = PanelContainer.new()
 	var orders_col := VBoxContainer.new()
 	var title := Label.new()
 	title.text = "ORDERS  (top is built first)"
@@ -119,7 +121,7 @@ func setup(m) -> void:
 	instant.toggled.connect(main.set_instant_build)
 	orders_col.add_child(instant)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(420, 0)
+	scroll.custom_minimum_size = Vector2(380, 0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	orders_scroll = scroll
 	orders_box = VBoxContainer.new()
@@ -233,6 +235,16 @@ func _refresh_pieces() -> void:
 
 
 ## Change per day, kept short: "+29", "-3.5", or "" when nothing changes.
+## On narrower screens the orders panel would cover the end of the top panel: move it below.
+func _keep_orders_clear() -> void:
+	var top := 68.0
+	var t := time_panel.get_rect()
+	if orders_panel.get_rect().position.x < t.end.x + 8.0:
+		top = t.end.y + 10.0
+	orders_panel.offset_top = top
+	orders_panel.offset_bottom = top + orders_panel.size.y
+
+
 func _rate_text(per_day: float) -> String:
 	if absf(per_day) < 0.05:
 		return ""
@@ -310,7 +322,7 @@ func refresh() -> void:
 	else:
 		lines.append("WASD: move    Q/E or right drag: rotate")
 		lines.append("Scroll, pinch or - +: zoom    R/F: tilt")
-	lines.append("Space: pause / resume")
+	lines.append("Space: pause / resume    Ctrl + / -: interface size")
 	lines.append("Tab: %s" % ("back to the land" if planning else "open the planning table"))
 	info.text = "\n".join(lines)
 	mode_button.text = "Leave planning table  (Tab)" if planning else "Planning table  (Tab)"
@@ -391,6 +403,7 @@ func _process(delta: float) -> void:
 			parts.append("%s %d %s" % [good.capitalize(), e.stock[good], _rate_text(eco.rates[good])])
 		stores_label.text = "   ".join(parts)
 		_update_labour()
+		_keep_orders_clear()
 		_update_orders()
 		refresh()  # keep the built / planned counts current while workers build
 	_toast_time = maxf(0.0, _toast_time - delta)
@@ -411,7 +424,7 @@ func _process(delta: float) -> void:
 
 func _make_theme() -> Theme:
 	var theme := Theme.new()
-	theme.default_font_size = 15
+	theme.default_font_size = 16
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = PARCHMENT
 	panel.border_color = Color(0.35, 0.27, 0.2)
