@@ -35,13 +35,14 @@ const MANOR_SOLDIERS := 10  # the lord's household guard
 const NEARBY := 12  # squares searched around a workplace for forest or rock
 const FOREST_FOR_FULL := 120  # forest squares nearby for full efficiency
 const ROCK_FOR_FULL := 30
+const IRON_FOR_FULL := 20
 
 ## What each ready-made piece (Blueprints key) offers.
 const WORKPLACES := {
 	"forager_hut": {"job": Job.FORAGER, "slots": 3, "needs": "forest"},
 	"woodcutter": {"job": Job.WOODCUTTER, "slots": 4, "needs": "forest"},
 	"quarry": {"job": Job.QUARRYMAN, "slots": 6, "needs": "rock"},
-	"mine": {"job": Job.MINER, "slots": 4, "needs": "rock"},
+	"mine": {"job": Job.MINER, "slots": 4, "needs": "iron"},
 	"workshop": {"job": Job.SMITH, "slots": 3},
 	"barracks": {"job": Job.SOLDIER, "slots": 20},
 }
@@ -86,9 +87,14 @@ func site_quality(needs: String, centre: Vector2i) -> float:
 	for y in range(centre.y - NEARBY, centre.y + NEARBY + 1):
 		for x in range(centre.x - NEARBY, centre.x + NEARBY + 1):
 			var c := Vector2i(x, y)
-			if t.in_bounds(c) and t.ground[t.cell_index(c)] == want:
+			if not t.in_bounds(c):
+				continue
+			var i := t.cell_index(c)
+			if needs == "iron":
+				found += int(t.deposits[i] == Territory.Deposit.IRON)
+			elif t.ground[i] == want:
 				found += 1
-	var full := FOREST_FOR_FULL if needs == "forest" else ROCK_FOR_FULL
+	var full: int = {"forest": FOREST_FOR_FULL, "rock": ROCK_FOR_FULL, "iron": IRON_FOR_FULL}[needs]
 	return clampf(float(found) / full, 0.0, 1.0)
 
 

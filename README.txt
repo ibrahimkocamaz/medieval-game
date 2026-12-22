@@ -29,8 +29,8 @@ PEOPLE, JOBS AND GOODS
   Top: people / homes, and the stock of food, timber, stone, iron, tools with the change per day.
   Labour panel (bottom left): jobs in order of importance; Up / Down to reorder.
   People first take enough food jobs to feed everyone, then fill the list from the top.
-  Workplaces: fields (farmers), forager's hut, woodcutter's lodge (near forest), quarry, mine
-  (near rock), workshop (tools from iron + timber), barracks (soldiers). Houses add homes,
+  Workplaces: fields (farmers), forager's hut, woodcutter's lodge (near forest), quarry (near rock),
+  mine (near iron: rust-red patches on the planning table, rocky clearings with red rocks in 3D), workshop (tools from iron + timber), barracks (soldiers). Houses add homes,
   storehouses add storage. On the planning table rock is grey hatching and forest a green wash;
   placing a workplace shows the area it draws from and its efficiency beside the mouse.
 

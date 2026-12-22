@@ -7,6 +7,7 @@ render_mode cull_back;
 
 global uniform float paper_mix;
 uniform sampler2D ground_tex : source_color, filter_linear, repeat_disable;
+uniform sampler2D deposit_tex : filter_linear, repeat_disable;  // iron veins tint the ground rusty
 
 varying vec3 wpos;
 varying vec3 wnormal;
@@ -31,6 +32,8 @@ void fragment() {
 	base *= 0.82 + 0.36 * n;
 	float steep = smoothstep(0.8, 0.55, wnormal.y);
 	base = mix(base, vec3(0.42, 0.4, 0.37) * (0.85 + 0.3 * n), steep);
+	float iron = texture(deposit_tex, cf / map_cells).r * 255.0;  // 1 = iron (linear filter softens the edge)
+	base = mix(base, vec3(0.45, 0.24, 0.14) * (0.8 + 0.4 * n), clamp(iron, 0.0, 1.0) * 0.6);
 
 	// Plans in the 3D world: marked with pegged string, then built step by step.
 	ivec2 c = ivec2(floor(cf));

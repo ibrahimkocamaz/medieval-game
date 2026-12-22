@@ -14,6 +14,8 @@ func build(t: Territory) -> void:
 		for x in t.size:
 			if t.ground[y * t.size + x] != Territory.Ground.FOREST or rng.randf() > 0.8:
 				continue
+			if t.deposits[y * t.size + x] != Territory.Deposit.NONE:
+				continue  # iron veins break through as rocky clearings, so they can be seen
 			var px := (x + rng.randf_range(0.15, 0.85)) * cs
 			var pz := (y + rng.randf_range(0.15, 0.85)) * cs
 			var s := rng.randf_range(0.75, 1.3)
@@ -25,6 +27,34 @@ func build(t: Territory) -> void:
 				oaks.append(xf)
 	_add(_pine_mesh(), pines)
 	_add(_oak_mesh(), oaks)
+	_add(_ore_mesh(), _ore_rocks(t, rng))
+
+
+## Rust-coloured rocks breaking through the ground where there is iron.
+func _ore_rocks(t: Territory, rng: RandomNumberGenerator) -> Array[Transform3D]:
+	var rocks: Array[Transform3D] = []
+	var cs := Territory.CELL_SIZE
+	for i in t.deposits.size():
+		if t.deposits[i] != Territory.Deposit.IRON or rng.randf() > 0.35:
+			continue
+		var c := t.cell_of(i)
+		var px := (c.x + rng.randf_range(0.2, 0.8)) * cs
+		var pz := (c.y + rng.randf_range(0.2, 0.8)) * cs
+		var s := rng.randf_range(0.5, 1.1)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.3, s * 0.7, s))
+		rocks.append(Transform3D(b, Vector3(px, t.height_at(px, pz), pz)))
+	return rocks
+
+
+func _ore_mesh() -> ArrayMesh:
+	var rock := SphereMesh.new()
+	rock.radius = 0.8
+	rock.height = 1.2
+	rock.radial_segments = 6
+	rock.rings = 3
+	var m := ArrayMesh.new()
+	_add_surface(m, [[rock, Transform3D()]], Color(0.5, 0.27, 0.16))
+	return m
 
 
 func _add(mesh: Mesh, transforms: Array[Transform3D]) -> void:

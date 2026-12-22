@@ -11,6 +11,7 @@ signal plans_changed
 signal projects_changed
 
 enum Ground { GRASS, FOREST, WATER, ROCK, SAND }
+enum Deposit { NONE, IRON }  # what can be mined from a square (more kinds later)
 enum Plan { NONE, WALL, ROAD, FIELD, DEMOLISH, GATE, TOWER, BUILDING }  # DEMOLISH is only an order type, never stored in `plans`
 
 const CELL_SIZE := 2.0  # metres per grid square (PROPOSED, see docs)
@@ -27,6 +28,7 @@ var water_level := 0.0
 var heights := PackedFloat32Array()  # (size + 1)^2 corner heights in metres
 var ground := PackedByteArray()  # size^2, one Ground value per square
 var structures := PackedByteArray()  # size^2, 1 = existing building (can't plan there)
+var deposits := PackedByteArray()  # size^2, one Deposit value per square (made from the seed, not saved)
 var plans := PackedByteArray()  # size^2, one Plan value per square
 var progress := PackedFloat32Array()  # size^2, 0 = only planned ... 1 = built
 var progress_bytes := PackedByteArray()  # the same progress as 0-255, for the GPU

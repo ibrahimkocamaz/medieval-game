@@ -45,8 +45,9 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   Ibrahim said NOT now: service days, skills/masons, seasons. Army matters: soldiers compete with workers.
 - ECONOMY (scripts/sim/economy.gd), Ibrahim's choices: jobs by PRIORITY LIST (food jobs first, enough
   to feed everyone), goods in ONE SHARED STOCK (no hauling yet). Jobs: farmers (1 per 8 field squares),
-  foragers / woodcutters (forager's hut, woodcutter's lodge: forest nearby), quarrymen / miners (quarry,
-  mine: rock nearby), smiths (workshop: iron + timber -> tools), soldiers (manor 10 + 20 per barracks),
+  foragers / woodcutters (forager's hut, woodcutter's lodge: forest nearby), quarrymen (quarry: rock nearby),
+  miners (mine: IRON deposits nearby - Territory.deposits, generated from the seed, not saved; one vein ~100 m
+  from the manor; shown rust-red on the planning table, as rocky clearings with ore rocks in 3D), smiths (workshop: iron + timber -> tools), soldiers (manor 10 + 20 per barracks),
   builders (only when instant building is off). Leftover adults = "other work". Everyone eats 1 food/day;
   no tools -> 75% work (0.6 made feeding everyone impossible: 1.8 food x 55% adults < 1). Red warnings in the
   top panel (economy.warnings) for tools, food, starving, homes. Homes: 150 old village + houses. Storage per good 1000 + 1000 per storehouse.

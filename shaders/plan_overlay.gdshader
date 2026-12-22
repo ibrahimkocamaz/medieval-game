@@ -11,6 +11,7 @@ uniform sampler2D building_tex : filter_nearest, repeat_disable;  // building id
 uniform sampler2D btype_tex : filter_nearest, repeat_disable;  // building type + 1
 uniform sampler2D hover_tex : filter_nearest, repeat_disable;  // squares under the brush / piece cursor
 uniform sampler2D ground_type_tex : filter_nearest, repeat_disable;  // Territory.Ground per square
+uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // Territory.Deposit per square (1 = iron)
 uniform vec4 area_rect = vec4(-10.0, -10.0, -11.0, -11.0);  // area a workplace draws on (first and last square)
 uniform vec4 hover_color : source_color = vec4(0.3, 0.2, 0.1, 1.0);
 
@@ -122,6 +123,12 @@ void fragment() {
 		col = over(col, rock * 0.6, max(hatch(cf.x - cf.y, 2.5, 0.03, px), hatch(cf.x + cf.y, 2.5, 0.03, px)) * 0.5);
 	} else if (ground == 1) {
 		col = over(col, vec3(0.3, 0.5, 0.2), 0.2);
+	}
+	if (texelFetch(deposit_tex, c, 0).r > 0.001) {  // iron: rust-red wash with ore dots
+		vec3 iron = vec3(0.62, 0.25, 0.12);
+		col = over(col, iron, 0.4);
+		vec2 dot_pos = fract(cf * 2.0) - 0.5;
+		col = over(col, iron * 0.6, 1.0 - smoothstep(0.12, 0.12 + px * 3.0, length(dot_pos)));
 	}
 
 	if (struct_at(c) > 0) {

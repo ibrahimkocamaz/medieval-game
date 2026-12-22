@@ -81,6 +81,61 @@ static func generate(t: Territory, map_seed: int, map_size: int) -> void:
 			t.structures[y * map_size + x] = 1
 			t.ground[y * map_size + x] = Territory.Ground.GRASS
 	add_village_fields(t)
+	add_deposits(t)
+
+
+## Iron veins: a few patches, mostly in rocky hills, with one within reach of the village.
+static func add_deposits(t: Territory) -> void:
+	var n := t.size
+	t.deposits.resize(n * n)
+	t.deposits.fill(Territory.Deposit.NONE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = t.map_seed + 11
+	var manor := t.manor_rect.get_center()
+	var candidates: Array[Vector2i] = []
+	for y in range(4, n - 4, 3):
+		for x in range(4, n - 4, 3):
+			var c := Vector2i(x, y)
+			var i := t.cell_index(c)
+			if t.ground[i] == Territory.Ground.ROCK or t.cell_center(c).y > 9.0:
+				candidates.append(c)
+	var centres: Array[Vector2i] = []
+	# One vein in the hills nearest to the village (but not right on top of it).
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for c in candidates:
+		var d := c.distance_to(manor)
+		if d > 35.0 and d < best_d:
+			best_d = d
+			best = c
+	if best.x >= 0:
+		centres.append(best)
+	# A few more, spread out.
+	for k in range(candidates.size() - 1, 0, -1):  # shuffle with the seeded generator: same map every time
+		var j := rng.randi_range(0, k)
+		var tmp := candidates[k]
+		candidates[k] = candidates[j]
+		candidates[j] = tmp
+	for c in candidates:
+		if centres.size() >= 6:
+			break
+		var far := true
+		for o in centres:
+			far = far and c.distance_to(o) > 35.0
+		if far:
+			centres.append(c)
+	var shape := FastNoiseLite.new()
+	shape.seed = t.map_seed + 12
+	shape.frequency = 0.25
+	for centre in centres:
+		var radius := rng.randf_range(3.0, 5.5)
+		for y in range(centre.y - 7, centre.y + 8):
+			for x in range(centre.x - 7, centre.x + 8):
+				var c := Vector2i(x, y)
+				if not t.in_bounds(c) or t.ground[t.cell_index(c)] == Territory.Ground.WATER:
+					continue
+				if c.distance_to(centre) < radius + shape.get_noise_2d(x, y) * 2.0:
+					t.deposits[t.cell_index(c)] = Territory.Deposit.IRON
 
 
 ## The old village's fields, already ploughed, so the people can eat from day one.
