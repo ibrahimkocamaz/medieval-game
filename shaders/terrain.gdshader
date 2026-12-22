@@ -50,6 +50,9 @@ void fragment() {
 		float string_line = (1.0 - smoothstep(0.035, 0.07, d)) * dash * (1.0 - built);
 		base = mix(base, plan_tint(p), 0.3 * mark * (1.0 - built));
 		base = mix(base, vec3(0.96, 0.93, 0.85), string_line * 0.9 * mark);
+		if (marked_for_demolition(c)) {  // red paint on the ground around things to tear down
+			base = mix(base, vec3(0.7, 0.12, 0.08), 0.35 * mark);
+		}
 		if (highlighted(c)) {
 			base = mix(base, vec3(1.0, 0.82, 0.3), (0.35 + 0.15 * sin(TIME * 5.0)) * mark);
 		}

@@ -6,19 +6,21 @@ signal tool_changed(tool: int)
 signal brush_changed(size: int)
 signal message(text: String)
 
-enum Tool { WALL, ROAD, FIELD, ERASE }
+enum Tool { WALL, ROAD, FIELD, ERASE, DEMOLISH }
 
 const TOOL_PLANS := {
 	Tool.WALL: Territory.Plan.WALL,
 	Tool.ROAD: Territory.Plan.ROAD,
 	Tool.FIELD: Territory.Plan.FIELD,
 	Tool.ERASE: Territory.Plan.NONE,
+	Tool.DEMOLISH: Territory.Plan.DEMOLISH,
 }
 const TOOL_COLORS := {
 	Tool.WALL: Color(0.5, 0.12, 0.06),
 	Tool.ROAD: Color(0.55, 0.38, 0.18),
 	Tool.FIELD: Color(0.3, 0.45, 0.1),
 	Tool.ERASE: Color(0.2, 0.2, 0.25),
+	Tool.DEMOLISH: Color(0.75, 0.08, 0.05),
 }
 const MAX_UNDO := 200
 
@@ -75,6 +77,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2: set_tool(Tool.ROAD)
 			KEY_3: set_tool(Tool.FIELD)
 			KEY_4, KEY_X: set_tool(Tool.ERASE)
+			KEY_5: set_tool(Tool.DEMOLISH)
 			KEY_BRACKETLEFT: set_brush(brush - 1)
 			KEY_BRACKETRIGHT: set_brush(brush + 1)
 	elif not rig.is_flat():
@@ -133,8 +136,12 @@ func _finish() -> void:
 
 
 func _paint(cells: Array[Vector2i]) -> void:
-	var plan: int = Territory.Plan.NONE if _erasing() else TOOL_PLANS[tool]
-	var changes := territory.paint(cells, plan, _stroke_project)
+	var changes: Dictionary
+	if tool == Tool.DEMOLISH and not _erasing():
+		changes = territory.mark_demolish(cells, _stroke_project)
+	else:
+		var plan: int = Territory.Plan.NONE if _erasing() else TOOL_PLANS[tool]
+		changes = territory.paint(cells, plan, _stroke_project)
 	for i in changes:
 		if not _stroke_changes.has(i):
 			_stroke_changes[i] = changes[i]  # keep the value from before the stroke

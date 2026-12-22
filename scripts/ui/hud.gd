@@ -107,8 +107,8 @@ func setup(m) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	var group := ButtonGroup.new()
-	var names := ["1  Wall", "2  Road", "3  Field", "4  Erase"]
-	for t in 4:
+	var names := ["1  Wall", "2  Road", "3  Field", "4  Erase", "5  Demolish"]
+	for t in names.size():
 		var b := Button.new()
 		b.text = names[t]
 		b.toggle_mode = true
@@ -272,7 +272,13 @@ func _process(delta: float) -> void:
 	toast_label.modulate.a = clampf(_toast_time * 2.0, 0.0, 1.0)
 	if toolbar.visible:
 		var bm = main.build_mode
-		var tip := "Field: drag a rectangle" if bm.tool == bm.Tool.FIELD else "Hold Shift for a straight line"
+		var tip := "Hold Shift for a straight line"
+		if bm.tool == bm.Tool.FIELD:
+			tip = "Field: drag a rectangle"
+		elif bm.tool == bm.Tool.DEMOLISH:
+			tip = "Paint over built things; workers tear them down (half the stone comes back)"
+		elif bm.tool == bm.Tool.ERASE:
+			tip = "Erase removes plans that are not built yet"
 		hint.text = "%s     %s" % [bm.hover_info, tip]
 
 

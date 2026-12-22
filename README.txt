@@ -9,7 +9,8 @@ Looking over your land (3D):
   Zoom: mouse wheel, trackpad two-finger scroll or pinch, or the - and + keys
 Tab (or the button top-right): open / close the planning table (top-down paper view)
 Planning table:
-  1 Wall, 2 Road, 3 Field (drag a rectangle), 4 Erase  (or click the buttons)
+  1 Wall, 2 Road, 3 Field (drag a rectangle), 4 Erase, 5 Demolish  (or click the buttons)
+  Erase removes unbuilt plans. Demolish marks built things; workers tear them down (half the stone back).
   Left-drag draw, right-drag erase, hold Shift for a straight line
   [ and ] change brush size, Ctrl+Z (Cmd+Z on Mac) undo
   Middle-drag or WASD move the map, zoom as above

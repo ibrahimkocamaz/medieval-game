@@ -39,6 +39,7 @@ func _ready() -> void:
 	_make_texture("progress_tex", territory.progress_bytes, Image.FORMAT_R8)
 	_make_texture("project_tex", territory.project_bytes, Image.FORMAT_RG8)
 	_make_texture("struct_tex", territory.structures, Image.FORMAT_R8)
+	_make_texture("demolish_tex", territory.demolish, Image.FORMAT_R8)
 
 	_setup_world()
 	terrain_view.build(territory, _textures)
@@ -150,6 +151,7 @@ func _on_plans_changed() -> void:
 	_update_texture("plan_tex", territory.plans)
 	_update_texture("project_tex", territory.project_bytes)
 	_update_texture("progress_tex", territory.progress_bytes)
+	_update_texture("demolish_tex", territory.demolish)
 	plan_markers.rebuild()
 	ui.refresh()
 

@@ -11,10 +11,10 @@ signal plans_changed
 signal projects_changed
 
 enum Ground { GRASS, FOREST, WATER, ROCK, SAND }
-enum Plan { NONE, WALL, ROAD, FIELD }
+enum Plan { NONE, WALL, ROAD, FIELD, DEMOLISH }  # DEMOLISH is only an order type, never stored in `plans`
 
 const CELL_SIZE := 2.0  # metres per grid square (PROPOSED, see docs)
-const PLAN_NAMES := {Plan.WALL: "Wall", Plan.ROAD: "Road", Plan.FIELD: "Field"}
+const PLAN_NAMES := {Plan.WALL: "Wall", Plan.ROAD: "Road", Plan.FIELD: "Field", Plan.DEMOLISH: "Demolition"}
 
 var size := 256  # squares per side
 var map_seed := 0
@@ -26,6 +26,7 @@ var plans := PackedByteArray()  # size^2, one Plan value per square
 var progress := PackedFloat32Array()  # size^2, 0 = only planned ... 1 = built
 var progress_bytes := PackedByteArray()  # the same progress as 0-255, for the GPU
 var project_bytes := PackedByteArray()  # 2 bytes per square: id of the order it belongs to
+var demolish := PackedByteArray()  # size^2, 1 = marked to be torn down
 var progress_dirty := false  # set when progress changed and the GPU copy needs updating
 var manor_rect := Rect2i()
 
@@ -45,6 +46,8 @@ func init_plan_data() -> void:
 	progress_bytes.fill(0)
 	project_bytes.resize(cells * 2)
 	project_bytes.fill(0)
+	demolish.resize(cells)
+	demolish.fill(0)
 
 
 # --- Geometry ----------------------------------------------------------------------
@@ -151,7 +154,9 @@ func get_project(id: int) -> Dictionary:
 	return {}
 
 
-## Sets the plan on many squares at once. Returns {square: [plan, order, progress]} for undo.
+## Undo records are {square: [plan, order, progress before, progress after, demolish mark before]}.
+
+## Sets the plan on many squares at once. Returns an undo record.
 func paint(cells: Array[Vector2i], plan: int, project_id: int = 0) -> Dictionary:
 	var changed := {}
 	var project := get_project(project_id)
@@ -167,10 +172,11 @@ func paint(cells: Array[Vector2i], plan: int, project_id: int = 0) -> Dictionary
 		var new_id := project_id if plan != Plan.NONE else 0
 		if plans[i] == plan and project_of(i) == new_id:
 			continue
-		changed[i] = [plans[i], project_of(i), progress[i]]
+		changed[i] = [plans[i], project_of(i), progress[i], 0.0, demolish[i]]
 		plans[i] = plan
 		_set_project_of(i, new_id)
 		set_progress(i, 0.0)
+		demolish[i] = 0
 		if not project.is_empty():
 			project.cells.append(i)
 	if not changed.is_empty():
@@ -178,14 +184,49 @@ func paint(cells: Array[Vector2i], plan: int, project_id: int = 0) -> Dictionary
 	return changed
 
 
+func can_demolish(c: Vector2i) -> bool:
+	if not in_bounds(c):
+		return false
+	var i := cell_index(c)
+	return plans[i] != Plan.NONE and progress[i] > 0.0 and demolish[i] == 0
+
+
+## Marks built (or half-built) squares to be torn down by the workers of a demolition order.
+func mark_demolish(cells: Array[Vector2i], project_id: int) -> Dictionary:
+	var changed := {}
+	var project := get_project(project_id)
+	if project.is_empty():
+		return changed
+	for c in cells:
+		if not can_demolish(c):
+			continue
+		var i := cell_index(c)
+		changed[i] = [plans[i], project_of(i), progress[i], progress[i], 0]
+		_set_project_of(i, project_id)
+		demolish[i] = 1
+		project.cells.append(i)
+	if not changed.is_empty():
+		plans_changed.emit()
+	return changed
+
+
+## A demolished square becomes empty land again.
+func finish_demolition(i: int) -> void:
+	plans[i] = Plan.NONE
+	demolish[i] = 0
+	set_progress(i, 0.0)
+	plans_changed.emit()
+
+
 func restore(changes: Dictionary) -> void:
 	for i in changes:
 		var old: Array = changes[i]
-		if is_built(i):
-			continue  # it was finished in the meantime; leave it
+		if progress[i] != old[3]:
+			continue  # workers already changed it since; leave it
 		plans[i] = old[0]
 		_set_project_of(i, old[1])
 		set_progress(i, old[2])
+		demolish[i] = old[4]
 		if old[1] != 0:
 			var p := get_project(old[1])
 			if p.is_empty() and _removed_projects.has(old[1]):
@@ -202,16 +243,23 @@ func restore(changes: Dictionary) -> void:
 		projects_changed.emit()
 
 
-## Number of squares still belonging to an order, and how many of them are built.
+## Whether a square of this order is finished (built, or torn down for demolition).
+func square_done(p: Dictionary, i: int) -> bool:
+	if p.type == Plan.DEMOLISH:
+		return plans[i] == Plan.NONE
+	return is_built(i)
+
+
+## Number of squares still belonging to an order, and how many of them are done.
 func project_stats(p: Dictionary) -> Vector2i:
 	var total := 0
-	var built := 0
+	var done := 0
 	for i in p.cells:
 		if project_of(i) == p.id:
 			total += 1
-			if is_built(i):
-				built += 1
-	return Vector2i(total, built)
+			if square_done(p, i):
+				done += 1
+	return Vector2i(total, done)
 
 
 func project_progress(p: Dictionary) -> float:
@@ -220,7 +268,7 @@ func project_progress(p: Dictionary) -> float:
 	for i in p.cells:
 		if project_of(i) == p.id:
 			total += 1
-			sum += progress[i]
+			sum += (1.0 - progress[i]) if p.type == Plan.DEMOLISH else progress[i]
 	return sum / total if total > 0 else 0.0
 
 
@@ -258,9 +306,13 @@ func move_project(id: int, delta: int) -> void:
 
 
 ## Cancels an order: its unbuilt squares go back to being empty land.
+## Cancelling a demolition keeps what still stands; half-torn-down squares get a repair order.
 func cancel_project(id: int) -> void:
 	var p := get_project(id)
 	if p.is_empty():
+		return
+	if p.type == Plan.DEMOLISH:
+		_cancel_demolition(p)
 		return
 	var cells: Array[Vector2i] = []
 	for i in p.cells:
@@ -268,6 +320,32 @@ func cancel_project(id: int) -> void:
 			cells.append(cell_of(i))
 	paint(cells, Plan.NONE)
 	prune_projects()
+
+
+func _cancel_demolition(p: Dictionary) -> void:
+	var repairs := {}  # plan type -> repair order
+	for i in p.cells:
+		if project_of(i) != p.id or plans[i] == Plan.NONE:
+			continue
+		demolish[i] = 0
+		if is_built(i):
+			_set_project_of(i, 0)
+			continue
+		var type: int = plans[i]
+		if not repairs.has(type):
+			repairs[type] = get_project(create_project(type))
+			repairs[type].name += " (repair)"
+		_set_project_of(i, repairs[type].id)
+		repairs[type].cells.append(i)
+	_drop_project(p)
+	prune_projects()
+	plans_changed.emit()
+	projects_changed.emit()
+
+
+func _drop_project(p: Dictionary) -> void:
+	projects.erase(p)
+	_removed_projects[p.id] = p
 
 
 ## {plan type: Vector2i(planned but unbuilt, built)}
@@ -295,6 +373,7 @@ func save_data() -> Dictionary:
 		"plans": Marshalls.raw_to_base64(plans),
 		"progress": Marshalls.raw_to_base64(progress.to_byte_array()),
 		"project_map": Marshalls.raw_to_base64(project_bytes),
+		"demolish": Marshalls.raw_to_base64(demolish),
 		"projects": orders, "next_project_id": next_project_id, "name_counters": name_counters,
 	}
 
@@ -313,6 +392,8 @@ func load_data(data: Dictionary) -> bool:
 	for i in progress.size():
 		progress_bytes[i] = int(progress[i] * 255.0)
 	project_bytes = Marshalls.base64_to_raw(str(data.project_map))
+	if data.has("demolish"):
+		demolish = Marshalls.base64_to_raw(str(data.demolish))
 	next_project_id = int(data.next_project_id)
 	for key in data.name_counters:
 		name_counters[int(key)] = int(data.name_counters[key])

@@ -14,6 +14,12 @@ const COST := {  # per square: worker-days of labour and materials (PROPOSED)
 	Territory.Plan.FIELD: {"days": 0.25},
 }
 const MATERIALS := ["stone", "timber"]
+const DEMOLISH_DAYS := {  # worker-days to tear one square down (PROPOSED)
+	Territory.Plan.WALL: 2.0,
+	Territory.Plan.ROAD: 0.3,
+	Territory.Plan.FIELD: 0.1,
+}
+const SALVAGE := 0.5  # share of the materials that comes back when demolishing
 
 var territory: Territory
 var estate: Estate
@@ -28,7 +34,7 @@ func _init(t: Territory, e: Estate) -> void:
 
 
 func _closed(p: Dictionary, i: int) -> bool:
-	return territory.project_of(i) != p.id or territory.is_built(i)
+	return territory.project_of(i) != p.id or territory.square_done(p, i)
 
 
 func tick(dt_days: float) -> void:
@@ -47,6 +53,10 @@ func tick(dt_days: float) -> void:
 		if p.cursor >= cells.size():
 			if not cells.is_empty():
 				finished.append(p)
+			continue
+		if p.type == Territory.Plan.DEMOLISH:
+			free = _demolish(p, dt_days, free)
+			p.status = "Tearing down" if p.workers > 0 else "Waiting for workers"
 			continue
 		var cost: Dictionary = COST[p.type]
 		var short := ""
@@ -88,3 +98,31 @@ func tick(dt_days: float) -> void:
 			if t.project_stats(p).y > 0:
 				project_finished.emit(p.name)
 		t.prune_projects()
+
+
+## Tears squares down; returns the workers still free afterwards.
+func _demolish(p: Dictionary, dt_days: float, free: int) -> int:
+	var t := territory
+	var cells: Array = p.cells
+	var k: int = p.cursor
+	while k < cells.size() and free > 0:
+		var i: int = cells[k]
+		k += 1
+		if _closed(p, i):
+			continue
+		var type: int = t.plans[i]
+		var crew := mini(CREW, free)
+		var dp := minf(crew * dt_days / DEMOLISH_DAYS[type], t.progress[i])
+		for m in MATERIALS:
+			estate.stock[m] += COST[type].get(m, 0.0) * dp * SALVAGE
+		var before: float = t.progress[i]
+		t.set_progress(i, before - dp)
+		if type == Territory.Plan.WALL and before >= 1.0:
+			wall_sites_changed.emit()
+		if t.progress[i] <= 0.0:
+			t.finish_demolition(i)
+		free -= crew
+		p.workers += crew
+		active_sites.append(i)
+		active_crews.append(crew)
+	return free

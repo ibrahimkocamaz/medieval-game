@@ -93,6 +93,12 @@ void fragment() {
 		col = over(col, green * mix(1.0, 0.6, built), hatch(cf.x, 3.0, 0.03, px) * mix(0.4, 0.8, built));
 		col = over(col, green * 0.65, ink_line(plan_edge(c, f, p), lw, px));
 	}
+	if (p > 0 && marked_for_demolition(c)) {  // red cross over things to tear down
+		vec3 red = vec3(0.75, 0.1, 0.06);
+		float cross_d = min(abs(f.x - f.y), abs(f.x + f.y - 1.0)) * 0.7071;
+		col = over(col, vec3(0.97, 0.93, 0.85), ink_line(cross_d, lw * 2.8, px));  // light edge so it shows on any colour
+		col = over(col, red, ink_line(cross_d, lw * 1.3, px));
+	}
 	if (p > 0 && highlighted(c)) {
 		col = over(col, vec3(0.95, 0.65, 0.1), 0.35 + 0.15 * sin(TIME * 5.0));
 	}

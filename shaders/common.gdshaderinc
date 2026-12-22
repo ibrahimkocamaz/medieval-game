@@ -4,6 +4,7 @@
 uniform sampler2D plan_tex : filter_nearest, repeat_disable;
 uniform sampler2D progress_tex : filter_nearest, repeat_disable;  // 0 = planned, 1 = built
 uniform sampler2D project_tex : filter_nearest, repeat_disable;  // order id, 2 bytes
+uniform sampler2D demolish_tex : filter_nearest, repeat_disable;  // 1 = marked for demolition
 uniform int highlight_project = 0;  // order under the mouse in the orders list
 uniform float map_cells = 256.0;
 uniform float cell_size = 2.0;
@@ -45,6 +46,10 @@ float progress_at(ivec2 c) {
 int project_at(ivec2 c) {
 	vec2 rg = texelFetch(project_tex, c, 0).rg;
 	return int(rg.r * 255.0 + 0.5) + int(rg.g * 255.0 + 0.5) * 256;
+}
+
+bool marked_for_demolition(ivec2 c) {
+	return texelFetch(demolish_tex, c, 0).r > 0.001;  // stored as 1 of 255
 }
 
 bool highlighted(ivec2 c) {

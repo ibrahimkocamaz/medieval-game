@@ -29,7 +29,8 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).
 - Time: Pause/1x/3x/10x (Space pauses). 24 workers in crews of 4. Stone/timber stock, no production yet.
 - Walls rise with scaffolding then get battlements; roads become dirt; fields get ploughed.
-  Built squares can't be changed (no demolition yet). Simple bobbing worker figures (Ibrahim: keep simple).
+  Demolish tool (5): paint over built squares -> demolition order; workers tear down, 50% materials back.
+  Cancelling a half-done demolition creates a "(repair)" order. Simple bobbing worker figures (Ibrahim: keep simple).
 - All costs/speeds are PROPOSED placeholders in scripts/sim/construction.gd and estate.gd.
 - Save: user://territory.json (v2: plans, progress, orders, estate). Step 1 saves still load.
 
@@ -42,11 +43,12 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - scripts/build_mode.gd: painting tools. scripts/ui/hud.gd: UI. main.gd wires it all.
 - Plans, progress and order ids reach the GPU as small textures (1 pixel per square).
 - Colours hard-coded in shaders are sRGB; convert with pow(c, 2.2) (see wall.gdshader).
+- R8 flag textures store 1 as 1/255 in shaders: test with > 0.001, not > 0.5.
 
 ## Next steps (PROPOSED)
 1. Ibrahim playtests step 2a; tune speeds and costs.
 2. Step 2b: woodcutters and a quarry so timber/stone are produced (trees really disappear).
-3. More plan types (gates, towers, half-round pieces, buildings drawn as outlines), demolition.
+3. More plan types (gates, towers, half-round pieces, buildings drawn as outlines).
 4. Then threat/raids, the neighbourhood map, dynasty, wider world.
 
 ## Working rules
