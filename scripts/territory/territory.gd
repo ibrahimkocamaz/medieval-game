@@ -156,15 +156,22 @@ func get_project(id: int) -> Dictionary:
 
 ## Undo records are {square: [plan, order, progress before, progress after, demolish mark before]}.
 
+## The order a stroke paints into. If it already finished while the mouse was still
+## dragging (e.g. when building instantly), it is brought back so the stroke can continue.
+func _live_project(id: int) -> Dictionary:
+	var project := get_project(id)
+	if project.is_empty() and _removed_projects.has(id):
+		project = _removed_projects[id]
+		_removed_projects.erase(id)
+		projects.append(project)
+		projects_changed.emit()
+	return project
+
+
 ## Sets the plan on many squares at once. Returns an undo record.
 func paint(cells: Array[Vector2i], plan: int, project_id: int = 0) -> Dictionary:
 	var changed := {}
-	var project := get_project(project_id)
-	if project.is_empty() and _removed_projects.has(project_id):
-		project = _removed_projects[project_id]  # finished mid-stroke; bring it back
-		_removed_projects.erase(project_id)
-		projects.append(project)
-		projects_changed.emit()
+	var project := _live_project(project_id)
 	for c in cells:
 		if not can_plan(c, plan):
 			continue
@@ -194,7 +201,7 @@ func can_demolish(c: Vector2i) -> bool:
 ## Marks built (or half-built) squares to be torn down by the workers of a demolition order.
 func mark_demolish(cells: Array[Vector2i], project_id: int) -> Dictionary:
 	var changed := {}
-	var project := get_project(project_id)
+	var project := _live_project(project_id)
 	if project.is_empty():
 		return changed
 	for c in cells:
