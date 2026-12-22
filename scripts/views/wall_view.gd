@@ -128,11 +128,6 @@ func _tower_centres() -> Dictionary:
 
 # --- One wall square -----------------------------------------------------------------
 
-func _is_barracks(c: Vector2i) -> bool:
-	var id := territory.building_of(territory.cell_index(c))
-	return territory.pieces.has(id) and territory.pieces[id].type == 1  # Barracks
-
-
 func _plan_at(c: Vector2i) -> int:
 	return territory.plans[territory.cell_index(c)] if territory.in_bounds(c) else Territory.Plan.NONE
 
@@ -174,8 +169,6 @@ func _add_wall_square(st: SurfaceTool, c: Vector2i, progress: float, towers: Dic
 				continue
 		if neighbour == Territory.Plan.GATE and n_progress >= 1.0:
 			continue  # the gate's pillar closes this end
-		if neighbour == Territory.Plan.BUILDING and n_progress >= 1.0 and _is_barracks(n):
-			continue  # a barracks against the wall is part of the defences and closes it
 		_quad(st, bottom[e], bottom[(e + 1) % 4], b, a, normal)
 		if progress >= 1.0:
 			_parapet(st, a, b, normal)

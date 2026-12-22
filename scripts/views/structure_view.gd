@@ -521,9 +521,6 @@ func _build_building(id: int, cells: Array) -> void:
 	var wall_mat: Material = _material("stone") if style.get("stone", false) else _material("building", style.wall, style.get("timber", false))
 	var roof_mat := _material("prop", style.roof)
 	var g := _ground(cells)
-	if type == BARRACKS and _touches_wall(cells):
-		_build_joined_barracks(id, cells, g, wall_mat, roof_mat)
-		return
 	var rects := _rectangles(cells)
 	var highest := _build_body(id, rects, g, g.y + style.height, wall_mat, roof_mat)
 	_add_door(id, rects[0], g.y)
@@ -562,70 +559,6 @@ func _build_body(id: int, rects: Array, g: Vector2, wall_top: float, wall_mat: M
 
 
 const SIDES := [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
-const BARRACKS := 1  # index in Territory.BUILDING_TYPES
-
-
-func _touches_wall(cells: Array) -> bool:
-	for c in cells:
-		for d in SIDES:
-			var n: Vector2i = c + d
-			if territory.in_bounds(n) and territory.plans[territory.cell_index(n)] == Territory.Plan.WALL:
-				return true
-	return false
-
-
-## A barracks built against the castle wall joins it the way a tower does, but only
-## along the side that touches the wall: that strip of squares is stone at the wall's
-## height with battlements, so the wall-walk carries straight on across it. The rest of
-## the barracks keeps its tiled roof, with walls raised to the same height as the wall.
-func _build_joined_barracks(id: int, cells: Array, g: Vector2, wall_mat: Material, roof_mat: Material) -> void:
-	var t := territory
-	var cs := Territory.CELL_SIZE
-	var stone := _material("stone")
-	var top := g.y + WALL_HEIGHT
-	var strip := []
-	var rest := []
-	for c in cells:
-		(strip if _next_to_wall(c) else rest).append(c)
-	for r in _rectangles(strip):
-		var size := Vector2(r.size) * cs
-		var centre := _rect_centre(r)
-		_add(_box(Vector3(size.x, top - g.x, size.y)), stone, Transform3D(Basis(), Vector3(centre.x, (top + g.x) / 2.0, centre.y)))
-	# Battlements on the strip's open edges (not towards the wall or the rest of the barracks).
-	for c in strip:
-		var cc := t.cell_center(c)
-		for d in SIDES:
-			var n: Vector2i = c + d
-			if t.building_at(n) == id or _is_wallish(n):
-				continue
-			var dir := Vector3(d.x, 0, d.y)
-			var along := Vector3(absf(d.y), 0, absf(d.x))
-			var across := Vector3(absf(d.x), 0, absf(d.y))
-			var edge := Vector3(cc.x, top, cc.z) + dir * (cs / 2.0 - PARAPET_THICKNESS / 2.0)
-			_add(_box(along * (cs + 0.5) + across * PARAPET_THICKNESS + Vector3(0, PARAPET_HEIGHT, 0)), stone,
-					Transform3D(Basis(), edge + Vector3(0, PARAPET_HEIGHT / 2.0, 0)))
-			_add(_box(along * MERLON.x + across * MERLON.z + Vector3(0, MERLON.y, 0)), stone,
-					Transform3D(Basis(), edge + Vector3(0, PARAPET_HEIGHT + MERLON.y / 2.0, 0)))
-	var highest := top + PARAPET_HEIGHT + MERLON.y
-	var door_rect: Rect2i
-	if rest.is_empty():
-		door_rect = _rectangles(strip)[0]
-	else:
-		var rects := _rectangles(rest)
-		highest = maxf(highest, _build_body(id, rects, g, top, wall_mat, roof_mat))
-		door_rect = rects[0]
-	_add_door(id, door_rect, g.y)
-	_add_label(t.piece_name(id), cells, highest)
-
-
-func _next_to_wall(c: Vector2i) -> bool:
-	for d in SIDES:
-		var n: Vector2i = c + d
-		if territory.in_bounds(n) and territory.plans[territory.cell_index(n)] == Territory.Plan.WALL:
-			return true
-	return false
-
-
 ## What lies along one side of a rectangle of a building: castle wall, the same building, or open ground.
 func _side_info(r: Rect2i, side: Vector2i, id: int) -> Dictionary:
 	var squares: Array[Vector2i] = []
