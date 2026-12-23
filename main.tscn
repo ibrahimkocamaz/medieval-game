@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/views/wall_view.gd" id="9_walls"]
 [ext_resource type="Script" path="res://scripts/views/villager_view.gd" id="10_villagers"]
 [ext_resource type="Script" path="res://scripts/views/structure_view.gd" id="11_structures"]
+[ext_resource type="Script" path="res://scripts/views/pasture_view.gd" id="12_pastures"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -38,6 +39,9 @@ script = ExtResource("11_structures")
 
 [node name="VillagerView" type="Node3D" parent="."]
 script = ExtResource("10_villagers")
+
+[node name="PastureView" type="Node3D" parent="."]
+script = ExtResource("12_pastures")
 
 [node name="BuildMode" type="Node" parent="."]
 script = ExtResource("7_build")

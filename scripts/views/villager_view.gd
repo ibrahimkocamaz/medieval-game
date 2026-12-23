@@ -5,6 +5,7 @@ extends Node3D
 ## - farmers spread over the fields, hoeing,
 ## - woodcutters, quarrymen and miners walk to the square the economy takes from next,
 ##   work it (the tree disappears when it is used up) and carry a load back,
+## - herders walk among the animals on their barn's pasture,
 ## - foragers search the nearby forest, smiths hammer at the workshop, soldiers patrol,
 ##   builders work at building sites.
 ## Goods still go straight into the stock; the figures show the work being done.
@@ -121,6 +122,10 @@ func _work_target(p: Dictionary) -> Vector3:
 				return _near(at_place, 3.0)
 			# The next squares the economy will take from: the nearest ones.
 			return _world(territory.cell_of(cells[_rng.randi_range(0, mini(3, cells.size() - 1))])) + _jitter(0.5)
+		Economy.Job.HERDER:
+			if place.get("cells", []).is_empty():
+				return _near(at_place, 4.0)
+			return _world(_pick(place.cells, Vector2i.ZERO)) + _jitter(0.6)
 		Economy.Job.FORAGER:
 			return _near(at_place, 18.0)
 		Economy.Job.SOLDIER:
@@ -144,7 +149,7 @@ func _site_cells(job: int, place: Dictionary) -> Array:
 
 
 func _update(p: Dictionary, dt: float) -> void:
-	if p.place.is_empty() and p.job in [Economy.Job.WOODCUTTER, Economy.Job.QUARRYMAN, Economy.Job.MINER, Economy.Job.SMITH, Economy.Job.FORAGER]:
+	if p.place.is_empty() and p.job in [Economy.Job.WOODCUTTER, Economy.Job.QUARRYMAN, Economy.Job.MINER, Economy.Job.SMITH, Economy.Job.FORAGER, Economy.Job.HERDER]:
 		p.place = _pick_place(p.job)
 	match p.state:
 		"go", "carry":

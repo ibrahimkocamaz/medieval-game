@@ -68,7 +68,26 @@ vec3 building_color(int type) {
 	if (type == 8) { return vec3(0.55, 0.55, 0.55); }  // quarry
 	if (type == 9) { return vec3(0.35, 0.33, 0.35); }  // mine
 	if (type == 10) { return vec3(0.82, 0.7, 0.3); }  // granary
+	if (type == 11) { return vec3(0.62, 0.42, 0.24); }  // barn
 	return vec3(0.8, 0.6, 0.32);  // house
+}
+
+// A pasture's fence runs along every side that doesn't touch more pasture or a barn
+// (barns stand on the pasture's edge: their walls close the fence).
+bool fenced_from(ivec2 n) {
+	int p = plan_at(n);
+	if (p == 8) { return false; }
+	if (p == 7 && int(texelFetch(btype_tex, n, 0).r * 255.0 + 0.5) == 12) { return false; }
+	return true;
+}
+
+float fence_edge(ivec2 c, vec2 f) {
+	float d = 10.0;
+	if (fenced_from(c + ivec2(-1, 0))) { d = min(d, f.x); }
+	if (fenced_from(c + ivec2(1, 0))) { d = min(d, 1.0 - f.x); }
+	if (fenced_from(c + ivec2(0, -1))) { d = min(d, f.y); }
+	if (fenced_from(c + ivec2(0, 1))) { d = min(d, 1.0 - f.y); }
+	return d;
 }
 
 bool hovered(ivec2 c) {
@@ -154,6 +173,16 @@ void fragment() {
 		col = over(col, green, mix(0.15, 0.45, built));
 		col = over(col, green * mix(1.0, 0.6, built), hatch(cf.x, 3.0, 0.03, px) * mix(0.4, 0.8, built));
 		col = over(col, green * 0.65, ink_line(plan_edge(c, f, p), lw, px));
+	} else if (p == 8) {  // pasture: grass wash with tufts, fence in ink with posts at the corners
+		vec3 grass = vec3(0.45, 0.58, 0.24);
+		col = over(col, grass, mix(0.18, 0.45, built));
+		vec2 tuft = fract(cf * 1.5 + vec2(hash21(vec2(c)) * 0.3)) - 0.5;
+		col = over(col, grass * 0.6, (1.0 - smoothstep(0.05, 0.05 + px * 2.0, length(tuft * vec2(1.0, 2.5)))) * mix(0.3, 0.7, built));
+		vec3 fence_ink = vec3(0.3, 0.19, 0.1);
+		float e = fence_edge(c, f);
+		col = over(col, fence_ink, ink_line(e, lw * 1.5, px) * mix(0.65, 1.0, built));
+		float corner = max(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+		col = over(col, fence_ink, (1.0 - smoothstep(0.13, 0.13 + px * 1.5, corner)) * step(e, 0.14) * mix(0.65, 1.0, built));
 	} else if (p == 5) {  // gate: stone pillars at the ends of the opening, doors across the middle
 		vec3 wall_ink = vec3(0.45, 0.16, 0.1);
 		bool horiz = wallish(plan_at(c + ivec2(-1, 0))) || wallish(plan_at(c + ivec2(1, 0)));

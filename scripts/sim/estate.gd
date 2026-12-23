@@ -9,12 +9,13 @@ const DAYS_PER_SEASON := 30
 const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
 const SPEEDS := [0, 1, 3, 10]  # paused, 1x, 3x, 10x
 const ADULT_SHARE := 0.55  # share of people old enough to work or fight
-const GOODS := ["food", "timber", "stone", "iron", "tools"]
+const GOODS := ["food", "timber", "stone", "iron", "tools", "wool", "leather"]
 ## Who works where at the start (82 adults): only the village fields and the manor's
 ## guard have places yet; everyone else waits for the lord to build and assign.
 const START_JOBS := {
 	Economy.Job.FARMER: 55, Economy.Job.FORAGER: 0, Economy.Job.WOODCUTTER: 0, Economy.Job.QUARRYMAN: 0,
 	Economy.Job.MINER: 0, Economy.Job.SMITH: 0, Economy.Job.SOLDIER: 10, Economy.Job.BUILDER: 0,
+	Economy.Job.HERDER: 0,
 }
 ## Saves from the trades version: each trade's workers carry on in the matching job.
 const TRADE_TO_JOB := [Economy.Job.FARMER, Economy.Job.WOODCUTTER, Economy.Job.QUARRYMAN, Economy.Job.MINER,
@@ -26,7 +27,7 @@ var population := 150.0  # kept as a fraction so slow growth adds up
 ## How many villagers the lord wants in each job (Ibrahim: one villager pool, the lord
 ## chooses the numbers). Fewer may work if there are fewer places or people.
 var jobs := START_JOBS.duplicate()
-var stock := {"food": 400.0, "timber": 400.0, "stone": 800.0, "iron": 40.0, "tools": 60.0}
+var stock := {"food": 400.0, "timber": 400.0, "stone": 800.0, "iron": 40.0, "tools": 60.0, "wool": 0.0, "leather": 0.0}
 
 
 func speed() -> int:

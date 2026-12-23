@@ -15,6 +15,7 @@ const COST := {  # per square: worker-days of labour and materials (PROPOSED)
 	Territory.Plan.GATE: {"days": 8.0, "stone": 10.0, "timber": 4.0},
 	Territory.Plan.TOWER: {"days": 9.0, "stone": 18.0, "timber": 1.0},
 	Territory.Plan.BUILDING: {"days": 3.0, "stone": 2.0, "timber": 4.0},
+	Territory.Plan.PASTURE: {"days": 0.3, "timber": 0.5},  # fencing
 }
 ## Pieces drawn in 3D by WallView; it rebuilds when one of these starts or finishes.
 const STRUCTURE_PLANS := [Territory.Plan.WALL, Territory.Plan.GATE, Territory.Plan.TOWER, Territory.Plan.BUILDING]
@@ -26,6 +27,7 @@ const DEMOLISH_DAYS := {  # worker-days to tear one square down (PROPOSED)
 	Territory.Plan.GATE: 2.5,
 	Territory.Plan.TOWER: 3.0,
 	Territory.Plan.BUILDING: 1.0,
+	Territory.Plan.PASTURE: 0.1,
 }
 const SALVAGE := 0.5  # share of the materials that comes back when demolishing
 

@@ -29,10 +29,12 @@ const STYLES := [
 	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.42, 0.33, 0.24), "height": 2.6, "stone": true},  # Quarry: stone shed
 	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.28, 0.25, 0.23), "height": 3.2, "stone": true},  # Mine: stone, dark roof
 	{"wall": Color(0.6, 0.47, 0.3), "roof": Color(0.72, 0.6, 0.3), "height": 4.0, "timber": true},  # Granary: timber, thatch
+	{"wall": Color(0.48, 0.33, 0.2), "roof": Color(0.7, 0.6, 0.36), "height": 3.0, "timber": false},  # Barn: dark planks, thatch
 ]
 const WALLISH := [Territory.Plan.WALL, Territory.Plan.GATE, Territory.Plan.TOWER]
 
 var territory: Territory
+var economy: Economy  # how many animals each pasture holds, for its label
 var labels_visible := false:
 	set(value):
 		if value != labels_visible:
@@ -123,6 +125,48 @@ func _rebuild() -> void:
 		var farmers: int = group.size() / Economy.FIELD_SQUARES_PER_FARMER
 		var g := _ground(group)
 		_add_label("Field: %d farmer%s" % [farmers, "" if farmers == 1 else "s"], group, g.y + 1.0)
+	# Each pasture says what grazes there.
+	if economy:
+		economy.recount_if_needed()
+	for p in t.pastures():
+		var counts := {}
+		if economy:
+			for q in economy.pastures:
+				for b in q.barns:
+					if b.id in p.barns:
+						counts[b.animal] = counts.get(b.animal, 0) + b.animals
+		var parts := PackedStringArray()
+		for animal in counts:
+			parts.append("%d %s" % [counts[animal], animal])
+		var text := "Pasture: " + (", ".join(parts) if not parts.is_empty() else "no animals yet")
+		var spot := _clear_spot(p.cells, Vector2i(ceili(text.length() * 0.35) + 1, 2))
+		_add_label(text, [spot.position, spot.end - Vector2i.ONE], _ground(p.cells).y + 1.0, 1.1)
+
+
+## A rectangle of `size` lying wholly on these squares, as near their middle as possible
+## (so a pasture's label stays off its barns). Falls back to the middle.
+func _clear_spot(cells: Array, size: Vector2i) -> Rect2i:
+	var on := {}
+	var sum := Vector2.ZERO
+	for c in cells:
+		on[c] = true
+		sum += Vector2(c)
+	var middle := Vector2i((sum / cells.size()).round())
+	var ordered := cells.duplicate()
+	ordered.sort_custom(func(a, b): return a.distance_squared_to(middle) < b.distance_squared_to(middle))
+	for c in ordered:
+		var r := Rect2i(c - size / 2, size)
+		var fits := true
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				if not on.has(Vector2i(x, y)):
+					fits = false
+					break
+			if not fits:
+				break
+		if fits:
+			return r
+	return Rect2i(middle - size / 2, size)
 
 
 # --- Helpers --------------------------------------------------------------------------
@@ -658,7 +702,7 @@ func _rectangles(cells: Array) -> Array:
 
 
 ## The building's name written in ink, lying flat; shown only on the planning table.
-func _add_label(text: String, cells: Array, height: float) -> void:
+func _add_label(text: String, cells: Array, height: float, max_size := 3.0) -> void:
 	var r := _bounds(cells)
 	var centre := _rect_centre(r)
 	var label := Label3D.new()
@@ -672,7 +716,7 @@ func _add_label(text: String, cells: Array, height: float) -> void:
 	var along := maxf(r.size.x, r.size.y) * cs
 	var across := minf(r.size.x, r.size.y) * cs
 	var fit_length := along * 0.85 / (text.length() * 64.0 * 0.55)
-	var fit_height := clampf(across * 0.35, 0.8, 3.0) / 64.0
+	var fit_height := clampf(across * 0.35, 0.8, max_size) / 64.0
 	label.pixel_size = minf(fit_length, fit_height)
 	label.no_depth_test = true
 	label.shaded = false

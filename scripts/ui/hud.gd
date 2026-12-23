@@ -156,10 +156,11 @@ func setup(m) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	var group := ButtonGroup.new()
-	var names := ["1 Wall", "2 Gate", "3 Tower", "4 Building", "5 Road", "6 Field", "7 Erase", "8 Demolish"]
-	for t in names.size():
+	var bm_tools = main.build_mode
+	for k in bm_tools.TOOL_ORDER.size():
+		var t: int = bm_tools.TOOL_ORDER[k]
 		var b := Button.new()
-		b.text = names[t]
+		b.text = "%d %s" % [k + 1, bm_tools.TOOL_NAMES[t]]
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
@@ -224,20 +225,29 @@ func setup(m) -> void:
 
 func _refresh_pieces() -> void:
 	var bm = main.build_mode
-	piece_panel.visible = main.rig.planning and bm.placing()
+	piece_panel.visible = main.rig.planning and bm.picks_piece()
 	if not piece_panel.visible:
 		return
 	if _piece_tool != bm.tool:
 		_piece_tool = bm.tool
 		for child in piece_row.get_children():
 			child.queue_free()
-		var rotate := _small_button("Rotate (R)", func(): bm.rotation = (bm.rotation + 1) % 4; bm.blueprint_changed.emit())
-		piece_row.add_child(rotate)
-		piece_row.add_child(VSeparator.new())
+		if bm.placing():
+			var rotate := _small_button("Rotate (R)", func(): bm.rotation = (bm.rotation + 1) % 4; bm.blueprint_changed.emit())
+			piece_row.add_child(rotate)
+			piece_row.add_child(VSeparator.new())
+		else:
+			var note := Label.new()
+			note.text = "Animals:"
+			piece_row.add_child(note)
 		var group := ButtonGroup.new()
 		for key in Blueprints.ORDER[bm.TOOL_PLANS[bm.tool]]:
 			var s := Blueprints.size(key, 0)
-			var b := _small_button("%s  %dx%d" % [Blueprints.CATALOG[key].name, s.x, s.y], bm.set_blueprint.bind(key))
+			var piece: Dictionary = Blueprints.CATALOG[key]
+			var text := "%s  %dx%d" % [piece.name, s.x, s.y]
+			if piece.has("animal"):
+				text = "%s  (%s %dx%d)" % [piece.animal.capitalize(), piece.name.to_lower(), s.x, s.y]
+			var b := _small_button(text, bm.set_blueprint.bind(key))
 			b.toggle_mode = true
 			b.button_group = group
 			b.set_meta("key", key)
@@ -316,6 +326,8 @@ func _update_labour() -> void:
 			text = "no workplace yet"
 		elif job == Economy.Job.FARMER:
 			text += " (%d field squares)" % eco.field_cells.size()
+		elif job == Economy.Job.HERDER:
+			text += " (%d animals)" % eco.animal_count()
 		elif eco.efficiency[job] < 0.99:
 			text += " (%d%%)" % roundi(eco.efficiency[job] * 100.0)
 		row.status.text = text
@@ -454,6 +466,9 @@ func _process(delta: float) -> void:
 		var tip := "Hold Shift for a straight line"
 		if bm.tool == bm.Tool.FIELD:
 			tip = "Field: drag a rectangle"
+		elif bm.tool == bm.Tool.PASTURE:
+			tip = "Pasture: drag a rectangle (at least %d x %d). Fence and barn come with it; touching pastures join" % [
+					Economy.MIN_PASTURE, Economy.MIN_PASTURE]
 		elif bm.placing():
 			tip = "Click to place   R: rotate (over a placed piece: turns it)   Right drag: erase"
 		elif bm.tool == bm.Tool.DEMOLISH:

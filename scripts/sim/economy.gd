@@ -8,14 +8,15 @@ extends RefCounted
 ## - workers produce goods into the shared stock; everyone eats; tools wear out,
 ## - woodcutters, quarrymen and miners use up the land around their workplace, nearest
 ##   squares first (forest -> grass, rock -> quarry floor, iron -> gone),
+## - animals live in barns and graze the fenced pasture around them; herders tend them,
 ## - food is kept in the manor and granaries, other goods in the manor and storehouses,
 ## - the population grows with food and free homes, and shrinks when people starve
 ##   or have no home.
 ## All numbers are PROPOSED placeholders for experimenting.
 
-enum Job { FARMER, FORAGER, WOODCUTTER, QUARRYMAN, MINER, SMITH, SOLDIER, BUILDER }
-const JOB_NAMES := ["Farmers", "Foragers", "Woodcutters", "Quarrymen", "Miners", "Smiths", "Soldiers", "Builders"]
-const JOB_ORDER := [Job.FARMER, Job.FORAGER, Job.WOODCUTTER, Job.QUARRYMAN, Job.MINER, Job.SMITH, Job.SOLDIER, Job.BUILDER]
+enum Job { FARMER, FORAGER, WOODCUTTER, QUARRYMAN, MINER, SMITH, SOLDIER, BUILDER, HERDER }  # saved by number: add new jobs at the end
+const JOB_NAMES := ["Farmers", "Foragers", "Woodcutters", "Quarrymen", "Miners", "Smiths", "Soldiers", "Builders", "Herders"]
+const JOB_ORDER := [Job.FARMER, Job.HERDER, Job.FORAGER, Job.WOODCUTTER, Job.QUARRYMAN, Job.MINER, Job.SMITH, Job.SOLDIER, Job.BUILDER]
 
 const FOOD_PER_PERSON := 1.0  # eaten per person per day
 const FIELD_SQUARES_PER_FARMER := 8
@@ -27,6 +28,15 @@ const OUTPUT := {  # per worker per day, at full efficiency and with tools
 	Job.MINER: {"iron": 0.6},
 	Job.SMITH: {"tools": 1.0},
 }
+## Animals per barn when the pasture is big enough ("squares" of grazing each), and what
+## each herder gets per day from a full barn.
+const ANIMALS := {
+	"sheep": {"capacity": 12, "squares": 2, "output": {"wool": 1.5}},
+	"cattle": {"capacity": 6, "squares": 4, "output": {"food": 2.5, "leather": 0.4}},
+	"pigs": {"capacity": 10, "squares": 2, "output": {"food": 3.0}},
+}
+const HERDERS_PER_BARN := 2
+const MIN_PASTURE := 6  # smallest pasture rectangle, squares per side (the barn stands inside it)
 const TOOL_INPUT := {"iron": 0.5, "timber": 0.3}  # used for each tool made
 const TOOL_WEAR := 0.01  # tools used up per working person per day
 const NO_TOOLS_FACTOR := 0.75  # how well people work without tools
@@ -57,6 +67,9 @@ const WORKPLACES := {
 	"mine": {"job": Job.MINER, "slots": 4, "needs": "iron"},
 	"workshop": {"job": Job.SMITH, "slots": 3},
 	"barracks": {"job": Job.SOLDIER, "slots": 20},
+	"sheepfold": {"job": Job.HERDER, "slots": HERDERS_PER_BARN},
+	"cowshed": {"job": Job.HERDER, "slots": HERDERS_PER_BARN},
+	"pigsty": {"job": Job.HERDER, "slots": HERDERS_PER_BARN},
 }
 const HOMES := {"cottage": 6, "house": 10, "longhouse": 16, "hall": 8}
 const STOREHOUSES := ["storehouse"]
@@ -76,6 +89,9 @@ var sites := {}  # job -> [{"share", "centre": square, "cells": squares with som
 var workplaces: Array = []  # [{"job", "slots", "centre": square}] for every finished workplace
 var field_cells: Array = []  # every built field square
 var home_cells: Array = []  # the middle square of every home, plus the manor door for the old village
+## Every finished pasture: {"cells": squares, "barns": [{"id", "animal", "centre", "animals", "fill"}]}.
+## fill = share of the barn's animals the grass can feed (0..1).
+var pastures: Array = []
 var rates := {}  # good -> change per day, for the HUD
 var _dirty := true
 
@@ -114,6 +130,11 @@ func site_quality(needs: String, centre: Vector2i) -> float:
 				found += 1
 	var full: int = {"forest": FOREST_FOR_FULL, "rock": ROCK_FOR_FULL, "iron": IRON_FOR_FULL}[needs]
 	return clampf(float(found) / full, 0.0, 1.0)
+
+
+func recount_if_needed() -> void:
+	if _dirty:
+		recount()
 
 
 ## Re-reads what has been built: job places, homes and storage.
@@ -171,11 +192,57 @@ func recount() -> void:
 				quality[w.job] = quality.get(w.job, 0.0) + q * w.slots
 				if DEPLETES.has(w.job):
 					sites[w.job].append({"share": q * w.slots, "centre": centre, "cells": _cells_to_take(w.needs, centre)})
+	_count_pastures(pieces)
 	for job in quality:
 		efficiency[job] = quality[job] / slots[job]
 	storage = BASE_STORAGE + storehouses * STORAGE_PER_STOREHOUSE
 	food_storage = BASE_FOOD_STORAGE + granaries * FOOD_PER_GRANARY
 	_dirty = false
+
+
+## The animals in each finished barn: as many as its pasture's grass can feed.
+## Barns along one (merged) pasture share its squares.
+func _count_pastures(pieces: Dictionary) -> void:
+	var t := territory
+	pastures.clear()
+	var fill_sum := 0.0
+	var barn_count := 0
+	for p in t.pastures(true):
+		var barns := []
+		var need := 0.0
+		for id in p.barns:
+			if not pieces.has(id) or not pieces[id].built:
+				continue
+			var animal: String = Blueprints.CATALOG[t.pieces[id].preset].animal
+			var cells: Array = pieces[id].cells
+			barns.append({"id": id, "animal": animal, "centre": cells[cells.size() / 2], "animals": 0, "fill": 0.0})
+			need += ANIMALS[animal].capacity * ANIMALS[animal].squares
+		var fill := minf(1.0, p.cells.size() / need) if need > 0.0 else 0.0
+		for b in barns:
+			b.fill = fill
+			b.animals = int(ANIMALS[b.animal].capacity * fill)
+			fill_sum += fill
+			barn_count += 1
+		pastures.append({"cells": p.cells, "barns": barns})
+	if barn_count > 0:
+		efficiency[Job.HERDER] = fill_sum / barn_count
+	# Herders walk the pasture of their own barn.
+	for w in workplaces:
+		if w.job != Job.HERDER:
+			continue
+		w["cells"] = []
+		for p in pastures:
+			for b in p.barns:
+				if b.centre == w.centre:
+					w.cells = p.cells
+
+
+func animal_count() -> int:
+	var n := 0
+	for p in pastures:
+		for b in p.barns:
+			n += b.animals
+	return n
 
 
 ## The squares around a workplace that still hold something, nearest first.
@@ -254,6 +321,13 @@ func tick(dt_days: float, builder_demand: int) -> void:
 				else:
 					made = _take_from_land(job, made * dt_days) / dt_days  # only what the land still holds
 			change[good] += made
+	# Herders share out over the barns by places; a barn gives as much as its animals.
+	if slots[Job.HERDER] > 0:
+		var herders: float = float(workers[Job.HERDER]) * HERDERS_PER_BARN / slots[Job.HERDER]
+		for p in pastures:
+			for b in p.barns:
+				for good in ANIMALS[b.animal].output:
+					change[good] += herders * ANIMALS[b.animal].output[good] * b.fill * tf
 	# Smiths turn iron and timber into tools, as far as the stores allow.
 	var tools: float = workers[Job.SMITH] * OUTPUT[Job.SMITH].tools * tf
 	for good in TOOL_INPUT:
@@ -309,6 +383,12 @@ func warnings() -> PackedStringArray:
 		if estate.jobs[job] > slots[job] and job != Job.BUILDER:
 			out.append("%d %s have no place to work: build more %s." % [estate.jobs[job] - slots[job], JOB_NAMES[job].to_lower(),
 					"fields" if job == Job.FARMER else "workplaces"])
+	for p in pastures:
+		for b in p.barns:
+			if b.fill < 0.99:
+				out.append("A pasture is too small for its animals (%d of %d %s). Make it bigger." % [
+						b.animals, ANIMALS[b.animal].capacity, b.animal])
+				break
 	if estate.population > homes + 0.5:
 		out.append("Not enough homes: people are leaving. Build houses.")
 	return out

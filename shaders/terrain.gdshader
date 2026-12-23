@@ -12,11 +12,12 @@ uniform sampler2D deposit_tex : filter_linear, repeat_disable;  // iron veins ti
 varying vec3 wpos;
 varying vec3 wnormal;
 
-// Plan numbers match Territory.Plan: 1 wall, 2 road, 3 field, 5 gate, 6 tower, 7 building.
+// Plan numbers match Territory.Plan: 1 wall, 2 road, 3 field, 5 gate, 6 tower, 7 building, 8 pasture.
 vec3 plan_tint(int p) {
 	if (p == 2) { return vec3(0.55, 0.42, 0.28); }
 	if (p == 3) { return vec3(0.62, 0.58, 0.25); }
 	if (p == 7) { return vec3(0.6, 0.45, 0.3); }
+	if (p == 8) { return vec3(0.4, 0.55, 0.25); }
 	return vec3(0.55, 0.5, 0.45);
 }
 
@@ -44,6 +45,10 @@ void fragment() {
 		vec2 f = fract(cf);
 		if (p == 2 || p == 5) {  // road, or the passage through a gate: packed dirt
 			base = mix(base, vec3(0.5, 0.4, 0.28) * (0.85 + 0.3 * n), p == 5 ? step(0.001, built) : built);
+		} else if (p == 8) {  // pasture: grazed grass, a little greener and patchier
+			float patch = vnoise(wpos.xz * 0.35);
+			vec3 grazed = mix(vec3(0.3, 0.42, 0.16), vec3(0.42, 0.44, 0.22), patch) * (0.85 + 0.3 * n);
+			base = mix(base, grazed, built * 0.7);
 		} else if (p != 3) {  // walls, towers, buildings: trampled building site while being built
 			// A finished round tower leaves grass around its base, so no square patch shows.
 			float site = step(0.001, built) * (p == 6 ? 1.0 - step(0.999, built) : 1.0);

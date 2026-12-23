@@ -32,6 +32,11 @@ const CATALOG := {
 	"quarry": {"name": "Quarry", "kind": Territory.Plan.BUILDING, "type": 8, "rows": ["####", "####", "####"]},
 	"mine": {"name": "Mine", "kind": Territory.Plan.BUILDING, "type": 9, "rows": ["###", "###", "###"]},
 	"granary": {"name": "Granary", "kind": Territory.Plan.BUILDING, "type": 10, "rows": ["####", "####", "####"]},
+	# Barns: never placed alone. Each comes with the pasture rectangle the lord drags out
+	# (Pasture tool), on its edge; "animal" says what is kept there (see Economy.ANIMALS).
+	"sheepfold": {"name": "Sheepfold", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "sheep", "rows": ["####", "####"]},
+	"cowshed": {"name": "Cowshed", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "cattle", "rows": ["#####", "#####", "#####"]},
+	"pigsty": {"name": "Pigsty", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "pigs", "rows": ["###", "###"]},
 }
 
 ## The pieces offered for each tool, in this order.
@@ -40,6 +45,7 @@ const ORDER := {
 	Territory.Plan.TOWER: ["turret", "round_tower", "great_tower", "square_tower", "half_tower"],
 	Territory.Plan.BUILDING: ["cottage", "house", "longhouse", "workshop", "storehouse", "barracks", "hall", "chapel",
 			"granary", "forager_hut", "woodcutter", "quarry", "mine"],
+	Territory.Plan.PASTURE: ["sheepfold", "cowshed", "pigsty"],
 }
 
 const DIRECTIONS := ["north", "east", "south", "west"]

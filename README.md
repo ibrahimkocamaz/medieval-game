@@ -58,7 +58,10 @@ map of where the game is heading. Each layer is designed in detail when we reach
 - **Villagers and jobs:** one pool of villagers; you choose how many work each job (farmers,
   foragers, woodcutters, quarrymen, miners, smiths, soldiers, builders), up to the places your
   fields and workplaces offer.
-- **Goods:** food, timber, stone, iron and tools, in one shared stock. Smiths make tools from
+- **Livestock:** drag out a pasture and it comes with its fence and a barn (sheepfold, cowshed
+  or pigsty). Touching pastures join into one. Herders tend the animals: sheep give wool,
+  cattle food and leather, pigs food.
+- **Goods:** food, timber, stone, iron, tools, wool and leather, in one shared stock. Smiths make tools from
   iron and timber; without tools, people work slower.
 - **Efficiency:** woodcutters and foragers depend on forest nearby, quarries on rock, mines on
   iron. The value is shown while you place them.

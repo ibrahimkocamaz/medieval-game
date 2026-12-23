@@ -13,14 +13,14 @@ signal land_changed(cells: Array)  # forest felled, rock quarried out, iron mine
 
 enum Ground { GRASS, FOREST, WATER, ROCK, SAND }
 enum Deposit { NONE, IRON }  # what can be mined from a square (more kinds later)
-enum Plan { NONE, WALL, ROAD, FIELD, DEMOLISH, GATE, TOWER, BUILDING }  # DEMOLISH is only an order type, never stored in `plans`
+enum Plan { NONE, WALL, ROAD, FIELD, DEMOLISH, GATE, TOWER, BUILDING, PASTURE }  # DEMOLISH is only an order type, never stored in `plans`
 
 const CELL_SIZE := 2.0  # metres per grid square (PROPOSED, see docs)
 const PLAN_NAMES := {Plan.WALL: "Wall", Plan.ROAD: "Road", Plan.FIELD: "Field", Plan.DEMOLISH: "Demolition",
-		Plan.GATE: "Gate", Plan.TOWER: "Tower", Plan.BUILDING: "Building"}
-const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD, Plan.FIELD]
+		Plan.GATE: "Gate", Plan.TOWER: "Tower", Plan.BUILDING: "Building", Plan.PASTURE: "Pasture"}
+const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD, Plan.FIELD, Plan.PASTURE]
 ## Building types; they set a building's look (see StructureView.STYLES). Pieces come from Blueprints.
-const BUILDING_TYPES := ["House", "Barracks", "Storehouse", "Workshop", "Hall", "Chapel", "Hut", "Lodge", "Quarry", "Mine", "Granary"]
+const BUILDING_TYPES := ["House", "Barracks", "Storehouse", "Workshop", "Hall", "Chapel", "Hut", "Lodge", "Quarry", "Mine", "Granary", "Barn"]
 const PIECE_PLANS := [Plan.GATE, Plan.TOWER, Plan.BUILDING]  # placed whole, from Blueprints
 
 var size := 256  # squares per side
@@ -186,7 +186,7 @@ func can_plan(c: Vector2i, plan: int) -> bool:
 		return true
 	if ground[i] == Ground.WATER:
 		return false  # bridges and docks come later
-	if plan == Plan.FIELD and ground[i] == Ground.ROCK:
+	if (plan == Plan.FIELD or plan == Plan.PASTURE) and ground[i] == Ground.ROCK:
 		return false
 	return true
 
@@ -540,6 +540,59 @@ func expand_pieces(cells: Array[Vector2i]) -> Array[Vector2i]:
 	for i in plans.size():
 		if plans[i] in PIECE_PLANS and ids.has(building_of(i)):
 			out.append(cell_of(i))
+	return out
+
+
+# --- Pastures ------------------------------------------------------------------------
+# A pasture is a group of touching pasture squares (rectangles the lord drew merge when
+# they touch), fenced all round. Each rectangle came with a barn (a ready-made piece
+# with an "animal" in Blueprints) standing on its edge; the barns along a group share it.
+
+func is_barn(id: int) -> bool:
+	return pieces.has(id) and Blueprints.CATALOG.get(pieces[id].preset, {}).has("animal")
+
+
+func is_pasture(c: Vector2i, built_only := false) -> bool:
+	if not in_bounds(c):
+		return false
+	var i := cell_index(c)
+	return plans[i] == Plan.PASTURE and (not built_only or is_built(i))
+
+
+## The pasture that square c belongs to: {"cells": [squares], "barns": [piece ids]}, or {} if c is not pasture.
+func pasture_at(c: Vector2i, built_only := false) -> Dictionary:
+	if not is_pasture(c, built_only):
+		return {}
+	var cells: Array[Vector2i] = []
+	var barns := {}
+	var seen := {c: true}
+	var stack: Array[Vector2i] = [c]
+	while not stack.is_empty():
+		var at: Vector2i = stack.pop_back()
+		cells.append(at)
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n: Vector2i = at + d
+			if seen.has(n):
+				continue
+			seen[n] = true
+			if is_pasture(n, built_only):
+				stack.append(n)
+			elif is_barn(building_at(n)):
+				barns[building_at(n)] = true
+	return {"cells": cells, "barns": barns.keys()}
+
+
+## Every pasture on the land (see pasture_at).
+func pastures(built_only := false) -> Array:
+	var out := []
+	var seen := {}
+	for i in plans.size():
+		if plans[i] != Plan.PASTURE or seen.has(i) or (built_only and not is_built(i)):
+			continue
+		var p := pasture_at(cell_of(i), built_only)
+		for c in p.cells:
+			seen[cell_index(c)] = true
+		out.append(p)
 	return out
 
 

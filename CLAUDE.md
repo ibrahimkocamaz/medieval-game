@@ -24,7 +24,7 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   manor, forests, river on the east, mountains to the north. Same seed (1066) = same land.
 - 3D view: orbit/zoom/pan (trackpad scroll + pinch + -/= keys too). Tab folds the camera into the
   orthographic paper-filter planning view.
-- Planning tools (keys 1-8): Wall, Gate, Tower, Building, Road, Field, Erase, Demolish; brush; Shift line; undo.
+- Planning tools (keys 1-9): Wall, Gate, Tower, Building, Road, Field, Pasture, Erase (also X), Demolish; brush; Shift line; undo.
 - Gates, towers and buildings are READY-MADE PIECES (Ibrahim: "keep them as set buildings", realistic sizes,
   no 6x6 gates), defined in scripts/territory/blueprints.gd. Pick one from the picker above the toolbar,
   R rotates, click places; pieces never overlap; Erase/Demolish always remove a whole piece.
@@ -102,7 +102,16 @@ Ibrahim: walking as the lord is one of the LAST things. Before that:
    + up to 25 unassigned strolling; farmers on fields, woodcutters/quarrymen/miners walk to the next square the
    economy takes, work, carry a log/stone back; soldiers patrol; builders at sites. Goods still go straight to
    stock (no hauling); straight-line walking (no paths around walls yet). Fields labelled 'Field: N farmers'.
-3. Many more ready-made buildings + livestock (pastures, animals, barns, mill, bakery, butcher, market...).
+3. Many more ready-made buildings + livestock. LIVESTOCK FIRST VERSION DONE (24 Dec): Pasture tool (7) = drag a
+   rectangle, min 6x6 (Economy.MIN_PASTURE); it comes WITH its fence and a barn (Ibrahim: no separate fence, no open
+   field with animals; "comes with a small barn next to it"). Barn = ready-made piece with "animal" in Blueprints
+   (sheepfold/sheep, cowshed/cattle, pigsty/pigs; picker "Animals:"), placed inside the rectangle against the edge
+   facing the manor. Touching pasture squares are ONE pasture (Territory.pasture_at / pastures), one fence around it
+   (fence sides never touch a barn); a rectangle touching a pasture takes that pasture's animal. Each barn keeps
+   its own animals (Economy.ANIMALS: capacity, grazing squares each, output per herder); herders = new job (enum
+   value 8, saved by number; 2 per barn). Sheep -> wool, cattle -> food + leather, pigs -> food (new goods wool,
+   leather). PastureView draws the post-and-rail fence, a gate on the side nearest the manor, and grazing animals.
+   Still to come: mill, bakery, butcher, market, weaver/tanner for wool/leather, breeding.
 4. Finish the town and the map (ask Ibrahim what is missing on the map).
 Later: first raid, neighbourhood map, dynasty, wider world, walking as the lord.
 

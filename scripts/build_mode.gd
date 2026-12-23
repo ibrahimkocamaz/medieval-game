@@ -1,6 +1,7 @@
 extends Node
 ## The lord's planning tools. Walls, roads and fields are painted square by square;
 ## gates, towers and buildings are ready-made pieces (Blueprints) placed whole.
+## A pasture is dragged out as a rectangle and comes with its fence and barn.
 ## Plans are orders, not buildings; workers turn them into the real thing.
 
 signal tool_changed(tool: int)
@@ -8,7 +9,11 @@ signal brush_changed(size: int)
 signal blueprint_changed
 signal message(text: String)
 
-enum Tool { WALL, GATE, TOWER, BUILDING, ROAD, FIELD, ERASE, DEMOLISH }  # keys 1-8
+enum Tool { WALL, GATE, TOWER, BUILDING, ROAD, FIELD, ERASE, DEMOLISH, PASTURE }
+## Toolbar order and keys 1-9.
+const TOOL_ORDER := [Tool.WALL, Tool.GATE, Tool.TOWER, Tool.BUILDING, Tool.ROAD, Tool.FIELD, Tool.PASTURE, Tool.ERASE, Tool.DEMOLISH]
+const TOOL_NAMES := {Tool.WALL: "Wall", Tool.GATE: "Gate", Tool.TOWER: "Tower", Tool.BUILDING: "Building", Tool.ROAD: "Road",
+		Tool.FIELD: "Field", Tool.PASTURE: "Pasture", Tool.ERASE: "Erase", Tool.DEMOLISH: "Demolish"}
 
 const TOOL_PLANS := {
 	Tool.WALL: Territory.Plan.WALL,
@@ -19,6 +24,7 @@ const TOOL_PLANS := {
 	Tool.FIELD: Territory.Plan.FIELD,
 	Tool.ERASE: Territory.Plan.NONE,
 	Tool.DEMOLISH: Territory.Plan.DEMOLISH,
+	Tool.PASTURE: Territory.Plan.PASTURE,
 }
 const TOOL_COLORS := {
 	Tool.WALL: Color(0.5, 0.12, 0.06),
@@ -29,6 +35,7 @@ const TOOL_COLORS := {
 	Tool.FIELD: Color(0.3, 0.45, 0.1),
 	Tool.ERASE: Color(0.2, 0.2, 0.25),
 	Tool.DEMOLISH: Color(0.75, 0.08, 0.05),
+	Tool.PASTURE: Color(0.35, 0.5, 0.15),
 }
 const BLOCKED_COLOR := Color(0.85, 0.1, 0.05)
 const MAX_UNDO := 200
@@ -45,6 +52,7 @@ var blueprint := {  # chosen piece per placing tool
 	Territory.Plan.GATE: "gate",
 	Territory.Plan.TOWER: "round_tower",
 	Territory.Plan.BUILDING: "house",
+	Territory.Plan.PASTURE: "sheepfold",  # the barn (and so the animals) a new pasture comes with
 }
 var hover_info := ""  # size of the brush / piece under the mouse, shown by the HUD
 var site_text := ""  # e.g. "Forest nearby: 80%", shown big beside the mouse while placing a workplace
@@ -87,7 +95,7 @@ func set_brush(size: int) -> void:
 
 
 func set_blueprint(key: String) -> void:
-	blueprint[Blueprints.CATALOG[key].kind] = key
+	blueprint[Blueprints.CATALOG[key].get("tool", Blueprints.CATALOG[key].kind)] = key
 	blueprint_changed.emit()
 
 
@@ -118,6 +126,11 @@ func placing() -> bool:
 	return tool in [Tool.GATE, Tool.TOWER, Tool.BUILDING]
 
 
+## True when the current tool shows the piece picker (pieces to place, or the pasture's barn).
+func picks_piece() -> bool:
+	return placing() or tool == Tool.PASTURE
+
+
 func current_blueprint() -> String:
 	return blueprint[TOOL_PLANS[tool]]
 
@@ -130,15 +143,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.physical_keycode == KEY_Z:
 				undo()
 			return
+		var number: int = event.physical_keycode - KEY_1
+		if number >= 0 and number < TOOL_ORDER.size():
+			set_tool(TOOL_ORDER[number])
 		match event.physical_keycode:
-			KEY_1: set_tool(Tool.WALL)
-			KEY_2: set_tool(Tool.GATE)
-			KEY_3: set_tool(Tool.TOWER)
-			KEY_4: set_tool(Tool.BUILDING)
-			KEY_5: set_tool(Tool.ROAD)
-			KEY_6: set_tool(Tool.FIELD)
-			KEY_7, KEY_X: set_tool(Tool.ERASE)
-			KEY_8: set_tool(Tool.DEMOLISH)
+			KEY_X: set_tool(Tool.ERASE)
 			KEY_R: rotate_piece()
 			KEY_BRACKETLEFT: set_brush(brush - 1)
 			KEY_BRACKETRIGHT: set_brush(brush + 1)
@@ -221,7 +230,7 @@ func _erasing() -> bool:
 
 
 func _uses_shape() -> bool:
-	return (tool == Tool.FIELD and not _erasing()) or Input.is_key_pressed(KEY_SHIFT)
+	return (tool in [Tool.FIELD, Tool.PASTURE] and not _erasing()) or Input.is_key_pressed(KEY_SHIFT)
 
 
 func _begin(erase: bool) -> void:
@@ -243,7 +252,9 @@ func _drag() -> void:
 
 
 func _finish() -> void:
-	if _uses_shape():
+	if tool == Tool.PASTURE and not _erasing():
+		_place_pasture(_shape_rect())
+	elif _uses_shape():
 		_paint(_rect_cells(_shape_rect()))
 	_stroke_active = false
 	if _stroke_project != 0:
@@ -266,6 +277,111 @@ func _paint(cells: Array[Vector2i]) -> void:
 	for i in changes:
 		if not _stroke_changes.has(i):
 			_stroke_changes[i] = changes[i]  # keep the value from before the stroke
+
+
+# --- Pastures -------------------------------------------------------------------------
+# One drag = one pasture rectangle with its barn on the side facing the village. The fence
+# is drawn around touching pasture squares, so rectangles that touch become one pasture.
+
+## Why a pasture can't go here ("" if it can), the barn it brings, and where the barn stands.
+func _pasture_plan(r: Rect2i) -> Dictionary:
+	var n := Economy.MIN_PASTURE
+	if r.size.x < n or r.size.y < n:
+		return {"problem": "A pasture must be at least %d x %d squares" % [n, n]}
+	var key := _joined_barn(r)
+	var barn := _barn_spot(r, key)
+	if barn.is_empty():
+		return {"problem": "No room for the %s here" % Blueprints.CATALOG[key].name.to_lower()}
+	return {"problem": "", "key": key, "barn": barn, "joins": _touches_pasture(r)}
+
+
+## A rectangle that touches a pasture joins it, and keeps the same animals as that pasture.
+func _joined_barn(r: Rect2i) -> String:
+	var seen := {}
+	for c in _touching(r):
+		if seen.has(c) or not territory.is_pasture(c):
+			continue
+		var p := territory.pasture_at(c)
+		for k in p.cells:
+			seen[k] = true
+		for id in p.barns:
+			return territory.pieces[id].preset
+	return current_blueprint()
+
+
+func _touches_pasture(r: Rect2i) -> bool:
+	return _touching(r).any(func(c): return territory.is_pasture(c))
+
+
+## The squares of a rectangle and those sharing a side with it (not the corners).
+func _touching(r: Rect2i) -> Array[Vector2i]:
+	var cells := _rect_cells(r)
+	for x in range(r.position.x, r.end.x):
+		cells.append(Vector2i(x, r.position.y - 1))
+		cells.append(Vector2i(x, r.end.y))
+	for y in range(r.position.y, r.end.y):
+		cells.append(Vector2i(r.position.x - 1, y))
+		cells.append(Vector2i(r.end.x, y))
+	return cells
+
+
+## Where the barn goes: against the inside of the edge facing the manor (or the next
+## best edge with room), its long side along the edge.
+func _barn_spot(r: Rect2i, key: String) -> Array[Vector2i]:
+	var to_manor := Vector2(territory.manor_rect.get_center() - r.get_center())
+	var sides := [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+	sides.sort_custom(func(a, b): return Vector2(a).dot(to_manor) > Vector2(b).dot(to_manor))
+	for side in sides:
+		var rot := 0 if side.y != 0 else 1
+		var s := Blueprints.size(key, rot)
+		var along: int = r.size.x - s.x if side.y != 0 else r.size.y - s.y  # room to slide along the edge
+		for shift in [0, -1, 1, -2, 2, -3, 3]:
+			var slide: int = along / 2 + shift
+			if slide < 0 or slide > along:
+				continue
+			var origin: Vector2i
+			match side:
+				Vector2i.UP: origin = Vector2i(r.position.x + slide, r.position.y)
+				Vector2i.DOWN: origin = Vector2i(r.position.x + slide, r.end.y - s.y)
+				Vector2i.LEFT: origin = Vector2i(r.position.x, r.position.y + slide)
+				_: origin = Vector2i(r.end.x - s.x, r.position.y + slide)
+			var cells := Blueprints.cells(key, rot)
+			for k in cells.size():
+				cells[k] += origin
+			if territory.can_place(cells, Territory.Plan.BUILDING):
+				return cells
+	return []
+
+
+func _place_pasture(r: Rect2i) -> void:
+	var plan := _pasture_plan(r)
+	if plan.problem != "":
+		message.emit(plan.problem)
+		return
+	var barn: Array[Vector2i] = plan.barn
+	var rot := 0 if _bounds(barn).size.x >= _bounds(barn).size.y else 1
+	var id := territory.create_piece(plan.key, rot)
+	var barn_order := territory.create_project(Territory.Plan.BUILDING)
+	territory.get_project(barn_order).name = Blueprints.CATALOG[plan.key].name
+	var changes := territory.paint(barn, Territory.Plan.BUILDING, barn_order, id)
+	var taken := {}
+	for c in barn:
+		taken[c] = true
+	var grass: Array[Vector2i] = []
+	for c in _rect_cells(r):
+		if not taken.has(c):
+			grass.append(c)
+	changes.merge(territory.paint(grass, Territory.Plan.PASTURE, _stroke_project))
+	for i in changes:
+		if not _stroke_changes.has(i):
+			_stroke_changes[i] = changes[i]
+
+
+func _bounds(cells: Array[Vector2i]) -> Rect2i:
+	var r := Rect2i(cells[0], Vector2i.ONE)
+	for c in cells:
+		r = r.expand(c).expand(c + Vector2i.ONE)
+	return r
 
 
 # --- Geometry helpers ---------------------------------------------------------------
@@ -305,7 +421,7 @@ func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 
 func _shape_rect() -> Rect2i:
 	var end := mouse_cell()
-	if tool == Tool.FIELD and not _erasing() and not Input.is_key_pressed(KEY_SHIFT):
+	if tool in [Tool.FIELD, Tool.PASTURE] and not _erasing() and not Input.is_key_pressed(KEY_SHIFT):
 		var lo := Vector2i(mini(_stroke_start.x, end.x), mini(_stroke_start.y, end.y))
 		var hi := Vector2i(maxi(_stroke_start.x, end.x), maxi(_stroke_start.y, end.y))
 		return Rect2i(lo, hi - lo + Vector2i.ONE)
@@ -377,3 +493,22 @@ func _process(_delta: float) -> void:
 	_set_hover(_rect_cells(r))
 	overlay.set_shader_parameter("hover_color", TOOL_COLORS[Tool.ERASE if _erasing() else tool])
 	hover_info = "%d x %d squares  (%d m x %d m)" % [r.size.x, r.size.y, r.size.x * cs, r.size.y * cs]
+	if tool == Tool.PASTURE and _stroke_active and not _erasing():
+		_pasture_preview(r)
+
+
+## While a pasture is dragged out: red if it can't be built, and where its barn will stand.
+func _pasture_preview(r: Rect2i) -> void:
+	var plan := _pasture_plan(r)
+	if plan.problem != "":
+		overlay.set_shader_parameter("hover_color", BLOCKED_COLOR)
+		hover_info += "  -  " + plan.problem
+		return
+	var key: String = plan.key
+	var animal: String = Blueprints.CATALOG[key].animal
+	var info: Dictionary = Economy.ANIMALS[animal]
+	var grass: int = r.get_area() - plan.barn.size()
+	hover_info += "  -  %s, %s" % ["joins the %s pasture" % animal if plan.joins else "%s pasture" % animal.capitalize(),
+			Blueprints.CATALOG[key].name.to_lower()]
+	hover_info += "  -  room for %d %s" % [mini(info.capacity, grass / info.squares), animal]
+	structure_view.show_ghost(plan.barn, "square", Vector2i.ZERO, Color(0.45, 0.28, 0.12))
