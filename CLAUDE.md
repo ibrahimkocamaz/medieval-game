@@ -198,6 +198,15 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - Starting village has a small market square (8x7) on the west road. Free villagers (_carrier) carry a far
     workplace's goods 25% of the time, else mostly go to the market and talk (state "chat", Idle_Talking clip,
     15-40 s, facing the middle), or rest at their own house.
+- LOOK SWITCH (Ibrahim 25 Dec: "use medieval voxel assets for village, walls and everything. lets try"):
+  Menu > "Look: Classic / Voxel" (user://settings.cfg [look] style; switching saves and reloads the scene).
+  VoxelKit (scripts/views/voxel_kit.gd) with assets/voxel_medieval (NOT in git, no licence): buildings take the
+  nearest of its 3 houses fitted to the footprint (long ones a row, wings one each; fronts face the door, pack
+  fronts are -z), towers Tower_Complex (3+ squares) / Tower_Simple, gates the Arc, gatehouses Wall_Entrance,
+  finished wall runs lined with Wall_Simple(_Windows) pieces fitted to the run (outer face, pack +z, away from
+  the manor), the keep = wide house + tower, market stalls = its shops. Walls under construction, wells, trees,
+  people, fields keep their normal look. Tests force it with VoxelKit._on = 1 (never write the settings file).
+  Cost: ~25 FPS vs ~33 classic in the test.
 - Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
 - Still procedural: palisade, bridges, zones.
 

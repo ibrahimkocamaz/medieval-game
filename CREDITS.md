@@ -24,3 +24,6 @@
 - **SphereX Stylized Water for Godot 4** (free, MIT License, (c) 2026 SphereX). Files: `addons/spherex_water/`
   (see LICENSE.txt there; we added the planning table's paper look under `#ifdef PAPER` in water_core.gdshaderinc).
   Used for the river and ponds (shaders/water_kit.gdshader with the "valley" preset).
+- **Medieval Voxel Assets** (source and licence unknown - the download had no licence file; Ibrahim downloaded it
+  25 Dec). Files: `assets/voxel_medieval/`, NOT in git until the licence is known. Used for the optional "Voxel"
+  look (Menu > Look): houses, towers, wall pieces, the arch, the gatehouse, market stalls.

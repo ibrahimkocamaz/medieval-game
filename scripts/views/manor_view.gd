@@ -10,6 +10,9 @@ const TOWER_HEIGHT := 11.0
 
 
 func build(t: Territory) -> void:
+	if VoxelKit.enabled():
+		_build_voxel(t)
+		return
 	if VillageKit.available():
 		_build_kit(t)
 		return
@@ -68,6 +71,19 @@ func _build_kit(t: Territory) -> void:
 	var s := (TOWER_RADIUS + 0.5) / 2.8
 	cap.transform = Transform3D(Basis.from_scale(Vector3(s, s, s)), at + Vector3(0, TOWER_HEIGHT - 0.3, 0))
 	add_child(cap)
+
+
+## The voxel look: the pack's wide house as the keep, with its tower at the back corner.
+func _build_voxel(t: Territory) -> void:
+	var r := t.manor_rect
+	var lo := INF
+	var hi := -INF
+	for y in range(r.position.y, r.end.y + 1):
+		for x in range(r.position.x, r.end.x + 1):
+			lo = minf(lo, t.corner_height(x, y))
+			hi = maxf(hi, t.corner_height(x, y))
+	VoxelKit.building(self, t, [r], {"side": Vector2i.DOWN}, Vector2(lo, hi))
+	VoxelKit.tower(self, Rect2i(r.end.x - 2, r.position.y - 1, 3, 3), Vector2(lo, hi))
 
 
 func _box(size: Vector3) -> BoxMesh:
