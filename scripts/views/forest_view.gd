@@ -11,6 +11,12 @@ extends Node3D
 
 const PropShader := preload("res://shaders/prop.gdshader")
 const KIT_TREES := false
+## Low-poly trees from the Low Poly Medieval Village pack (assets/lowpoly_village), as cheap as
+## our own shapes; used when present (else our shapes). [model, scale range]
+const LOWPOLY := "res://assets/lowpoly_village/SM_"
+const LOWPOLY_BROADLEAF := [["Tree_Oak", Vector2(0.75, 1.05)], ["Tree_Birch", Vector2(0.8, 1.1)], ["Tree_Oak_Large", Vector2(0.55, 0.75)]]
+const LOWPOLY_PINES := [["Tree_Pine", Vector2(0.8, 1.15)], ["Tree_Pine_Tall", Vector2(0.6, 0.85)]]
+const LOWPOLY_TINT := Color(0.7, 0.75, 0.68)  # the pack's pastel greens, darkened to sit with our land
 const NATURE := "res://assets/quaternius_nature/"
 const CHUNK := 16
 ## Share of forest squares with a tree: kit crowns are over 4 m wide, so one tree per few
@@ -47,10 +53,14 @@ func build(t: Territory) -> void:
 			kinds.append([KitMesh.load_mesh(NATURE + n + ".gltf", {"foliage": 1, "sway": true}), Vector2(0.7, 1.05), far_oak])
 		for n in PINES:
 			kinds.append([KitMesh.load_mesh(NATURE + n + ".gltf", {"foliage": 2, "sway": true}), Vector2(0.75, 1.1), far_pine])
+	elif ResourceLoader.exists(LOWPOLY + "Tree_Oak.glb"):
+		for k in LOWPOLY_BROADLEAF + LOWPOLY_PINES:
+			var evergreen: bool = k in LOWPOLY_PINES  # all of a pine's leaves stay green in autumn
+			kinds.append([KitMesh.load_mesh(LOWPOLY + k[0] + ".glb", {"tint": LOWPOLY_TINT, "foliage": 2 if evergreen else 1}), k[1], null])
 	else:
 		kinds = [[_oak_mesh(), Vector2(0.75, 1.3), null], [_pine_mesh(), Vector2(0.75, 1.3), null]]
 	var bush: Mesh = KitMesh.load_mesh(NATURE + "Bush_Common.gltf", {"foliage": 1, "tint": Color(0.42, 0.6, 0.24), "recolor": true}) if kit_trees else null
-	var broadleaf := BROADLEAF.size() if kit_trees else 1
+	var broadleaf := BROADLEAF.size() if kit_trees else (LOWPOLY_BROADLEAF.size() if kinds.size() > 2 else 1)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = t.map_seed + 7
 	var buckets := {}  # Vector3i(chunk x, chunk y, kind) -> [transforms, squares]

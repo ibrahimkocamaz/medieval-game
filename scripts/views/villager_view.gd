@@ -25,6 +25,10 @@ const WORK_ANIM := {"woodcutter": "Sword_Attack", "quarryman": "Sword_Attack", "
 		"farmer": "Fixing_Kneeling", "gardener": "Fixing_Kneeling", "builder": "Fixing_Kneeling", "forester": "Fixing_Kneeling",
 		"fisher": "Idle", "herder": "Idle", "priest": "Idle", "innkeeper": "Idle"}
 const WORK_ANIM_DEFAULT := "PickUp_Table"
+## The tool in a person's hand, by job (Avramania props, assets/avramania_props).
+const TOOLS := {"woodcutter": "axe_01", "quarryman": "hammer_01", "miner": "hammer_01", "builder": "hammer_01",
+		"carpenter": "hammer_01", "smith": "hammer_01", "farmer": "shovel_01", "gardener": "shovel_01", "forester": "shovel_01"}
+const TOOL_PATH := "res://assets/avramania_props/mdvl_props_%s.glb"
 const PEOPLE_VISIBLE := 220.0  # metres: farther people are not drawn (tiny anyway)
 const ANIM_NEAR := 45.0  # metres: nearer people animate every frame, farther ones every ANIM_FAR_EVERY frames
 const ANIM_FAR_EVERY := 3
@@ -136,6 +140,8 @@ func _new_person(job: String) -> Dictionary:
 		var soldier := Catalog.SOLDIERS.has(job) or job == "levy"
 		var female := _rng.randf() < (0.2 if soldier else 0.5)
 		var node := PeopleKit.make("ranger" if soldier and job != "levy" else "peasant", female, _rng)
+		if TOOLS.has(job):
+			PeopleKit.give_tool(node, TOOL_PATH % TOOLS[job])
 		for mi in node.find_children("*", "MeshInstance3D", true, false):
 			mi.visibility_range_end = PEOPLE_VISIBLE
 		# Animations are advanced by _draw_character (often near the camera, less far away).

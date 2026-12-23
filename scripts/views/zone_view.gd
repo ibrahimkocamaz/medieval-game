@@ -3,17 +3,25 @@ extends Node3D
 ## yard, straw targets on an archery range, stalls on a market square, piles of timber
 ## and stone on a stockyard, a low fence and a scarecrow round a garden.
 ## (The ground of a zone is drawn by the terrain shader; its label by StructureView.)
+## With the Low Poly Medieval Village pack (assets/lowpoly_village) these are its models:
+## weapon rack and armour stands, archery targets, market stalls, woodpiles, crates, barrels
+## and sacks, cabbage and pumpkin beds and a scarecrow; else simple shapes.
 
 const PropShader := preload("res://shaders/prop.gdshader")
 const WOOD := Color(0.42, 0.29, 0.17)
+const KIT := "res://assets/lowpoly_village/SM_"
+const STALLS := ["Market_Stall_Fruit", "Market_Stall_Cloth", "Market_Stall_Bread"]
+const STOCK := ["Woodpile", "Crate_Stack", "Barrel_Stack", "Sack_Pile", "Woodpile", "Crate"]
 
 var territory: Territory
 var _dirty := true
 var _materials := {}
+var _kit := false
 
 
 func setup(t: Territory, c: Construction) -> void:
 	territory = t
+	_kit = ResourceLoader.exists(KIT + "Archery_Target.glb")
 	t.plans_changed.connect(func(): _dirty = true)
 	c.wall_sites_changed.connect(func(): _dirty = true)
 
@@ -46,6 +54,11 @@ func _rebuild() -> void:
 func _training_yard(r: Rect2i) -> void:
 	_rail(r, 0.9)
 	var rng := _rng(r)
+	if _kit:
+		for k in maxi(2, r.get_area() / 12):  # armour stands to strike at
+			_model("Armor_Stand", _spot(r, rng, 1), rng.randf() * TAU)
+		_model("Weapon_Rack", _spot(r, rng, 1), rng.randf() * TAU)
+		return
 	for k in maxi(2, r.get_area() / 12):
 		var p := _spot(r, rng, 1)
 		_add(_cylinder(0.14, 1.8), WOOD, p + Vector3(0, 0.9, 0))  # a pell to strike at
@@ -62,6 +75,10 @@ func _archery_range(r: Rect2i) -> void:
 	for k in maxi(1, across / 2):
 		var a := r.position + (Vector2i(length - 1, k * 2 + across % 2) if along_x else Vector2i(k * 2 + across % 2, length - 1))
 		var p := territory.cell_center(a)
+		if _kit:
+			# The target faces back down the range, towards the shooting line.
+			_model("Archery_Target", Vector3(p.x, territory.height_at(p.x, p.z), p.z), PI / 2.0 if along_x else PI)
+			continue
 		var face := Basis(Vector3.UP, PI / 2.0 if along_x else 0.0) * Basis(Vector3.RIGHT, PI / 2.0)
 		_add(_cylinder(0.65, 0.35), Color(0.8, 0.7, 0.4), p + Vector3(0, 1.0, 0), face)  # straw butt
 		_add(_cylinder(0.25, 0.37), Color(0.7, 0.15, 0.1), p + Vector3(0, 1.0, 0), face)  # the mark
@@ -80,6 +97,10 @@ func _market(r: Rect2i) -> void:
 	for y in range(r.position.y + 1, r.end.y - 1, 3):
 		for x in range(r.position.x + 1, r.end.x - 1, 3):
 			var p := territory.cell_center(Vector2i(x, y))
+			if _kit:
+				_model(STALLS[k % STALLS.size()], Vector3(p.x, territory.height_at(p.x, p.z), p.z), 0.0)
+				k += 1
+				continue
 			_add(_box(Vector3(1.8, 0.8, 1.0)), WOOD, p + Vector3(0, 0.4, 0))  # the counter
 			for corner in [Vector3(-0.85, 0, -0.45), Vector3(0.85, 0, -0.45), Vector3(-0.85, 0, 0.45), Vector3(0.85, 0, 0.45)]:
 				_add(_box(Vector3(0.07, 2.0, 0.07)), WOOD, p + corner + Vector3(0, 1.0, 0))
@@ -92,6 +113,9 @@ func _stockyard(r: Rect2i) -> void:
 	var rng := _rng(r)
 	for k in maxi(1, r.get_area() / 6):
 		var p := _spot(r, rng, 0)
+		if _kit:
+			_model(STOCK[k % STOCK.size()], p, rng.randf_range(-0.3, 0.3) + (PI / 2.0 if rng.randf() < 0.5 else 0.0))
+			continue
 		if rng.randf() < 0.5:
 			for n in 5:  # a stack of logs
 				var log := Vector3((n % 3) * 0.32 - 0.32 + (0.16 if n >= 3 else 0.0), 0.16 + (0.28 if n >= 3 else 0.0), 0)
@@ -104,6 +128,17 @@ func _stockyard(r: Rect2i) -> void:
 func _garden(r: Rect2i) -> void:
 	_rail(r, 0.6)
 	var p := territory.cell_center(r.position + r.size / 2)
+	if _kit:
+		# Beds of cabbages and pumpkins on every square, the scarecrow in the middle.
+		var middle := r.position + r.size / 2
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				if Vector2i(x, y) == middle:
+					continue
+				var q := territory.cell_center(Vector2i(x, y))
+				_model("Crop_Cabbage" if (x + y) % 3 != 0 else "Crop_Pumpkin", Vector3(q.x, territory.height_at(q.x, q.z) - 0.03, q.z), 0.0)
+		_model("Scarecrow", Vector3(p.x, territory.height_at(p.x, p.z), p.z), 0.4)
+		return
 	_add(_box(Vector3(0.08, 1.8, 0.08)), WOOD, p + Vector3(0, 0.9, 0))  # scarecrow
 	_add(_box(Vector3(1.2, 0.08, 0.08)), WOOD, p + Vector3(0, 1.4, 0))
 	_add(_box(Vector3(0.5, 0.6, 0.25)), Color(0.55, 0.45, 0.3), p + Vector3(0, 1.3, 0))
@@ -127,6 +162,14 @@ func _rail(r: Rect2i, height: float) -> void:
 		var length := a.distance_to(b)
 		var y := territory.height_at(mid.x, mid.y) + height * 0.8
 		_add(_box(Vector3(length, 0.06, 0.06)), WOOD, Vector3(mid.x, y, mid.y), Basis(Vector3.UP, -atan2(b.y - a.y, b.x - a.x)))
+
+
+## A model of the pack standing at `pos`, turned by `turn` radians.
+func _model(name: String, pos: Vector3, turn: float) -> void:
+	var inst := MeshInstance3D.new()
+	inst.mesh = KitMesh.load_mesh(KIT + name + ".glb")
+	inst.transform = Transform3D(Basis(Vector3.UP, turn), pos)
+	add_child(inst)
 
 
 func _rng(r: Rect2i) -> RandomNumberGenerator:

@@ -163,6 +163,22 @@ static func _bind_names(skin: Skin, skel: Skeleton3D) -> PackedStringArray:
 	return names
 
 
+## Puts a tool (a model whose origin is its grip, like the Avramania tools) in the person's
+## right hand; it follows the hand through every animation.
+static func give_tool(person: Node3D, path: String) -> void:
+	if not ResourceLoader.exists(path):
+		return
+	var skel: Skeleton3D = person.find_child("Skeleton3D", true, false)
+	var hand := BoneAttachment3D.new()
+	hand.bone_name = "hand_r"
+	skel.add_child(hand)
+	if not _cache.has(path):
+		_cache[path] = load(path)
+	var tool: Node3D = _cache[path].instantiate()
+	tool.rotation_degrees = Vector3(-70, 0, 0)  # through the fist: hangs down-forward, points ahead in a swing
+	hand.add_child(tool)
+
+
 static func _scene(name: String) -> PackedScene:
 	if not _cache.has(name):
 		_cache[name] = load(PATH + name)

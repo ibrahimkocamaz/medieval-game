@@ -145,6 +145,22 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   advanced manually: every frame within ANIM_NEAR, every 3rd frame farther; shadows only within SHADOWS_NEAR;
   hidden beyond PEOPLE_VISIBLE. Props (logs, sacks, spears, bows) still simple MultiMeshes.
   Cost (test, retina full window): ~11 people = no visible cost; 260 on screen = ~24 FPS (from ~33).
+- LOW-POLY PACKS (25 Dec, Ibrahim: "maybe we need more low res libraries"):
+  - Low Poly Medieval Village (assets/lowpoly_village, flat colours, NOT IN GIT: licence forbids redistributing raw
+    files and the repo is public; .gitignore). Used for: TREES (ForestView uses its Tree_Oak/Birch/Oak_Large/Pine/
+    Pine_Tall when present, tinted darker LOWPOLY_TINT, pines evergreen; ~6 ms more than our shapes at a high view,
+    our shapes stay the fallback), CROPS (FieldView: Crop_Wheat tile per finished field square, sown spring, grows
+    and ripens green->gold in summer, cut square by square in autumn, bare in winter; no shadows - they cost ~20 FPS),
+    ZONE PROPS (ZoneView: armour stands + weapon rack, archery targets, market stalls, woodpiles/crates/barrels/sacks,
+    cabbage/pumpkin beds + scarecrow).
+  - Avramania Props, Tools & Fencing (CC0, assets/avramania_props): tools in hands (PeopleKit.give_tool on hand_r,
+    rotation -70 x; VillagerView.TOOLS: axe woodcutters, hammer builders/quarrymen/miners/smiths/carpenters, shovel
+    farmers/gardeners/foresters).
+  - RG Poly Small Props (assets/rgpoly_props, NOT IN GIT): unpacked, unused (about 5x scale).
+  - Village NPC Kit Lite: same Quaternius parts we already use; not used.
+  - kit_prop shader split: kit_prop.gdshader (cut-out leaves) / kit_prop_solid.gdshader (no cut-out, for flat models),
+    shared kit_prop.gdshaderinc. KitMesh picks cut-out only for textured alpha-scissor materials; material metas
+    "source" (model material name) and "tint" (own colour).
 - Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
 - Still procedural: palisade, bridges, zones.
 

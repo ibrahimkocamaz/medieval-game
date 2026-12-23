@@ -8,6 +8,7 @@ const OLD_SAVE_COPY := "user://territory_old_v%d.json"  # saves from before the 
 const ZoneView := preload("res://scripts/views/zone_view.gd")
 const PalisadeView := preload("res://scripts/views/palisade_view.gd")
 const BridgeView := preload("res://scripts/views/bridge_view.gd")
+const FieldView := preload("res://scripts/views/field_view.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 const MAP_SEED := 1066
 const MAP_SIZE := 256
@@ -90,6 +91,9 @@ func _ready() -> void:
 	for v in [zone_view, palisade_view, bridge_view]:
 		add_child(v)
 		v.setup(territory, construction)
+	var field_view := FieldView.new()  # crops growing on the fields
+	add_child(field_view)
+	field_view.setup(territory, estate, construction)
 	var start := territory.cell_center(territory.manor_rect.get_center())
 	rig.setup(territory, start + Vector3(0, 0, 20))
 	rig.mode_changed.connect(_on_mode_changed)
