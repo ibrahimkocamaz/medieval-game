@@ -26,9 +26,6 @@ var labels_visible := false:
 			labels_visible = value
 			for l in _labels:
 				l.visible = value
-			for k in _kit:
-				if is_instance_valid(k):
-					k.visible = not value  # kit models don't take the paper look: the ink shows them on the table
 var _labels: Array[Label3D] = []
 var _kit: Array[Node3D] = []  # buildings made of kit pieces
 var _materials := {}
@@ -588,7 +585,6 @@ func _build_building(id: int, cells: Array) -> void:
 	if VillageKit.available():
 		# Built from the Medieval Village MegaKit's pieces (walls, door, windows, roof).
 		var holder := Node3D.new()
-		holder.visible = not labels_visible
 		_kit.append(holder)
 		add_child(holder)
 		highest = VillageKit.build(holder, t, id, rects, t.entrance_of(id), style, g)

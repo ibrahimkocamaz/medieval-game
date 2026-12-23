@@ -48,6 +48,7 @@ var _door_bytes := PackedByteArray()  # per square: which side of a building's d
 
 func _ready() -> void:
 	_load_settings()
+	_stone_from_kit()
 	TerritoryGenerator.generate(territory, MAP_SEED, MAP_SIZE)
 	if start_fresh:
 		start_fresh = false
@@ -119,6 +120,17 @@ func _update_doors() -> void:
 		var i := territory.cell_index(door.door)
 		_door_bytes[i] |= Territory.door_bits(door.side)
 	_update_texture("door_tex", _door_bytes)
+
+
+## Castle walls, towers and gates take the village kit's stone (every material made with
+## the wall shader gets these textures).
+func _stone_from_kit() -> void:
+	var shader: Shader = load("res://shaders/wall.gdshader")
+	var albedo := "res://assets/quaternius_village/T_UnevenBrick_BaseColor.png"
+	if not ResourceLoader.exists(albedo):
+		return
+	shader.set_default_texture_parameter("stone_albedo", load(albedo))
+	shader.set_default_texture_parameter("stone_rough", load("res://assets/quaternius_village/T_UnevenBrick_Roughness.png"))
 
 
 ## The planning table's wash colour for every building look (Blueprints.LOOKS), one pixel each.

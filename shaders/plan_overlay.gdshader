@@ -118,20 +118,33 @@ float hatch(float v, float freq, float width, float px) {
 
 // A door: one simple diagonal line, the open door leaf, like the city gates' doors
 // (door = side bits; drawn in the door square, from one side of the opening inwards).
-float door_swing(vec2 f, int door, float width, float px) {
-	if (door == 0) { return 0.0; }
+// Returns (x) the distance to the leaf and (y) the distance to the doorway itself (the
+// opening in the outline), both in squares; 10 when there is no door.
+vec2 door_shape(vec2 f, int door) {
+	if (door == 0) { return vec2(10.0); }
 	// Turn the square so the doorway is on its right edge (g.x = 1).
 	vec2 g = f;
 	if ((door & 8) != 0) { g = vec2(1.0 - f.x, f.y); }
 	else if ((door & 1) != 0) { g = vec2(1.0 - f.y, f.x); }
 	else if ((door & 4) != 0) { g = vec2(f.y, f.x); }
-	vec2 hinge = vec2(1.0, 0.1);
-	vec2 tip = hinge + vec2(-0.6, 0.6);
-	vec2 ab = tip - hinge;
+	vec2 hinge = vec2(1.0, 0.12);
+	vec2 ab = vec2(-0.62, 0.62);
 	float t = clamp(dot(g - hinge, ab) / dot(ab, ab), 0.0, 1.0);
-	return ink_line(length(g - hinge - ab * t), width, px);
+	float leaf = length(g - hinge - ab * t);
+	float opening = (g.y > 0.12 && g.y < 0.88) ? abs(g.x - 1.0) : 10.0;
+	return vec2(leaf, opening);
 }
 
+// Draws a door so it reads on paper and over roofs alike: a light paper edge first,
+// then the doorway as a light gap and the leaf in dark ink.
+vec4 draw_door(vec4 col, vec2 f, int door, vec3 ink, float lw, float px) {
+	vec2 d = door_shape(f, door);
+	if (d.x > 5.0) { return col; }
+	vec3 paper = vec3(0.97, 0.94, 0.86);
+	col = over(col, paper, ink_line(min(d.x, d.y), lw * 5.5, px) * 0.95);
+	col = over(col, ink, ink_line(d.x, lw * 3.4, px));
+	return col;
+}
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -250,7 +263,7 @@ void fragment() {
 		col = over(col, tint, mix(0.25, 0.6, built));
 		col = over(col, tint * 0.6, hatch(cf.x - cf.y, 2.0, 0.03, px) * mix(0.5, 0.25, built));
 		col = over(col, INK, ink_line(building_edge_open(c, f, b, door_at(c)), lw * 1.6, px));
-		col = over(col, INK, door_swing(f, door_at(c), lw * 1.3, px));
+		col = draw_door(col, f, door_at(c), vec3(0.03, 0.02, 0.012), lw, px);  // dark ink (linear light)
 	}
 	if (p > 0 && marked_for_demolition(c)) {  // red cross over things to tear down
 		vec3 red = vec3(0.75, 0.1, 0.06);
@@ -280,7 +293,7 @@ void fragment() {
 		if (!hovered(c + ivec2(0, -1)) && (door & 1) == 0) { e = min(e, f.y); }
 		if (!hovered(c + ivec2(0, 1)) && (door & 4) == 0) { e = min(e, 1.0 - f.y); }
 		col = over(col, hover_color.rgb, ink_line(e, px * 1.6, px));
-		col = over(col, hover_color.rgb * 0.55, door_swing(f, door, px * 1.3, px));
+		col = draw_door(col, f, door, hover_color.rgb * 0.55, px * 1.3, px);
 	}
 
 	ALBEDO = col.rgb;

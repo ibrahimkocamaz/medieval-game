@@ -31,7 +31,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   homes, storage, workers, recipe, site, carrying share, output now, herd, cost) with Rotate / Remove / Close.
   DOORS on the planning table (Ibrahim: like the city gates, "simple diagonal line, that's it"; he rejected
   arrows, a filled square and a floor-plan swing): the building outline is left open on the door square's edge
-  and one diagonal line (the open leaf) is drawn there - plan_overlay.gdshader door_swing(), door_tex (side
+  and one diagonal line (the open leaf) is drawn there, BOLD dark ink (linear 0.03) with a light paper edge so it
+  reads over kit roofs ("too weak" otherwise) - plan_overlay.gdshader draw_door()/door_shape(), door_tex (side
   bits per square, main._update_doors from WalkGrid.entrances), hover_door for the placement preview
   (Territory.door_for works for unplaced pieces). No door: Blueprints "door": "none" (the well).
   The details panel does not mention the door (only "Cut off" when nobody can reach it).
@@ -123,8 +124,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   (door piece + Door_1_Round leaf on the door square, Window_Wide_Round1 in window walls), corner posts,
   1 storey (2 when the look's height >= 4.5), kit roof Roof_RoundTiles_WxL nearest to the footprint (stretched).
   Look -> walls: stone = uneven brick, timber = plaster, else brick below / plaster above. The well keeps its own model.
-  Kit models are hidden on the planning table (they don't take the paper look; the ink outlines show buildings).
-- Still procedural: castle walls/towers/gates, manor, palisade, bridges, zones, people, animals, trees.
+  Kit models STAY VISIBLE on the planning table (Ibrahim liked the roofs showing there; hiding them was rejected).
+- Castle walls, towers and gates take the kit's uneven-brick stone (wall.gdshader, triplanar; main._stone_from_kit).
+  The manor is built from kit pieces (2 storeys stone) with a round tower and the kit's tower roof (ManorView).
+- Still procedural: palisade, bridges, zones, people, animals, trees.
   Next: people/animals/trees from other Quaternius packs (Ibrahim downloads, I unpack into assets/), walls retextured.
 
 ## Architecture
