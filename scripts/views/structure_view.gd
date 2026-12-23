@@ -8,11 +8,12 @@ const PropShader := preload("res://shaders/prop.gdshader")
 const InkShader := preload("res://shaders/paper_ink.gdshader")
 const TOWER_INK := Color(0.32, 0.12, 0.08)
 
-const WALL_HEIGHT := 5.0  # same as WallView
-const TOWER_HEIGHT := 8.5
-const PARAPET_HEIGHT := 1.0  # battlements: same sizes as on the walls (WallView)
+const WALL_HEIGHT := 9.0  # same as WallView
+const TOWER_HEIGHT := 14.0
+const GATEHOUSE_RISE := 4.5  # how far a gatehouse rises above the walls
+const PARAPET_HEIGHT := 1.3  # battlements: same sizes as on the walls (WallView)
 const PARAPET_THICKNESS := 0.5
-const MERLON := Vector3(0.9, 0.8, 0.5)
+const MERLON := Vector3(1.1, 1.1, 0.6)
 const WOOD := Color(0.42, 0.29, 0.17)
 const INK := Color(0.2, 0.14, 0.09)
 const PAPER := Color(0.95, 0.91, 0.82)
@@ -270,7 +271,7 @@ func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:
 	var g := _ground(cells)
 	var length := (r.size.x if horizontal else r.size.y) * cs
 	var depth := (r.size.y if horizontal else r.size.x) * cs
-	var height := g.y + WALL_HEIGHT + (3.0 if tall else 0.0) - g.x
+	var height := g.y + WALL_HEIGHT + (GATEHOUSE_RISE if tall else 0.0) - g.x
 	var basis := Basis() if horizontal else Basis(Vector3.UP, PI / 2.0)
 	var origin := Vector3(mid.x, g.x, mid.y)
 	var stone := _material("stone")
@@ -282,7 +283,7 @@ func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:
 	for side in [-1.0, 1.0]:
 		var px: float = side * (length / 2.0 + pillar / 2.0 - 0.02)
 		_add(_box(Vector3(pillar, height + 0.03, depth + 0.16)), stone, Transform3D(basis, origin + basis * Vector3(px, (height + 0.03) / 2.0, 0)))
-	var lintel_bottom := (g.y - g.x) + (3.6 if length > cs else 2.6)
+	var lintel_bottom := (g.y - g.x) + (5.0 if length > cs else 3.5)
 	var lintel := height - lintel_bottom
 	_add(_box(Vector3(opening, lintel, depth)), stone, Transform3D(basis, origin + basis * Vector3(0, lintel_bottom + lintel / 2.0, 0)))
 	# Battlements along the front and back edges, one merlon per square like the walls.

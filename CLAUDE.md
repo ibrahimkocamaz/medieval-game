@@ -198,6 +198,11 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - Starting village has a small market square (8x7) on the west road. Free villagers (_carrier) carry a far
     workplace's goods 25% of the time, else mostly go to the market and talk (state "chat", Idle_Talking clip,
     15-40 s, facing the middle), or rest at their own house.
+- VOXEL LOOK and CASTLE WALL KIT BRICK both tried and rejected (Ibrahim 25 Dec: "i liked our bricks better"); both
+  reverted, their local copies removed.
+- WALL SCALE (Ibrahim: "our walls are tiny compared to the village" - two-storey kit houses reach 9-10 m): walls
+  9 m (WallView/StructureView WALL_HEIGHT, was 5), towers 14 m (was 8.5), gatehouses rise 4.5 m above the walls,
+  merlons 1.1 x 1.1 x 0.6, parapet 1.3, gate openings 5 m (3.5 m for posterns), the keep's tower 16 m.
 - Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
 - Still procedural: palisade, bridges, zones.
 
