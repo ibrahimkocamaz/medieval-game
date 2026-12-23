@@ -25,8 +25,12 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   manor, forests, river on the east, mountains to the north. Same seed (1066) = same land.
 - 3D view: orbit/zoom/pan (trackpad scroll + pinch + -/= keys too). Tab folds the camera into the
   orthographic paper-filter planning view.
-- Planning tools: 1 Wall, 2 Palisade, 3 Road, 4 Gate, 5 Tower, 6 Building, 7 Field, 8 Pasture, 9 Zone, 0 Erase (also X),
-  Delete = Demolish; brush; undo.
+- Planning tools: Select (Esc; the planning table OPENS WITH SELECT, Ibrahim: no tool picked at first), 1 Wall,
+  2 Palisade, 3 Road, 4 Gate, 5 Tower, 6 Building, 7 Field, 8 Pasture, 9 Zone, 0 Erase (also X), Delete = Demolish.
+  Select: click a building -> details panel (left; Economy.describe_piece: size, built/planned %, door side,
+  homes, storage, workers, recipe, site, carrying share, output now, herd, cost) with Rotate / Remove / Close.
+  DOORS are drawn on the planning table for every building, planned or built, and in the placement preview
+  (StructureView._door_marker / show_door_ghost; Territory.door_for works for unplaced pieces too).
 - Gates, towers and buildings are READY-MADE PIECES (Ibrahim: "keep them as set buildings", realistic sizes,
   no 6x6 gates), defined in scripts/territory/blueprints.gd. Pick one from the picker above the toolbar,
   R rotates, click places; pieces never overlap; Erase/Demolish always remove a whole piece.

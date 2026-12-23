@@ -9,13 +9,15 @@ signal tool_changed(tool: int)
 signal brush_changed(size: int)
 signal blueprint_changed
 signal message(text: String)
+signal inspected(id: int)  # Select tool: the piece clicked (0 = nothing)
 
-enum Tool { WALL, GATE, TOWER, BUILDING, ROAD, FIELD, ERASE, DEMOLISH, PASTURE, PALISADE, ZONE }
-## Toolbar order: keys 1-9, then 0 = Erase (also X) and Delete = Demolish.
-const TOOL_ORDER := [Tool.WALL, Tool.PALISADE, Tool.ROAD, Tool.GATE, Tool.TOWER, Tool.BUILDING, Tool.FIELD, Tool.PASTURE,
-		Tool.ZONE, Tool.ERASE, Tool.DEMOLISH]
-const TOOL_KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Del"]
-const TOOL_NAMES := {Tool.WALL: "Wall", Tool.GATE: "Gate", Tool.TOWER: "Tower", Tool.BUILDING: "Building", Tool.ROAD: "Road",
+enum Tool { WALL, GATE, TOWER, BUILDING, ROAD, FIELD, ERASE, DEMOLISH, PASTURE, PALISADE, ZONE, SELECT }
+## Toolbar order: Select (Esc; the planning table opens with it, Ibrahim: no tool picked
+## at first), keys 1-9, then 0 = Erase (also X) and Delete = Demolish.
+const TOOL_ORDER := [Tool.SELECT, Tool.WALL, Tool.PALISADE, Tool.ROAD, Tool.GATE, Tool.TOWER, Tool.BUILDING, Tool.FIELD,
+		Tool.PASTURE, Tool.ZONE, Tool.ERASE, Tool.DEMOLISH]
+const TOOL_KEYS := ["Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Del"]
+const TOOL_NAMES := {Tool.SELECT: "Select", Tool.WALL: "Wall", Tool.GATE: "Gate", Tool.TOWER: "Tower", Tool.BUILDING: "Building", Tool.ROAD: "Road",
 		Tool.FIELD: "Field", Tool.PASTURE: "Pasture", Tool.ERASE: "Erase", Tool.DEMOLISH: "Demolish",
 		Tool.PALISADE: "Palisade", Tool.ZONE: "Zone"}
 
@@ -31,6 +33,7 @@ const TOOL_PLANS := {
 	Tool.PASTURE: Territory.Plan.PASTURE,
 	Tool.PALISADE: Territory.Plan.PALISADE,
 	Tool.ZONE: Territory.Plan.ZONE,
+	Tool.SELECT: Territory.Plan.NONE,
 }
 const TOOL_COLORS := {
 	Tool.WALL: Color(0.5, 0.12, 0.06),
@@ -44,6 +47,7 @@ const TOOL_COLORS := {
 	Tool.PASTURE: Color(0.35, 0.5, 0.15),
 	Tool.PALISADE: Color(0.45, 0.3, 0.12),
 	Tool.ZONE: Color(0.6, 0.35, 0.2),
+	Tool.SELECT: Color(0.85, 0.6, 0.15),
 }
 const BLOCKED_COLOR := Color(0.85, 0.1, 0.05)
 const MAX_UNDO := 200
@@ -53,7 +57,8 @@ var rig
 var overlay: ShaderMaterial
 var structure_view  # draws the real-shape preview for towers
 var economy: Economy  # tells how good a spot is for workplaces needing forest or rock
-var tool: int = Tool.WALL
+var tool: int = Tool.SELECT
+var selected := 0  # the piece the Select tool clicked (its details are shown)
 var brush := 1  # brush width in squares
 var rotation := 0  # quarter turns for placed pieces
 var blueprint := {  # chosen piece per placing tool
@@ -100,6 +105,8 @@ func setup(t: Territory, camera_rig, overlay_material: ShaderMaterial) -> void:
 
 func set_tool(t: int) -> void:
 	tool = t
+	if t != Tool.SELECT and selected != 0:
+		select(0)
 	tool_changed.emit(t)
 
 
@@ -135,6 +142,47 @@ func undo() -> void:
 	message.emit("Undone")
 
 
+## Select tool: show this piece's details (0 = none).
+func select(id: int) -> void:
+	selected = id
+	inspected.emit(id)
+
+
+## Details panel: take a piece away. Only planned: the plan is erased. Built (or partly):
+## a demolition order (workers tear it down, half the materials come back). Undoable.
+func remove_piece(id: int) -> void:
+	var cells: Array[Vector2i] = []
+	for c in territory.piece_cells(id):
+		cells.append(c)
+	if cells.is_empty():
+		return
+	var started := cells.any(func(c): return territory.progress[territory.cell_index(c)] > 0.0)
+	var changes: Dictionary
+	if started:
+		var order := territory.create_project(Territory.Plan.DEMOLISH)
+		territory.get_project(order).name = "Demolish " + territory.piece_name(id).to_lower()
+		changes = territory.mark_demolish(cells, order)
+		territory.discard_if_empty(order)
+		message.emit("%s will be torn down" % territory.piece_name(id))
+	else:
+		changes = territory.paint(cells, Territory.Plan.NONE)
+		territory.prune_projects()
+		message.emit("Plan removed")
+	if not changes.is_empty():
+		_undo_stack.append(changes)
+	select(0)
+
+
+## Details panel: turn a placed piece a quarter turn (undoable).
+func rotate_selected() -> void:
+	var changes := territory.rotate_piece(selected)
+	if changes.is_empty():
+		message.emit("No room to turn it")
+	else:
+		_undo_stack.append(changes)
+		inspected.emit(selected)
+
+
 ## True when the current tool places ready-made pieces instead of painting squares.
 func placing() -> bool:
 	return tool in [Tool.GATE, Tool.TOWER, Tool.BUILDING]
@@ -159,8 +207,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var number: int = event.physical_keycode - KEY_1
 		if number >= 0 and number < 9:
-			set_tool(TOOL_ORDER[number])
+			set_tool(TOOL_ORDER[number + 1])
 		match event.physical_keycode:
+			KEY_ESCAPE:
+				if _stroke_active:
+					return
+				if tool == Tool.SELECT:
+					select(0)  # Esc again closes the details
+				else:
+					set_tool(Tool.SELECT)
 			KEY_0, KEY_X: set_tool(Tool.ERASE)
 			KEY_DELETE, KEY_BACKSPACE: set_tool(Tool.DEMOLISH)
 			KEY_R: rotate_piece()
@@ -170,6 +225,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		var erase: bool = event.button_index == MOUSE_BUTTON_RIGHT
+		if tool == Tool.SELECT:
+			if event.pressed and not erase:
+				select(territory.building_at(mouse_cell()))
+			return
 		if event.pressed and not _stroke_active:
 			if placing() and not erase:
 				_place()
@@ -731,6 +790,18 @@ func _process(_delta: float) -> void:
 		hover_info = ""
 		return
 	var cs := Territory.CELL_SIZE
+	if tool == Tool.SELECT:
+		# Hovering a piece outlines it; the selected one stays outlined.
+		var id := territory.building_at(mouse_cell())
+		var show := id if id != 0 else selected
+		var cells: Array[Vector2i] = []
+		for c in territory.piece_cells(show):
+			cells.append(c)
+		_set_hover(cells)
+		structure_view.clear_ghost()
+		overlay.set_shader_parameter("hover_color", TOOL_COLORS[tool])
+		hover_info = "%s  -  click for details" % territory.piece_name(id) if id != 0 else "Click a building to see its details"
+		return
 	if placing() and not _stroke_active:
 		var key := current_blueprint()
 		var cells := _piece_cells(mouse_cell())
@@ -741,6 +812,9 @@ func _process(_delta: float) -> void:
 			# Towers preview in their real shape (round, square or half-round), not as squares.
 			_set_hover([])
 			structure_view.show_ghost(cells, Blueprints.CATALOG[key].shape, Blueprints.flat_side(rotation), color)
+		elif tool == Tool.BUILDING:
+			_set_hover(cells)
+			structure_view.show_door_ghost(cells, key, rotation, color)  # where its door will be
 		else:
 			_set_hover(cells)
 			structure_view.clear_ghost()

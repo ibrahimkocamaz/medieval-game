@@ -680,6 +680,118 @@ func _food_before_harvest() -> float:
 	return farm + other * days
 
 
+# --- Details --------------------------------------------------------------------------
+
+## What the lord sees about one piece in its details panel (the Select tool), line by line.
+func describe_piece(id: int) -> PackedStringArray:
+	recount_if_needed()
+	var t := territory
+	var out := PackedStringArray()
+	var cells: Array = t.piece_cells(id)
+	if cells.is_empty() or not t.pieces.has(id):
+		return out
+	var key := t.preset_of(id)
+	var piece: Dictionary = Blueprints.CATALOG.get(key, {})
+	var lo: Vector2i = cells[0]
+	var hi: Vector2i = cells[0]
+	var done := 0.0
+	var marked := false
+	for c in cells:
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+		done += t.progress[t.cell_index(c)]
+		marked = marked or t.demolish[t.cell_index(c)] != 0
+	var size := hi - lo + Vector2i.ONE
+	out.append("%d x %d squares (%d m x %d m)" % [size.x, size.y, size.x * Territory.CELL_SIZE, size.y * Territory.CELL_SIZE])
+	done /= cells.size()
+	if marked:
+		out.append("Being torn down")
+	elif done >= 0.999:
+		out.append("Built")
+	else:
+		out.append("Planned: %d%% built" % roundi(done * 100.0))
+	# The door.
+	if piece.get("kind", 0) == Territory.Plan.BUILDING:
+		var door := t.entrance_of(id)
+		if door.is_empty():
+			out.append("Door: blocked on every side, nobody can get in")
+		else:
+			var side: String = Blueprints.DIRECTIONS[[Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT].find(door.side)]
+			var reach := walk.to_store("goods", door.out) < WalkGrid.FAR
+			out.append("Door: on the %s side%s" % [side, "" if reach else " (but no way from it to the stores: cut off)"])
+	if piece.has("homes"):
+		out.append("Homes for %d people" % piece.homes)
+	for kind in piece.get("storage", {}):
+		out.append("Stores up to %d of each %s" % [piece.storage[kind], "food" if kind == "food" else "good" if kind == "goods" else "weapon and armour"])
+	for kind in piece.get("storage_per_square", {}):
+		out.append("Stores up to %d of each good" % (piece.storage_per_square[kind] * cells.size()))
+	if piece.has("soldiers"):
+		out.append("Places for %d full-time soldiers" % piece.soldiers)
+	if piece.get("hall", false):
+		out.append("Feasts: +5 satisfaction, +10% tax")
+	if piece.has("trains"):
+		out.append("Room for %d to drill at once" % (cells.size() / int(piece.per)))
+	if piece.get("market", false):
+		out.append("Merchants come here %d days each season" % MERCHANT_DAYS + ("" if market_ok else " (no way to the road off the map yet)"))
+	# Work done here.
+	var w := {}
+	for x in workplaces:
+		if x.id == id:
+			w = x
+	var job: String = piece.get("work", {}).get("job", "")
+	if job != "":
+		var info: Dictionary = Catalog.JOBS[job]
+		var places: int = w.get("slots", piece.work.get("slots", 0))
+		out.append("%s: %d of %d places working" % [info.name, w.get("workers", 0), places])
+		var recipe := ""
+		if info.has("in"):
+			recipe = " + ".join(PackedStringArray(info["in"].keys().map(Catalog.good_name))) + "  ->  "
+		if info.has("out"):
+			recipe += " + ".join(PackedStringArray(info.out.keys().map(Catalog.good_name)))
+		if recipe != "":
+			out.append("Makes: " + recipe)
+		var need := Blueprints.site_need(key)
+		if need != "" and not w.is_empty():
+			out.append("%s nearby: %d%%" % [need.capitalize(), roundi(w.site * 100.0)])
+		if info.has("out") and not w.is_empty():
+			if w.dist >= WalkGrid.FAR:
+				out.append("No way to the stores: nothing gets made")
+			else:
+				out.append("Carrying to the stores leaves %d%% of the time for work" % roundi(haul_factor(w.dist) * 100.0))
+			if w.get("workers", 0) > 0:
+				var per_day: float = w.workers * w.site * haul_factor(w.dist) * work_factor
+				if info.has("season"):
+					per_day *= Catalog.SEASON_FACTORS[info.season][estate.season()]
+				var made := PackedStringArray()
+				for good in info.out:
+					made.append("%.1f %s" % [per_day * info.out[good], Catalog.good_name(good).to_lower()])
+				out.append("Now: about %s a day" % ", ".join(made))
+	for kind in piece.get("serves", {}):
+		var what: String = {"faith": "Church services", "water": "Water", "drink": "Ale"}.get(kind, kind)
+		out.append("%s for %d people%s" % [what, piece.serves[kind], " (needs its %s)" % Catalog.JOBS[job].name.to_lower().trim_suffix("s") if job != "" else ""])
+	if piece.has("animal"):
+		for p in pastures:
+			for b in p.barns:
+				if b.id == id:
+					out.append("%s: %d (the pasture feeds %d)" % [b.animal.capitalize(), int(b.animals), int(b.capacity)])
+	# What it costs.
+	var cost := {}
+	var days := 0.0
+	for c in cells:
+		var per: Dictionary = Blueprints.CATALOG.get(key, {}).get("cost", Construction.COST.get(piece.get("kind", 0), {}))
+		for m in per:
+			if m == "days":
+				days += per[m]
+			else:
+				cost[m] = cost.get(m, 0.0) + per[m]
+	var parts := PackedStringArray()
+	for m in cost:
+		parts.append("%d %s" % [cost[m], m])
+	if not parts.is_empty():
+		out.append("Cost: %s, %d worker-days" % [", ".join(parts), roundi(days)])
+	return out
+
+
 # --- Market --------------------------------------------------------------------------
 
 func merchants_here() -> bool:

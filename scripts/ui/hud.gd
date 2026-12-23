@@ -6,7 +6,8 @@ extends CanvasLayer
 ## - warnings just under it (the first two, or all of them when opened),
 ## - Jobs / People / Army / Trade: buttons at the bottom left that open their page,
 ## - the orders list on the right while there are orders,
-## - on the planning table: the toolbar, the piece picker (buildings by group) and hints.
+## - on the planning table: the toolbar, the piece picker (buildings by group), hints, and
+##   with the Select tool the details of the clicked building (left).
 ## Keys: G stores, H help, J jobs, P people, K army, T trade, Esc closes what is open.
 
 const GrainShader := preload("res://shaders/paper_grain.gdshader")
@@ -78,6 +79,9 @@ var trade_scroll: ScrollContainer
 var trade_label: Label
 var _trade_rows := {}  # good -> Label
 var reset_dialog: ConfirmationDialog
+var details_panel: PanelContainer
+var details_title: Label
+var details_body: Label
 var _root: Control
 
 
@@ -219,6 +223,28 @@ func setup(m) -> void:
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(toast_label)
 	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, bar_bottom + 70.0)
+
+	# Details of the building clicked with the Select tool (planning table, left).
+	details_panel = PanelContainer.new()
+	var details := VBoxContainer.new()
+	details_title = Label.new()
+	details_title.add_theme_font_size_override("font_size", 22)
+	details.add_child(details_title)
+	details_body = Label.new()
+	details_body.autowrap_mode = TextServer.AUTOWRAP_WORD
+	details_body.custom_minimum_size = Vector2(440, 0)
+	details_body.add_theme_constant_override("line_spacing", 4)
+	details.add_child(details_body)
+	var details_row := HBoxContainer.new()
+	details_row.add_child(_small_button("Rotate (R)", main.build_mode.rotate_selected))
+	details_row.add_child(_small_button("Remove", func(): main.build_mode.remove_piece(main.build_mode.selected)))
+	details_row.add_child(_small_button("Close (Esc)", func(): main.build_mode.select(0)))
+	details.add_child(details_row)
+	details_panel.add_child(details)
+	details_panel.visible = false
+	root.add_child(details_panel)
+	details_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	main.build_mode.inspected.connect(func(_id): _update_details())
 
 	reset_dialog = ConfirmationDialog.new()
 	reset_dialog.title = "New start"
@@ -384,7 +410,7 @@ func _build_drop_panels(root: Control) -> void:
 ## onto a second line on a narrow window) and the warnings centred.
 func _position_drop_panels() -> void:
 	bar_bottom = top_bar.get_rect().end.y
-	for panel in [help_panel, menu_panel, orders_panel]:
+	for panel in [help_panel, menu_panel, orders_panel, details_panel]:
 		panel.offset_top = bar_bottom + 10.0
 	stores_panel.reset_size()
 	stores_panel.position = Vector2(clampf(stores_button.get_global_rect().position.x - 12.0, 16.0, _root.size.x - stores_panel.size.x - 16.0), bar_bottom + 6.0)
@@ -887,6 +913,7 @@ func refresh() -> void:
 	info.text = "\n".join(lines)
 	mode_button.text = "Back to the land (Tab)" if planning else "Planning table (Tab)"
 	toolbar.visible = planning
+	_update_details()
 	dock.get_parent().get_parent().visible = not planning  # the planning table needs the room
 	orders_panel.visible = not t.projects.is_empty()
 	ui_size_label.text = "%d%%" % roundi(main.ui_scale * 100.0)
@@ -940,6 +967,18 @@ func _update_top_bar() -> void:
 			label.tooltip_text = tip
 	stores_note.text = "Stores hold up to: food %d, goods %d, arms %d of each.  Red = runs out within 10 days." % [
 			eco.storage.food, eco.storage.goods, eco.storage.arms]
+
+
+## The details panel: what the selected building does, its door, workers, cost.
+func _update_details() -> void:
+	var bm = main.build_mode
+	var id: int = bm.selected
+	details_panel.visible = main.rig.planning and id != 0 and not main.territory.piece_cells(id).is_empty()
+	if not details_panel.visible:
+		return
+	details_title.text = main.territory.piece_name(id)
+	details_body.text = "\n".join(main.economy.describe_piece(id))
+	details_panel.reset_size()
 
 
 func _update_warnings() -> void:
@@ -1015,6 +1054,7 @@ func _process(delta: float) -> void:
 		_update_people()
 		_update_army()
 		_update_trade()
+		_update_details()
 		_update_orders()
 		refresh()  # keep the built / planned counts current while workers build
 	var bm_site = main.build_mode
@@ -1029,7 +1069,9 @@ func _process(delta: float) -> void:
 	if toolbar.visible:
 		var bm = main.build_mode
 		var tip := "Hold Shift for a straight line"
-		if bm.tool in [bm.Tool.WALL, bm.Tool.ROAD, bm.Tool.PALISADE]:
+		if bm.tool == bm.Tool.SELECT:
+			tip = "Pick a tool to plan (1-9), or click a building for its details. Esc: back to Select"
+		elif bm.tool in [bm.Tool.WALL, bm.Tool.ROAD, bm.Tool.PALISADE]:
 			tip = "Drag from a square: a straight line that bends the way you move first. Let go to plan it"
 		elif bm.tool == bm.Tool.FIELD:
 			tip = "Field: drag a rectangle. Green = rich soil, brown = poor"

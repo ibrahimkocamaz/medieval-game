@@ -570,25 +570,31 @@ func entrance_of(id: int) -> Dictionary:
 	var cells := piece_cells(id)
 	if cells.is_empty() or not pieces.has(id):
 		return {}
+	if plans[cell_index(cells[0])] == Plan.ZONE:
+		var mid := _middle(cells)
+		return {"door": mid, "out": mid, "side": Vector2i.ZERO}
+	return door_for(cells, pieces[id].preset, int(pieces[id].rot))
+
+
+## Where the door of a building would be on these squares (also for one not placed yet).
+func door_for(cells: Array, preset: String, rot: int) -> Dictionary:
+	if cells.is_empty():
+		return {}
 	var own := {}
-	var lo: Vector2i = cells[0]
-	var hi: Vector2i = cells[0]
 	for c in cells:
 		own[c] = true
-		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
-		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
-	var mid := Vector2(lo + hi) / 2.0
-	if plans[cell_index(cells[0])] == Plan.ZONE:
-		var centre := Vector2i(roundi(mid.x), roundi(mid.y))
-		return {"door": centre, "out": centre, "side": Vector2i.ZERO}
-	var first := Blueprints.door_side(pieces[id].preset, int(pieces[id].rot))
+	var mid := Vector2(_middle(cells))
+	var first := Blueprints.door_side(preset, rot)
 	var sides: Array[Vector2i] = [first, Vector2i(-first.y, first.x), Vector2i(first.y, -first.x), -first]
 	for side in sides:
 		var best := {}
 		var best_d := INF
 		for c in cells:
 			var out: Vector2i = c + side
-			if own.has(out) or not walkable(out) or building_at(out) != 0 and plans[cell_index(out)] != Plan.GATE and plans[cell_index(out)] != Plan.ZONE:
+			if own.has(out) or not walkable(out):
+				continue
+			var other := building_at(out)
+			if other != 0 and plans[cell_index(out)] != Plan.GATE and plans[cell_index(out)] != Plan.ZONE:
 				continue
 			var d := Vector2(c).distance_to(mid)
 			if d < best_d:
@@ -597,6 +603,15 @@ func entrance_of(id: int) -> Dictionary:
 		if not best.is_empty():
 			return best
 	return {}
+
+
+func _middle(cells: Array) -> Vector2i:
+	var lo: Vector2i = cells[0]
+	var hi: Vector2i = cells[0]
+	for c in cells:
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	return (lo + hi) / 2
 
 
 ## The square in front of the manor's door.
