@@ -172,6 +172,15 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   the cow's walk holds its legs still for half the loop, so PastureView walks them itself (_walk_legs): hip swing
   SWING, knee lift KNEE on the forward swing, four-beat order, rhythm from leg length and PACE; idle when grazing.
   Planted-foot slide now ~0.08 m/s (animals), ~0.24 (villagers, turns/stops), was 0.3-2 m/s.
+  The animal walk starts from the IDLE's first frame (their rest pose has twisted, flat hooves), front knees bend
+  back and hind hocks forward, and the hooves' own FOOT bones (children of the root, not of the legs) are moved
+  to the leg tips each frame (else the hoof stays behind and the mesh stretches). Ibrahim: the first version was
+  "creepy as hell" - check gait strips (8 frames side view) before showing animal motion.
+- VILLAGER TURNING (Ibrahim: "turning left and right after a couple of steps"): grid paths zig-zag (straight,
+  diagonal, straight) and the figure snapped to face each square. VillagerView._straighten takes out the
+  staircase (straight lines over walkable squares no harder to cross, so roads are kept) and the heading turns
+  smoothly (lerp_angle) toward where the feet go, and is kept when they stop. Measured: left-right reversals per
+  10 s of walking 12.2 -> 0.3, snaps 307 -> 7.
 - Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
 - Still procedural: palisade, bridges, zones.
 

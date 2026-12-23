@@ -19,8 +19,8 @@ const PACE := {"sheep": 0.5, "cattle": 0.5, "pigs": 0.45}
 ## walk: back left, front left, back right, front right).
 const LEGS := [["BackUpLeg.L", "BackLowLeg.L", 0.0], ["FrontUpLeg.L", "FrontLowLeg.L", 0.25],
 		["BackUpLeg.R", "BackLowLeg.R", 0.5], ["FrontUpLeg.R", "FrontLowLeg.R", 0.75]]
-const SWING := 0.38  # radians each leg swings either way from the hip
-const KNEE := 0.7  # radians the knee bends at the top of the forward swing
+const SWING := 0.26  # radians each leg swings either way from the hip (short, quick steps)
+const KNEE := 0.5  # radians a front knee bends while the leg swings forward (hind hocks bend the other way, less)
 const GRAZE := Vector2(4.0, 12.0)
 const ANIMAL_PATH := "res://assets/quaternius_animals/"
 ## Kit model per animal and its scale to real size (the models are about 4-5x too big).
@@ -102,7 +102,11 @@ func _setup_legs(holder: Node3D, model: Node3D) -> void:
 		var hip := sk.get_bone_global_rest(up).origin
 		var hoof := sk.get_bone_global_rest(end).origin
 		var forward_turn := (Basis(across, 0.1) * (hoof - hip)).dot(forward) > (hoof - hip).dot(forward)
-		legs.append({"up": up, "low": low, "phase": leg[2], "sign": 1.0 if forward_turn else -1.0})
+		# The hoof hangs on its own foot bone (on the root), not on the leg: it is moved to the
+		# leg's tip every frame, or the hoof stays behind and the mesh stretches.
+		var foot := sk.find_bone(String(leg[0]).replace("UpLeg", "Foot"))
+		legs.append({"up": up, "low": low, "end": end, "foot": foot, "phase": leg[2],
+				"sign": 1.0 if forward_turn else -1.0, "front": String(leg[0]).begins_with("Front")})
 		length = maxf(length, (to_model.basis * (hoof - hip)).length())
 	holder.set_meta("legs", legs)
 	holder.set_meta("skeleton", sk)
@@ -120,24 +124,49 @@ func _path_xform(from: Node3D, to: Node3D) -> Transform3D:
 
 
 ## One frame of the walk: the cycle advances so far that the hooves keep pace with the ground
-## (a hoof sweeps back 2 x leg x sin(swing) in half a cycle while on the ground).
+## (a hoof sweeps back 2 x leg x sin(swing) in half a cycle while on the ground). The legs move
+## from the standing pose of the model's idle (its rest pose has the hooves twisted flat).
 func _walk_legs(a: Dictionary, holder: Node3D, pace: float, dt: float) -> void:
 	var sk: Skeleton3D = holder.get_meta("skeleton")
 	var across: Vector3 = holder.get_meta("across")
+	if not holder.has_meta("stand"):
+		_capture_stance(holder, sk)
+	var stand: Dictionary = holder.get_meta("stand")
 	var reach: float = 2.0 * holder.get_meta("leg_length") * sin(SWING)
 	a.cycle = fmod(a.get("cycle", 0.0) + dt * pace / maxf(2.0 * reach, 0.05), 1.0)
 	for leg in holder.get_meta("legs"):
 		var t: float = TAU * (a.cycle + leg.phase)
 		var hip: float = leg.sign * SWING * sin(t)
-		var knee := KNEE * maxf(0.0, cos(t))  # bent while the leg swings forward (off the ground)
-		var up_rest: Quaternion = sk.get_bone_rest(leg.up).basis.get_rotation_quaternion()
-		var parent_g: Basis = sk.get_bone_global_rest(sk.get_bone_parent(leg.up)).basis.orthonormalized()
+		var lift := maxf(0.0, cos(t))  # while the leg swings forward, off the ground
+		var knee: float = (-KNEE if leg.front else KNEE * 0.6) * leg.sign * lift
+		var parent_g: Basis = stand.global[sk.get_bone_parent(leg.up)]
 		var turn := parent_g.inverse() * Basis(across, hip) * parent_g
-		sk.set_bone_pose_rotation(leg.up, turn.get_rotation_quaternion() * up_rest)
-		var low_rest: Quaternion = sk.get_bone_rest(leg.low).basis.get_rotation_quaternion()
-		var up_g: Basis = sk.get_bone_global_rest(leg.up).basis.orthonormalized()
-		var bend := up_g.inverse() * Basis(across, -leg.sign * knee) * up_g
-		sk.set_bone_pose_rotation(leg.low, bend.get_rotation_quaternion() * low_rest)
+		sk.set_bone_pose_rotation(leg.up, turn.get_rotation_quaternion() * stand.local[leg.up])
+		var up_g: Basis = stand.global[leg.up]
+		var bend := up_g.inverse() * Basis(across, knee) * up_g
+		sk.set_bone_pose_rotation(leg.low, bend.get_rotation_quaternion() * stand.local[leg.low])
+		if leg.foot >= 0:
+			var foot_g: Transform3D = sk.get_bone_global_pose(leg.end) * stand.hoof[leg.foot]
+			var local := sk.get_bone_global_pose(sk.get_bone_parent(leg.foot)).affine_inverse() * foot_g
+			sk.set_bone_pose_position(leg.foot, local.origin)
+			sk.set_bone_pose_rotation(leg.foot, local.basis.get_rotation_quaternion())
+
+
+## The standing pose (the idle's first frame) of the leg bones and their parents.
+func _capture_stance(holder: Node3D, sk: Skeleton3D) -> void:
+	var anim: AnimationPlayer = holder.get_meta("anim")
+	anim.play("Armature|Idle")
+	anim.seek(0.0, true)
+	var local := {}
+	var global := {}
+	var hoof := {}  # foot bone -> where it sits relative to its leg's tip
+	for leg in holder.get_meta("legs"):
+		for b in [leg.up, leg.low, sk.get_bone_parent(leg.up)]:
+			local[b] = sk.get_bone_pose_rotation(b)
+			global[b] = sk.get_bone_global_pose(b).basis.orthonormalized()
+		if leg.foot >= 0:
+			hoof[leg.foot] = sk.get_bone_global_pose(leg.end).affine_inverse() * sk.get_bone_global_pose(leg.foot)
+	holder.set_meta("stand", {"local": local, "global": global, "hoof": hoof})
 
 
 func _process(delta: float) -> void:

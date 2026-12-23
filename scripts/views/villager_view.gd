@@ -341,6 +341,9 @@ func _update(p: Dictionary, dt: float) -> void:
 				var target := _world(path[p.step]) + Vector3(p.offset.x, 0, p.offset.y)
 				var to: Vector3 = target - p.pos
 				to.y = 0.0
+				if to.length() > 0.05:
+					# Turn smoothly towards where the feet are going (no snapping at every square).
+					p.heading = lerp_angle(p.get("heading", p.seed), atan2(-to.x, -to.z), clampf(dt * 5.0, 0.0, 1.0))
 				var c := territory.cell_at(p.pos)
 				var cost: int = walk.cost[territory.cell_index(c)] if territory.in_bounds(c) and walk.cost[territory.cell_index(c)] > 0 else WalkGrid.COST_OPEN
 				p.pace = WALK_SPEED * float(WalkGrid.COST_OPEN) / cost  # quicker on roads, slower in fields
@@ -376,7 +379,7 @@ func _process(delta: float) -> void:
 			p.state = "idle"  # nowhere to go from here: try something else soon
 			p.timer = _rng.randf_range(1.0, 3.0)
 		else:
-			p.path = path
+			p.path = _straighten(path)
 			p.step = 0
 			p.state = "walk"
 	if dt > 0.0:
@@ -395,11 +398,7 @@ func _draw() -> void:
 	for key in _meshes:
 		lists[key] = []
 	for p in _people:
-		var facing := Basis(Vector3.UP, p.seed)
-		if p.state == "walk" and p.step < p.path.size():
-			var to: Vector3 = _world(p.path[p.step]) - p.pos
-			if to.length() > 0.05:
-				facing = Basis(Vector3.UP, atan2(-to.x, -to.z))
+		var facing := Basis(Vector3.UP, p.get("heading", p.seed))  # kept when they stop
 		var pos: Vector3 = p.pos
 		if p.has("node"):
 			_draw_character(p, facing, pos, lists)
@@ -469,6 +468,38 @@ func _fill(mm: MultiMesh, transforms: Array) -> void:
 
 
 # --- Helpers -----------------------------------------------------------------------
+
+## The path with its grid staircase taken out: from each point, straight on to the farthest of
+## the next few points that can be reached in a straight line over walkable squares no harder
+## to cross than the path's own (so nobody leaves a road to cut a corner).
+func _straighten(path: Array[Vector2i]) -> Array[Vector2i]:
+	if path.size() < 3:
+		return path
+	var out: Array[Vector2i] = [path[0]]
+	var i := 0
+	while i < path.size() - 1:
+		var j := mini(i + 10, path.size() - 1)
+		while j > i + 1 and not _straight_ok(path, i, j):
+			j -= 1
+		out.append(path[j])
+		i = j
+	return out
+
+
+func _straight_ok(path: Array[Vector2i], i: int, j: int) -> bool:
+	var worst := 0
+	for k in range(i, j + 1):
+		worst = maxi(worst, walk.cost[territory.cell_index(path[k])])
+	var a := Vector2(path[i])
+	var b := Vector2(path[j])
+	var steps := int(a.distance_to(b) * 3.0) + 1
+	for s in steps + 1:
+		var q := a.lerp(b, float(s) / steps)
+		for c in [Vector2i(roundi(q.x), roundi(q.y)), Vector2i(roundi(q.x + 0.3), roundi(q.y + 0.3)), Vector2i(roundi(q.x - 0.3), roundi(q.y - 0.3))]:
+			if not walk.is_walkable(c) or walk.cost[territory.cell_index(c)] > worst:
+				return false
+	return true
+
 
 func _world(c: Vector2i) -> Vector3:
 	return territory.cell_center(c)
