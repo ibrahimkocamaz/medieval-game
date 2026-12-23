@@ -24,3 +24,6 @@
 - **SphereX Stylized Water for Godot 4** (free, MIT License, (c) 2026 SphereX). Files: `addons/spherex_water/`
   (see LICENSE.txt there; we added the planning table's paper look under `#ifdef PAPER` in water_core.gdshaderinc).
   Used for the river and ponds (shaders/water_kit.gdshader with the "valley" preset).
+- **Castle Wall Kit** by Loafbrr (licence unknown - no licence file in the download; Ibrahim downloaded it 25 Dec).
+  Files: `LoafbrrAssets/`, NOT in git until the licence is known. Its brick textures are used on the castle walls,
+  towers and gates.

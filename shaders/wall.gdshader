@@ -15,25 +15,28 @@ void vertex() {
 	wnormal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
-// The stone of the village kit (Quaternius, assets/quaternius_village), projected from the
-// three axes so any shape of wall, tower or gate gets it without UVs. Set by main.gd.
+// The stone (the Castle Wall Kit's brick when present, else the Quaternius village kit's), projected
+// from the three axes so any shape of wall, tower or gate gets it without UVs. Set by main.gd.
 uniform sampler2D stone_albedo : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D stone_rough : filter_linear_mipmap, repeat_enable;
 uniform bool has_texture = true;  // the kit stone (main.gd sets the textures); false = the old drawn stones
-const float TILE = 2.0;  // metres of wall per repeat of the texture, as on the kit's 2 m wall pieces
+global uniform float stone_tile;  // metres of wall per repeat of the texture (main.gd)
+global uniform vec4 stone_rough_mask;  // which channel of stone_rough holds the roughness (main.gd)
+global uniform vec3 stone_tint;  // multiplies the stone's colour (main.gd)
 
 vec4 triplanar(sampler2D tex, vec3 p, vec3 n) {
 	vec3 w = pow(abs(n), vec3(4.0));
 	w /= (w.x + w.y + w.z);
-	return texture(tex, p.zy / TILE) * w.x + texture(tex, p.xz / TILE) * w.y + texture(tex, p.xy / TILE) * w.z;
+	float tile = max(stone_tile, 0.1);
+	return texture(tex, p.zy / tile) * w.x + texture(tex, p.xz / tile) * w.y + texture(tex, p.xy / tile) * w.z;
 }
 
 void fragment() {
 	vec3 c;
 	float rough = 0.9;
 	if (has_texture) {
-		c = triplanar(stone_albedo, wpos, wnormal).rgb;
-		rough = triplanar(stone_rough, wpos, wnormal).r;
+		c = triplanar(stone_albedo, wpos, wnormal).rgb * stone_tint;
+		rough = dot(triplanar(stone_rough, wpos, wnormal), stone_rough_mask);
 	} else {
 		// Running bond: rows 0.5 m high, stones 0.9 m long, every other row shifted.
 		float along = abs(wnormal.x) > abs(wnormal.z) ? wpos.z : wpos.x;

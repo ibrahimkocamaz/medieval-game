@@ -35,3 +35,15 @@ paper_mix={
 "type": "float",
 "value": 0.0
 }
+stone_tile={
+"type": "float",
+"value": 2.0
+}
+stone_rough_mask={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
+stone_tint={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
