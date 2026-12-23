@@ -71,7 +71,11 @@ var unassigned := 0  # adults the lord hasn't given a job (or whose job has no p
 var homes := BASE_HOMES
 var storage := BASE_STORAGE  # each good except food
 var food_storage := BASE_FOOD_STORAGE
-var sites := {}  # job -> [{"share": weight, "cells": squares with something to take, nearest first}]
+var sites := {}  # job -> [{"share", "centre": square, "cells": squares with something to take, nearest first}]
+## Where things are, for the villagers walking about (VillagerView):
+var workplaces: Array = []  # [{"job", "slots", "centre": square}] for every finished workplace
+var field_cells: Array = []  # every built field square
+var home_cells: Array = []  # the middle square of every home, plus the manor door for the old village
 var rates := {}  # good -> change per day, for the HUD
 var _dirty := true
 
@@ -127,10 +131,15 @@ func recount() -> void:
 		sites[job] = []
 	var field_squares := 0
 	var pieces := {}  # piece id -> {"cells", "built"}
+	workplaces.clear()
+	field_cells.clear()
+	home_cells.clear()
+	home_cells.append(Vector2i(t.manor_rect.get_center().x, t.manor_rect.end.y))
 	for i in t.plans.size():
 		var p := t.plans[i]
 		if p == Territory.Plan.FIELD and t.is_built(i):
 			field_squares += 1
+			field_cells.append(t.cell_of(i))
 		elif p in Territory.PIECE_PLANS:
 			var id := t.building_of(i)
 			if not pieces.has(id):
@@ -144,6 +153,9 @@ func recount() -> void:
 			continue
 		var preset: String = t.pieces[id].preset
 		homes += HOMES.get(preset, 0)
+		var middle: Vector2i = pieces[id].cells[pieces[id].cells.size() / 2]
+		if HOMES.has(preset):
+			home_cells.append(middle)
 		if preset in STOREHOUSES:
 			storehouses += 1
 		if preset in GRANARIES:
@@ -152,12 +164,13 @@ func recount() -> void:
 			var w: Dictionary = WORKPLACES[preset]
 			var cells: Array = pieces[id].cells
 			slots[w.job] += w.slots
+			workplaces.append({"job": w.job, "slots": w.slots, "centre": middle})
 			if w.get("needs", "") != "":  # only forest / rock / iron workplaces depend on their spot
 				var centre: Vector2i = cells[cells.size() / 2]
 				var q := site_quality(w.needs, centre)
 				quality[w.job] = quality.get(w.job, 0.0) + q * w.slots
 				if DEPLETES.has(w.job):
-					sites[w.job].append({"share": q * w.slots, "cells": _cells_to_take(w.needs, centre)})
+					sites[w.job].append({"share": q * w.slots, "centre": centre, "cells": _cells_to_take(w.needs, centre)})
 	for job in quality:
 		efficiency[job] = quality[job] / slots[job]
 	storage = BASE_STORAGE + storehouses * STORAGE_PER_STOREHOUSE

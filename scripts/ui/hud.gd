@@ -314,6 +314,8 @@ func _update_labour() -> void:
 			text = "building %d (needed %d)" % [eco.workers[job], places] if not main.construction.instant else "not needed (instant build)"
 		elif places == 0:
 			text = "no workplace yet"
+		elif job == Economy.Job.FARMER:
+			text += " (%d field squares)" % eco.field_cells.size()
 		elif eco.efficiency[job] < 0.99:
 			text += " (%d%%)" % roundi(eco.efficiency[job] * 100.0)
 		row.status.text = text

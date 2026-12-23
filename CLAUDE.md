@@ -79,7 +79,7 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - scripts/sim/estate.gd: calendar, population, chosen job numbers, stock. economy.gd: jobs, production, food,
   growth. construction.gd: building rules (its builders come from Economy).
 - scripts/views/*: terrain (+ water, planning overlay), forest, stakes, walls (+ anything under
-  construction), structures (finished gates/towers/buildings + labels), workers, manor.
+  construction), structures (finished gates/towers/buildings + labels), villagers, manor.
 - Walls are ONE generated mesh (wall_view.gd), not per-square boxes: top follows ground corners (no seams),
   battlements only on outer edges (thick walls get a walkway), walls pointing into a tower extend to its
   centre (no gaps at round towers), gate pillars close wall ends. Ibrahim: smooth joins are very important.
@@ -98,7 +98,10 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 ## Next steps (agreed order, 23 Dec)
 Ibrahim: walking as the lord is one of the LAST things. Before that:
 1. Villager pool with chosen job numbers - DONE.
-2. Physical people: villagers as figures walking home <-> work, woodcutters felling visible trees, carrying goods.
+2. Physical people: FIRST VERSION DONE (scripts/views/villager_view.gd): one figure per working adult (max 300)
+   + up to 25 unassigned strolling; farmers on fields, woodcutters/quarrymen/miners walk to the next square the
+   economy takes, work, carry a log/stone back; soldiers patrol; builders at sites. Goods still go straight to
+   stock (no hauling); straight-line walking (no paths around walls yet). Fields labelled 'Field: N farmers'.
 3. Many more ready-made buildings + livestock (pastures, animals, barns, mill, bakery, butcher, market...).
 4. Finish the town and the map (ask Ibrahim what is missing on the map).
 Later: first raid, neighbourhood map, dynasty, wider world, walking as the lord.

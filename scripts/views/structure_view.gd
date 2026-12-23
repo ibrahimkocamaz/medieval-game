@@ -114,6 +114,15 @@ func _rebuild() -> void:
 		_build_gate(group, _gate_is_horizontal(group), tall)
 	for group in _groups(loose_towers):
 		_build_tower(group, "", Vector2i.ZERO)
+	# Each field says how many farmers it gives work to.
+	var fields := {}
+	for i in t.plans.size():
+		if t.plans[i] == Territory.Plan.FIELD:
+			fields[t.cell_of(i)] = true
+	for group in _groups(fields):
+		var farmers: int = group.size() / Economy.FIELD_SQUARES_PER_FARMER
+		var g := _ground(group)
+		_add_label("Field: %d farmer%s" % [farmers, "" if farmers == 1 else "s"], group, g.y + 1.0)
 
 
 # --- Helpers --------------------------------------------------------------------------

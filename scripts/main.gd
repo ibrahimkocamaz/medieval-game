@@ -29,7 +29,7 @@ var _textures := {}
 @onready var manor = $Manor
 @onready var wall_view = $WallView
 @onready var structure_view = $StructureView
-@onready var worker_view = $WorkerView
+@onready var villager_view = $VillagerView
 @onready var build_mode = $BuildMode
 @onready var ui = $UI
 
@@ -59,7 +59,7 @@ func _ready() -> void:
 	plan_markers.setup(territory)
 	wall_view.setup(territory, construction)
 	structure_view.setup(territory, construction)
-	worker_view.setup(territory, construction)
+	villager_view.setup(territory, economy, estate, construction)
 	var start := territory.cell_center(territory.manor_rect.get_center())
 	rig.setup(territory, start + Vector3(0, 0, 20))
 	rig.mode_changed.connect(_on_mode_changed)
