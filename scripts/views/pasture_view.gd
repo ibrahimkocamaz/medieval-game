@@ -3,6 +3,8 @@ extends Node3D
 ## (touching pasture squares are one pasture, so merged rectangles share one fence), a
 ## gate on the side nearest the manor, and the animals of each barn grazing inside.
 ## The barns themselves are ordinary buildings (StructureView); their walls close the fence.
+## Animals are Quaternius' Farm Animals (CC0, assets/quaternius_animals), animated: cattle
+## walk, sheep and pigs idle; without the models, simple shapes.
 
 const PropShader := preload("res://shaders/prop.gdshader")
 const WOOD := Color(0.44, 0.32, 0.2)
@@ -11,13 +13,16 @@ const RAIL_HEIGHTS := [0.55, 1.05]
 ## How each kind of animal moves (metres per second at 1x) and how long it grazes in one place.
 const PACE := {"sheep": 0.6, "cattle": 0.5, "pigs": 0.7}
 const GRAZE := Vector2(4.0, 12.0)
+const ANIMAL_PATH := "res://assets/quaternius_animals/"
+## Kit model per animal and its scale to real size (the models are about 4-5x too big).
+const MODELS := {"sheep": ["Sheep", 0.23], "cattle": ["Cow", 0.27], "pigs": ["Pig", 0.17]}
 
 var territory: Territory
 var economy: Economy
 var estate: Estate
 var _posts := MultiMeshInstance3D.new()
 var _rails := MultiMeshInstance3D.new()
-var _herds := {}  # animal kind -> MultiMeshInstance3D
+var _meshes := {}  # animal kind -> simple mesh, when the kit models are missing
 var _animals := {}  # barn piece id -> [{"pos", "target", "timer", "seed"}]
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.0
@@ -38,14 +43,32 @@ func setup(t: Territory, eco: Economy, e: Estate, c: Construction) -> void:
 	_rails.multimesh = _multimesh(_coloured(rail, WOOD, 0.25))
 	add_child(_posts)
 	add_child(_rails)
-	_herds = {"sheep": _herd(_sheep_mesh()), "cattle": _herd(_cattle_mesh()), "pigs": _herd(_pig_mesh())}
+	if not ResourceLoader.exists(ANIMAL_PATH + "Sheep.fbx"):
+		_meshes = {"sheep": _sheep_mesh(), "cattle": _cattle_mesh(), "pigs": _pig_mesh()}
 
 
-func _herd(mesh: Mesh) -> MultiMeshInstance3D:
-	var m := MultiMeshInstance3D.new()
-	m.multimesh = _multimesh(mesh)
-	add_child(m)
-	return m
+## One animal in the world: the kit model (facing +z, turned to face -z like the rest), or
+## the simple shape.
+func _animal_node(kind: String) -> Node3D:
+	var holder := Node3D.new()
+	if _meshes.is_empty():
+		var model: Node3D = load(ANIMAL_PATH + MODELS[kind][0] + ".fbx").instantiate()
+		var s: float = MODELS[kind][1]
+		model.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3(s, s, s)), Vector3.ZERO)
+		holder.add_child(model)
+		var anim: AnimationPlayer = model.find_child("AnimationPlayer", true, false)
+		if anim:
+			for n in ["Armature|Idle", "Armature|Walk"]:
+				if anim.has_animation(n):
+					anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+			holder.set_meta("anim", anim)
+			anim.seek(randf() * 2.0)
+	else:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _meshes[kind]
+		holder.add_child(mi)
+	add_child(holder)
+	return holder
 
 
 func _process(delta: float) -> void:
@@ -150,13 +173,15 @@ func _sync_animals() -> void:
 			alive[b.id] = true
 			var herd: Array = _animals.get(b.id, [])
 			while herd.size() > b.animals:
-				herd.pop_back()
+				herd.pop_back().node.queue_free()
 			while herd.size() < b.animals:
 				var at := _spot(p.cells, Vector3.INF)
-				herd.append({"pos": at, "target": at, "timer": _rng.randf_range(0.0, GRAZE.y), "seed": _rng.randf() * 100.0})
+				herd.append({"pos": at, "target": at, "timer": _rng.randf_range(0.0, GRAZE.y), "seed": _rng.randf() * 100.0, "node": _animal_node(b.animal)})
 			_animals[b.id] = herd
 	for id in _animals.keys():
 		if not alive.has(id):
+			for a in _animals[id]:
+				a.node.queue_free()
 			_animals.erase(id)
 
 
@@ -195,21 +220,29 @@ func _move_animals(dt: float) -> void:
 
 
 func _draw_animals() -> void:
-	var xforms := {"sheep": [] as Array[Transform3D], "cattle": [] as Array[Transform3D], "pigs": [] as Array[Transform3D]}
+	var speed := estate.speed()
 	for p in economy.pastures:
 		for b in p.barns:
 			for a in _animals.get(b.id, []):
 				var basis := Basis(Vector3.UP, a.get("facing", a.seed))
 				var to: Vector3 = a.target - a.pos
 				var pos: Vector3 = a.pos
-				if Vector2(to.x, to.z).length() <= 0.05:
+				var moving := Vector2(to.x, to.z).length() > 0.05
+				var anim: AnimationPlayer = a.node.get_meta("anim", null)
+				if anim:
+					# Walk where the model can, else idle (sheep and pigs only idle).
+					var want := "Armature|Walk" if moving and anim.has_animation("Armature|Walk") else "Armature|Idle"
+					if anim.current_animation != want:
+						anim.play(want, 0.3)
+					anim.speed_scale = speed
+					if moving and want == "Armature|Idle":
+						pos.y += absf(sin(_clock * 6.0 + a.seed)) * 0.03
+				elif not moving:
 					# Grazing: the head dips now and then.
 					basis = basis * Basis(Vector3.RIGHT, -0.08 * maxf(0.0, sin(_clock * 1.3 + a.seed)))
 				else:
 					pos.y += absf(sin(_clock * 6.0 + a.seed)) * 0.03
-				xforms[b.animal].append(Transform3D(basis, pos))
-	for kind in _herds:
-		_fill(_herds[kind].multimesh, xforms[kind])
+				a.node.transform = Transform3D(basis, pos)
 
 
 # --- Meshes ---------------------------------------------------------------------------

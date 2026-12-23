@@ -8,6 +8,7 @@ extends RefCounted
 ## timber -> timber-framed plaster, otherwise brick below and plaster above.
 
 const PATH := "res://assets/quaternius_village/"
+const WallShader := preload("res://shaders/wall.gdshader")
 const STOREY := 3.0  # metres per storey in the kit
 ## Roofs in the kit: width x length in metres (width across the ridge).
 const ROOFS := [[4, 4], [4, 6], [4, 8], [6, 4], [6, 6], [6, 8], [6, 10], [6, 12], [6, 14], [8, 8], [8, 10], [8, 12], [8, 14]]
@@ -41,6 +42,7 @@ static func build(parent: Node3D, t: Territory, id: int, rects: Array, door: Dic
 			foot.size = Vector3(r.size.x * cs, ground.y - ground.x + 0.3, r.size.y * cs)
 			var mi := MeshInstance3D.new()
 			mi.mesh = foot
+			mi.material_override = _stone()
 			mi.position = Vector3((r.position.x + r.size.x / 2.0) * cs, (ground.x + ground.y) / 2.0 - 0.15, (r.position.y + r.size.y / 2.0) * cs)
 			parent.add_child(mi)
 	var own := {}
@@ -86,6 +88,15 @@ static func build(parent: Node3D, t: Territory, id: int, rects: Array, door: Dic
 	for r in rects:
 		_roof(parent, r, top)
 	return top + minf(rects[0].size.x, rects[0].size.y) * cs * 0.6
+
+
+## The kit's stone (the wall shader, its textures set by main._stone_from_kit).
+static func _stone() -> ShaderMaterial:
+	if not _scenes.has("_stone"):
+		var m := ShaderMaterial.new()
+		m.shader = WallShader
+		_scenes["_stone"] = m
+	return _scenes["_stone"]
 
 
 static func _wall_styles(look: Dictionary, storeys: int) -> Array:
