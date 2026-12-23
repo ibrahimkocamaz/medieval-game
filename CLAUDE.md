@@ -115,6 +115,18 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - Interface scales with the window (stretch canvas_items/expand, base 1920x1080, window starts maximized).
   Ctrl/Cmd + = / - changes UI size (user://settings.cfg). Ibrahim: 1280 base too big, fixed pixels too small.
 
+## Visual overhaul (started 24 Dec 2026, Ibrahim: "complete visual overhaul", free assets)
+- Free CC0 packs only so far; credits in CREDITS.md. One style: Quaternius.
+- Buildings: Quaternius Medieval Village MegaKit (Standard, free) in assets/quaternius_village (glTF + textures).
+  Its pieces are made for a 2 m grid (walls 2.0 m wide, 3 m storeys, roofs named in metres) = our squares.
+  scripts/views/village_kit.gd (VillageKit.build) builds every building from pieces: a wall per outline square
+  (door piece + Door_1_Round leaf on the door square, Window_Wide_Round1 in window walls), corner posts,
+  1 storey (2 when the look's height >= 4.5), kit roof Roof_RoundTiles_WxL nearest to the footprint (stretched).
+  Look -> walls: stone = uneven brick, timber = plaster, else brick below / plaster above. The well keeps its own model.
+  Kit models are hidden on the planning table (they don't take the paper look; the ink outlines show buildings).
+- Still procedural: castle walls/towers/gates, manor, palisade, bridges, zones, people, animals, trees.
+  Next: people/animals/trees from other Quaternius packs (Ibrahim downloads, I unpack into assets/), walls retextured.
+
 ## Architecture
 - scripts/territory/territory.gd: land + plans + build progress + orders + placed pieces. The ONLY world data.
 - scripts/territory/blueprints.gd: catalogue of ready-made pieces (footprints as rows of '#').

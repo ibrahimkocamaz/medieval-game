@@ -26,7 +26,11 @@ var labels_visible := false:
 			labels_visible = value
 			for l in _labels:
 				l.visible = value
+			for k in _kit:
+				if is_instance_valid(k):
+					k.visible = not value  # kit models don't take the paper look: the ink shows them on the table
 var _labels: Array[Label3D] = []
+var _kit: Array[Node3D] = []  # buildings made of kit pieces
 var _materials := {}
 var _dirty := true
 var _ghost := Node3D.new()  # preview of a tower before it is placed, in its real shape
@@ -51,6 +55,7 @@ func _rebuild() -> void:
 		if child != _ghost:
 			child.queue_free()
 	_labels.clear()
+	_kit.clear()
 	var t := territory
 	var pieces := {}  # piece id -> {"plan", "cells"}
 	var gates := {}  # every finished gate square; touching ones are drawn as one gate
@@ -579,8 +584,24 @@ func _build_building(id: int, cells: Array) -> void:
 		_build_well(cells, g)
 		_add_label(t.piece_name(id), cells, g.y + 2.5)
 		return
-	var highest := _build_body(id, rects, g, g.y + style.height, wall_mat, roof_mat)
-	_add_door(id, rects[0], g.y)
+	var highest := 0.0
+	if VillageKit.available():
+		# Built from the Medieval Village MegaKit's pieces (walls, door, windows, roof).
+		var holder := Node3D.new()
+		holder.visible = not labels_visible
+		_kit.append(holder)
+		add_child(holder)
+		highest = VillageKit.build(holder, t, id, rects, t.entrance_of(id), style, g)
+		if extra == "chimney":
+			extra = ""
+			var r: Rect2i = rects[0]
+			var cs := Territory.CELL_SIZE
+			var chimney: Node3D = VillageKit.scene("Prop_Chimney").instantiate()
+			chimney.position = Vector3((r.position.x + r.size.x * 0.75) * cs, highest - minf(r.size.x, r.size.y) * cs * 0.45, (r.position.y + r.size.y * 0.3) * cs)
+			holder.add_child(chimney)
+	else:
+		highest = _build_body(id, rects, g, g.y + style.height, wall_mat, roof_mat)
+		_add_door(id, rects[0], g.y)
 	if extra != "":
 		highest = maxf(highest, _add_extra(extra, id, rects, g, g.y + style.height, style))
 	_add_label(t.piece_name(id), cells, highest)
