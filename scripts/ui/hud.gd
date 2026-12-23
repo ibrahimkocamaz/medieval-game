@@ -353,7 +353,7 @@ func refresh() -> void:
 	else:
 		lines.append("WASD: move    Q/E or right drag: rotate")
 		lines.append("Scroll, pinch or - +: zoom    R/F: tilt")
-	lines.append("Space: pause / resume    Ctrl + / -: interface size")
+	lines.append("Space: pause / resume    Ctrl + / -: interface size    Ctrl+R: restart (loads new code)")
 	lines.append("Tab: %s" % ("back to the land" if planning else "open the planning table"))
 	info.text = "\n".join(lines)
 	mode_button.text = "Leave planning table  (Tab)" if planning else "Planning table  (Tab)"

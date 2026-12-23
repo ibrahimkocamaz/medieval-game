@@ -145,6 +145,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_command_or_control_pressed() and event.physical_keycode == KEY_S:
 			save_game()
 			ui.toast("Territory saved")
+		elif event.is_command_or_control_pressed() and event.physical_keycode == KEY_R:
+			restart_game()
 		elif event.is_command_or_control_pressed() and event.physical_keycode in [KEY_EQUAL, KEY_KP_ADD]:
 			set_ui_scale(ui_scale + 0.1)
 		elif event.is_command_or_control_pressed() and event.physical_keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
@@ -229,6 +231,18 @@ func _refresh_land() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save_game()
+
+
+## Saves, opens a fresh copy of the game (with the latest code) and closes this one.
+func restart_game() -> void:
+	save_game()
+	var args := PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
+	var user_args := OS.get_cmdline_user_args()
+	if not user_args.is_empty():
+		args.append("--")
+		args.append_array(user_args)
+	OS.create_process(OS.get_executable_path(), args)
+	get_tree().quit()
 
 
 func save_game() -> void:
