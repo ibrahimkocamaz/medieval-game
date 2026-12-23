@@ -127,13 +127,12 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   Kit models STAY VISIBLE on the planning table (Ibrahim liked the roofs showing there; hiding them was rejected).
 - Castle walls, towers and gates take the kit's uneven-brick stone (wall.gdshader, triplanar; main._stone_from_kit).
   The manor is built from kit pieces (2 storeys stone) with a round tower and the kit's tower roof (ManorView).
-- Trees: Quaternius Stylized Nature MegaKit (assets/quaternius_nature, glTF). ForestView: forest cut into 16-square
-  chunks, one MultiMesh per chunk and model (KitMesh.load_mesh swaps materials for kit_prop.gdshader = textures +
-  seasons/snow/paper). PERFORMANCE (Ibrahim noticed a big FPS drop, 25 Dec): kit trees are thousands of leaf cards
-  each, so they show only within ForestView.NEAR (90 m) of the camera; beyond, the old low-poly shapes in kit colours
-  (visibility ranges). Trees on 34% of forest squares (crowns are 4 m wide), few bushes (recoloured green).
+- TREES ARE OUR OWN LOW-POLY SHAPES (Ibrahim, 25 Dec: "if we can't use all trees at once, use the low poly trees";
+  kit trees near + simple far was rejected). ForestView keeps chunked MultiMeshes (16 squares) and a KIT_TREES switch
+  (false) for the Stylized Nature MegaKit trees (assets/quaternius_nature); ore rocks use the kit's Rock_Medium_1.
+  KitMesh.load_mesh + kit_prop.gdshader (textures + seasons/snow/paper) draw kit models in MultiMeshes.
   ALL kit textures must be imported VRAM compressed + mipmaps + size limit 1024 (they came lossless without
-  mipmaps = huge GPU cost); set this in the .png.import files of any new pack.
+  mipmaps = huge GPU cost, Ibrahim saw the FPS drop); set this in the .png.import files of any new pack.
 - Animals: Quaternius Farm Animals (assets/quaternius_animals, FBX: Sheep, Cow, Pig, Horse) as animated scenes per
   animal in PastureView (scale to real size in MODELS; cattle walk, sheep/pigs only have Idle; loops set in code).
 - Building footings on slopes use the kit stone (VillageKit._stone).

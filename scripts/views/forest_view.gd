@@ -1,15 +1,16 @@
 extends Node3D
 ## Places thousands of trees on forest squares using MultiMesh, plus ore rocks on iron.
-## Trees, bushes and rocks are Quaternius' Stylized Nature MegaKit models (CC0,
-## assets/quaternius_nature) when present, else simple shapes. The forest is cut into
-## chunks (CHUNK squares a side), one MultiMesh per chunk and model, so the GPU skips chunks
-## off screen. Kit trees are costly (thousands of leaf cards each): only chunks within NEAR
-## metres of the camera show them; further out the same trees are simple low-poly shapes
-## in the kit's colours.
+## Trees are our own low-poly shapes (Ibrahim, 25 Dec: the kit trees are too costly to show
+## everywhere, and a mix of kit trees near and simple ones far was rejected). Ore rocks are
+## Quaternius' Stylized Nature MegaKit rocks (CC0, assets/quaternius_nature) when present.
+## The forest is cut into chunks (CHUNK squares a side), one MultiMesh per chunk and model,
+## so the GPU skips chunks off screen. KIT_TREES = true brings the kit trees back (near the
+## camera only, simple shapes beyond).
 ## When the land changes (trees felled, iron mined out) the affected trees and rocks are
 ## hidden; where forest grows back, young trees appear.
 
 const PropShader := preload("res://shaders/prop.gdshader")
+const KIT_TREES := false
 const NATURE := "res://assets/quaternius_nature/"
 const CHUNK := 16
 ## Share of forest squares with a tree: kit crowns are over 4 m wide, so one tree per few
@@ -36,9 +37,10 @@ func build(t: Territory) -> void:
 	territory = t
 	t.land_changed.connect(_on_land_changed)
 	var kit := ResourceLoader.exists(NATURE + "CommonTree_1.gltf")
+	var kit_trees := KIT_TREES and kit
 	# The models: [mesh, scale range, simple far mesh or null]. Kit trees are about 7 m tall.
 	var kinds: Array = []
-	if kit:
+	if kit_trees:
 		var far_oak := _oak_mesh(FAR_LEAVES, FAR_BARK)
 		var far_pine := _pine_mesh(FAR_NEEDLES, FAR_BARK)
 		for n in BROADLEAF:
@@ -47,13 +49,13 @@ func build(t: Territory) -> void:
 			kinds.append([KitMesh.load_mesh(NATURE + n + ".gltf", {"foliage": 2, "sway": true}), Vector2(0.75, 1.1), far_pine])
 	else:
 		kinds = [[_oak_mesh(), Vector2(0.75, 1.3), null], [_pine_mesh(), Vector2(0.75, 1.3), null]]
-	var bush: Mesh = KitMesh.load_mesh(NATURE + "Bush_Common.gltf", {"foliage": 1, "tint": Color(0.42, 0.6, 0.24), "recolor": true}) if kit else null
-	var broadleaf := BROADLEAF.size() if kit else 1
+	var bush: Mesh = KitMesh.load_mesh(NATURE + "Bush_Common.gltf", {"foliage": 1, "tint": Color(0.42, 0.6, 0.24), "recolor": true}) if kit_trees else null
+	var broadleaf := BROADLEAF.size() if kit_trees else 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = t.map_seed + 7
 	var buckets := {}  # Vector3i(chunk x, chunk y, kind) -> [transforms, squares]
 	var cs := Territory.CELL_SIZE
-	var density := KIT_DENSITY if kit else 0.8
+	var density := KIT_DENSITY if kit_trees else 0.8
 	for y in t.size:
 		for x in t.size:
 			if t.ground[y * t.size + x] != Territory.Ground.FOREST or rng.randf() > density:
@@ -85,7 +87,7 @@ func build(t: Territory) -> void:
 	var rocks := _ore_rocks(t, rng, rock_cells, kit)
 	var rock_mesh: Mesh = KitMesh.load_mesh(NATURE + "Rock_Medium_1.gltf", {"tint": Color(0.95, 0.6, 0.45)}) if kit else _ore_mesh()
 	_index(_rocks, _add(rock_mesh, rocks), rock_cells)
-	_young_mm = _add(kinds[0][0], [])  # (forest saved after growing back already got trees above)
+	_young_mm = _add(kinds[0][0] if not kit_trees else kinds[0][2], [])  # (forest saved after growing back already got trees above)
 
 
 func _bucket(buckets: Dictionary, key: Vector3i, xf: Transform3D, cell: int) -> void:
