@@ -1,18 +1,18 @@
 extends CanvasLayer
 ## On-screen interface, kept out of the way of the land:
-## - a slim bar along the top: date and speed, the key numbers (hover them for more), the
-##   Stores list, and the Planning, Help and Menu buttons,
+## - a slim bar along the top: date and speed, the key numbers (hover them for more), and
+##   the Stores, Planning, Help and Menu buttons; Stores lists every good, also those you
+##   have none of (faded),
 ## - warnings just under it (the first two, or all of them when opened),
 ## - Jobs / People / Army / Trade: buttons at the bottom left that open their page,
 ## - the orders list on the right while there are orders,
 ## - on the planning table: the toolbar, the piece picker (buildings by group) and hints.
-## Keys: H help, J jobs, P people, K army, T trade, Esc closes what is open.
+## Keys: G stores, H help, J jobs, P people, K army, T trade, Esc closes what is open.
 
 const GrainShader := preload("res://shaders/paper_grain.gdshader")
 const INK := Color(0.2, 0.15, 0.1)
 const RED_INK := Color(0.62, 0.13, 0.08)
 const PARCHMENT := Color(0.95, 0.91, 0.82, 0.94)
-const BAR_HEIGHT := 64.0  # where panels below the top bar start
 const PAGES := ["Jobs", "People", "Army", "Trade"]
 const PAGE_KEYS := {KEY_J: "Jobs", KEY_P: "People", KEY_K: "Army", KEY_T: "Trade"}
 const SHOWN_WARNINGS := 2
@@ -33,9 +33,12 @@ var _piece_tool := -1
 var _piece_category := ""
 var date_label: Label
 var chips := {}  # key number in the top bar -> Label
+var top_bar: PanelContainer
+var goods_labels := {}  # good -> [name, amount, change] Labels in the stores panel
 var stores_button: Button
 var stores_panel: PanelContainer
-var stores_label: Label
+var stores_note: Label
+var bar_bottom := 100.0  # where panels below the top bar start
 var warn_panel: PanelContainer
 var warn_label: Label
 var warn_more: Button
@@ -145,7 +148,7 @@ func setup(m) -> void:
 	root.add_child(orders_panel)
 	orders_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	orders_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN  # widen to the left, never off-screen
-	orders_panel.offset_top = BAR_HEIGHT + 10.0
+	orders_panel.offset_top = bar_bottom + 10.0
 
 	toolbar = PanelContainer.new()
 	var column := VBoxContainer.new()
@@ -215,7 +218,7 @@ func setup(m) -> void:
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(toast_label)
-	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, BAR_HEIGHT + 90.0)
+	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, bar_bottom + 70.0)
 
 	reset_dialog = ConfirmationDialog.new()
 	reset_dialog.title = "New start"
@@ -235,7 +238,10 @@ func setup(m) -> void:
 ## The slim bar along the top of the screen.
 func _build_top_bar(root: Control) -> void:
 	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", _style(PARCHMENT, 0, Vector4(16, 8, 16, 8)))
+	top_bar = bar
+	bar.add_theme_stylebox_override("panel", _style(PARCHMENT, 0, Vector4(16, 8, 16, 6)))
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 4)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	date_label = Label.new()
@@ -252,14 +258,14 @@ func _build_top_bar(root: Control) -> void:
 		row.add_child(b)
 		speed_buttons.append(b)
 	row.add_child(_spacer(18))
-	for key in ["people", "mood", "silver", "food", "timber", "stone", "tools"]:
+	for key in ["people", "mood", "silver", "food"]:
 		var chip := Label.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_STOP  # so hovering shows its tooltip
 		chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(chip)
 		row.add_child(_spacer(14))
 		chips[key] = chip
-	stores_button = _small_button("Stores", func(): stores_panel.visible = not stores_panel.visible; _position_drop_panels())
+	stores_button = _small_button("Stores (G)", toggle_stores)
 	stores_button.toggle_mode = true
 	row.add_child(stores_button)
 	var gap := Control.new()
@@ -271,17 +277,51 @@ func _build_top_bar(root: Control) -> void:
 	var help := _small_button("Help (H)", toggle_help)
 	row.add_child(help)
 	row.add_child(_small_button("Menu", func(): menu_panel.visible = not menu_panel.visible))
-	bar.add_child(row)
+	rows.add_child(row)
+	bar.add_child(rows)
 	root.add_child(bar)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 0)
 
 
 ## Panels that open under the top bar: stores, warnings, help, menu.
 func _build_drop_panels(root: Control) -> void:
+	# Stores: every good by group, also those there are none of (Ibrahim: see exactly what I have).
 	stores_panel = PanelContainer.new()
-	stores_label = Label.new()
-	stores_label.add_theme_font_size_override("font_size", 14)
-	stores_panel.add_child(stores_label)
+	var stores_col := VBoxContainer.new()
+	var groups := HBoxContainer.new()
+	groups.add_theme_constant_override("separation", 28)
+	for group in Catalog.GROUPS:
+		var col := VBoxContainer.new()
+		var head := Label.new()
+		head.text = group.to_upper()
+		head.add_theme_font_size_override("font_size", 13)
+		head.add_theme_color_override("font_color", Color(0.45, 0.34, 0.22))
+		col.add_child(head)
+		var grid := GridContainer.new()
+		grid.columns = 3
+		grid.add_theme_constant_override("h_separation", 12)
+		grid.add_theme_constant_override("v_separation", 2)
+		for good in Catalog.GOODS:
+			if Catalog.GOODS[good].group != group:
+				continue
+			var cells := []
+			for k in 3:
+				var label := Label.new()
+				label.add_theme_font_size_override("font_size", 15)
+				label.mouse_filter = Control.MOUSE_FILTER_STOP  # tooltip: what the stores hold
+				if k > 0:
+					label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+					label.custom_minimum_size = Vector2(44 if k == 1 else 52, 0)
+				grid.add_child(label)
+				cells.append(label)
+			goods_labels[good] = cells
+		col.add_child(grid)
+		groups.add_child(col)
+	stores_col.add_child(groups)
+	stores_note = Label.new()
+	stores_note.add_theme_font_size_override("font_size", 13)
+	stores_col.add_child(stores_note)
+	stores_panel.add_child(stores_col)
 	stores_panel.visible = false
 	root.add_child(stores_panel)
 
@@ -306,7 +346,7 @@ func _build_drop_panels(root: Control) -> void:
 	help_panel.visible = false
 	root.add_child(help_panel)
 	help_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	help_panel.offset_top = BAR_HEIGHT + 10.0
+	help_panel.offset_top = bar_bottom + 10.0
 
 	menu_panel = PanelContainer.new()
 	var menu := VBoxContainer.new()
@@ -337,19 +377,30 @@ func _build_drop_panels(root: Control) -> void:
 	root.add_child(menu_panel)
 	menu_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	menu_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	menu_panel.offset_top = BAR_HEIGHT + 10.0
+	menu_panel.offset_top = bar_bottom + 10.0
 
 
-## Keeps the stores list under its button and the warnings centred under the bar.
+## Keeps everything that hangs under the top bar just below it (the goods row may wrap
+## onto a second line on a narrow window) and the warnings centred.
 func _position_drop_panels() -> void:
+	bar_bottom = top_bar.get_rect().end.y
+	for panel in [help_panel, menu_panel, orders_panel]:
+		panel.offset_top = bar_bottom + 10.0
 	stores_panel.reset_size()
-	stores_panel.position = Vector2(stores_button.get_global_rect().position.x - 12.0, BAR_HEIGHT + 6.0)
-	stores_panel.position.x = minf(stores_panel.position.x, _root.size.x - stores_panel.size.x - 16.0)
-	warn_panel.reset_size()
-	var top := BAR_HEIGHT + 6.0
+	stores_panel.position = Vector2(clampf(stores_button.get_global_rect().position.x - 12.0, 16.0, _root.size.x - stores_panel.size.x - 16.0), bar_bottom + 6.0)
+	var top := bar_bottom + 6.0
 	if stores_panel.visible:
-		top = stores_panel.position.y + stores_panel.size.y + 6.0
+		top = stores_panel.get_rect().end.y + 6.0
+	warn_panel.reset_size()
 	warn_panel.position = Vector2((_root.size.x - warn_panel.size.x) / 2.0, top)
+	toast_label.offset_top = bar_bottom + 70.0
+
+
+func toggle_stores() -> void:
+	stores_panel.visible = not stores_panel.visible
+	stores_button.set_pressed_no_signal(stores_panel.visible)
+	_update_top_bar()
+	_position_drop_panels()
 
 
 func toggle_help() -> void:
@@ -371,11 +422,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.physical_keycode == KEY_H:
 		toggle_help()
+	elif event.physical_keycode == KEY_G:
+		toggle_stores()
 	elif event.physical_keycode == KEY_ESCAPE:
 		help_panel.visible = false
 		menu_panel.visible = false
-		stores_panel.visible = false
-		stores_button.set_pressed_no_signal(false)
+		if stores_panel.visible:
+			toggle_stores()
 		if _page != "":
 			open_page(_page)
 	elif PAGE_KEYS.has(event.physical_keycode) and not main.rig.planning:
@@ -867,21 +920,26 @@ func _update_top_bar() -> void:
 	chips.food.text = "Food %d %s" % [food, _rate_text(food_rate)]
 	chips.food.tooltip_text = "\n".join(food_parts) + "\nStores hold %d of each" % eco.storage.food
 	chips.food.add_theme_color_override("font_color", INK if eco.needs.food >= 0.99 else RED_INK)
-	for good in ["timber", "stone", "tools"]:
-		chips[good].text = "%s %d %s" % [Catalog.GOODS[good].name, e.stock[good], _rate_text(eco.rates[good])]
-	chips.timber.tooltip_text = "Building and winter firewood"
-	chips.tools.tooltip_text = "One per worker; without tools people work at 75%"
 	date_label.text = "%s  -  %s" % [e.date_text(), Catalog.SEASON_WORK[e.season()]]
-	var lines := PackedStringArray()
-	for group in Catalog.GROUPS:
-		var parts := PackedStringArray()
-		for good in Catalog.GOODS:
-			if Catalog.GOODS[good].group == group and (e.stock[good] >= 0.5 or absf(eco.rates[good]) >= 0.05):
-				parts.append("%s %d %s" % [Catalog.GOODS[good].name, e.stock[good], _rate_text(eco.rates[good])])
-		if not parts.is_empty():
-			lines.append("%s:  %s" % [group, "   ".join(parts)])
-	lines.append("Stores hold: food %d, goods %d, arms %d of each" % [eco.storage.food, eco.storage.goods, eco.storage.arms])
-	stores_label.text = "\n".join(lines)
+	if not stores_panel.visible:
+		return
+	for good in goods_labels:
+		var cells: Array = goods_labels[good]
+		var have: float = e.stock[good]
+		var rate: float = eco.rates[good]
+		cells[0].text = Catalog.GOODS[good].name
+		cells[1].text = str(int(have))
+		cells[2].text = _rate_text(rate)
+		var store: String = Catalog.GOODS[good].store
+		var tip := "%s: %d (%s a day)\nThe %s stores hold up to %d" % [Catalog.GOODS[good].name, have,
+				_rate_text(rate) if _rate_text(rate) != "" else "no change", store, eco.storage_of(good)]
+		var short := rate < -0.05 and have < -rate * 10.0  # runs out within ten days
+		for label in cells:
+			label.modulate.a = 1.0 if have >= 0.5 or absf(rate) >= 0.05 else 0.4  # none: faded
+			label.add_theme_color_override("font_color", RED_INK if short else INK)
+			label.tooltip_text = tip
+	stores_note.text = "Stores hold up to: food %d, goods %d, arms %d of each.  Red = runs out within 10 days." % [
+			eco.storage.food, eco.storage.goods, eco.storage.arms]
 
 
 func _update_warnings() -> void:

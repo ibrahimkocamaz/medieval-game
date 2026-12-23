@@ -93,7 +93,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     road across a palisade or wall across a road makes a (wooden) gate; clay deposits by the river; soil
     fertility (field tool shows it; farms yield x fertility).
   - HUD (cleaned up 24 Dec, Ibrahim: "ui cleanup"): slim top bar = date + season work, speed, key numbers with
-    tooltips (people, happy, silver, food, timber, stone, tools), Stores dropdown, Planning / Help (H) / Menu.
+    tooltips (people, happy, silver, food), Stores (G) / Planning / Help (H) / Menu. Stores panel lists EVERY good
+    by group, also those at 0 (faded), with change per day (Ibrahim: see exactly what I have, under a menu).
     Warnings under the bar (first 2, "+N more"). Bottom-left buttons Jobs (J) / People (P) / Army (K) / Trade (T)
     open one page at a time. Menu: build instantly (testing), interface size, save, restart, New start. Orders list
     only when there are orders. Building picker grouped (Blueprints.CATEGORIES), tooltips say what a piece does.
