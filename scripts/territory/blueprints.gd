@@ -162,6 +162,16 @@ const ORDER := {
 	Territory.Plan.ZONE: ["training_yard", "archery_range", "market_square", "stockyard", "garden"],
 }
 
+## The building picker shows buildings by group (each building in one group).
+const CATEGORIES := {
+	"Homes": ["cottage", "house", "longhouse", "townhouse", "hall"],
+	"Food": ["granary", "windmill", "watermill", "bakery", "brewery", "forager_hut", "fisher_hut", "hunter"],
+	"Land": ["woodcutter", "forester", "quarry", "mine", "clay_pit"],
+	"Workshops": ["storehouse", "sawpit", "charcoal", "bloomery", "brick_kiln", "workshop", "tannery", "weaver", "tailor"],
+	"Military": ["barracks", "armoury", "weaponsmith", "bowyer", "carpenter", "armourer"],
+	"Town": ["well", "chapel", "church", "tavern"],
+}
+
 const DIRECTIONS := ["north", "east", "south", "west"]
 const DOOR_SIDES := {"N": Vector2i.UP, "E": Vector2i.RIGHT, "S": Vector2i.DOWN, "W": Vector2i.LEFT}
 

@@ -92,7 +92,12 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - MAP: road across water = wooden bridge (BridgeView, BRIDGE_COST); palisade = cheap timber wall (PalisadeView),
     road across a palisade or wall across a road makes a (wooden) gate; clay deposits by the river; soil
     fertility (field tool shows it; farms yield x fertility).
-  - HUD: tabs Jobs / People / Army / Trade (bottom left); top shows season, satisfaction, silver, stores by group.
+  - HUD (cleaned up 24 Dec, Ibrahim: "ui cleanup"): slim top bar = date + season work, speed, key numbers with
+    tooltips (people, happy, silver, food, timber, stone, tools), Stores dropdown, Planning / Help (H) / Menu.
+    Warnings under the bar (first 2, "+N more"). Bottom-left buttons Jobs (J) / People (P) / Army (K) / Trade (T)
+    open one page at a time. Menu: build instantly (testing), interface size, save, restart, New start. Orders list
+    only when there are orders. Building picker grouped (Blueprints.CATEGORIES), tooltips say what a piece does.
+    Esc closes panels.
 - Walls rise with scaffolding then get battlements; roads become dirt; fields get ploughed.
   Demolish tool (8): paint over built squares -> demolition order; workers tear down, 50% materials back.
   Cancelling a half-done demolition creates a "(repair)" order. Simple bobbing worker figures (Ibrahim: keep simple).

@@ -1,9 +1,21 @@
 extends CanvasLayer
-## On-screen interface: territory info, the planning toolbar, and the paper grain overlay.
+## On-screen interface, kept out of the way of the land:
+## - a slim bar along the top: date and speed, the key numbers (hover them for more), the
+##   Stores list, and the Planning, Help and Menu buttons,
+## - warnings just under it (the first two, or all of them when opened),
+## - Jobs / People / Army / Trade: buttons at the bottom left that open their page,
+## - the orders list on the right while there are orders,
+## - on the planning table: the toolbar, the piece picker (buildings by group) and hints.
+## Keys: H help, J jobs, P people, K army, T trade, Esc closes what is open.
 
 const GrainShader := preload("res://shaders/paper_grain.gdshader")
 const INK := Color(0.2, 0.15, 0.1)
+const RED_INK := Color(0.62, 0.13, 0.08)
 const PARCHMENT := Color(0.95, 0.91, 0.82, 0.94)
+const BAR_HEIGHT := 64.0  # where panels below the top bar start
+const PAGES := ["Jobs", "People", "Army", "Trade"]
+const PAGE_KEYS := {KEY_J: "Jobs", KEY_P: "People", KEY_K: "Army", KEY_T: "Trade"}
+const SHOWN_WARNINGS := 2
 
 var main
 var info: Label
@@ -14,26 +26,38 @@ var tool_buttons := {}
 var brush_label: Label
 var toast_label: Label
 var piece_panel: PanelContainer  # choose which gate / tower / building to place
+var piece_col: VBoxContainer
 var piece_row: HFlowContainer
+var category_row: HBoxContainer
 var _piece_tool := -1
+var _piece_category := ""
 var date_label: Label
+var chips := {}  # key number in the top bar -> Label
+var stores_button: Button
+var stores_panel: PanelContainer
 var stores_label: Label
-var people_label: Label
-var warning_label: Label
+var warn_panel: PanelContainer
+var warn_label: Label
+var warn_more: Button
+var _warn_open := false
+var help_panel: PanelContainer
+var menu_panel: PanelContainer
+var ui_size_label: Label
 var site_label: Label  # big efficiency readout beside the mouse while placing a workplace
 var speed_buttons: Array[Button] = []
 var orders_box: VBoxContainer
 var orders_scroll: ScrollContainer
-var orders_empty: Label
 var _order_rows: Array[Dictionary] = []  # {id, bar, status}
 var _toast_time := 0.0
 var _slow_timer := 0.0
+var dock: HBoxContainer  # Jobs / People / Army / Trade buttons
+var dock_buttons := {}
+var page_panel: PanelContainer
+var pages := {}  # page name -> its content
+var _page := ""  # the open page, "" = none
 var labour_box: VBoxContainer
-var labour_panel: PanelContainer  # the tabs: Jobs, People, Army, Trade
-var tabs: TabContainer
-var time_panel: PanelContainer
+var labour_scroll: ScrollContainer
 var orders_panel: PanelContainer
-var money_label: Label
 var _labour_rows := {}  # job -> {"count": Label, "status": Label}
 var _shown_jobs: Array = []
 var other_label: Label
@@ -47,9 +71,11 @@ var _army_rows := {}  # soldier type -> {"count", "status", "drill": [Button]}
 var army_label: Label
 var call_button: Button
 var trade_box: VBoxContainer
+var trade_scroll: ScrollContainer
 var trade_label: Label
 var _trade_rows := {}  # good -> Label
 var reset_dialog: ConfirmationDialog
+var _root: Control
 
 
 func setup(m) -> void:
@@ -59,6 +85,7 @@ func setup(m) -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = _make_theme()
 	add_child(root)
+	_root = root
 
 	var grain := ColorRect.new()
 	grain.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -68,73 +95,37 @@ func setup(m) -> void:
 	grain.material = grain_mat
 	root.add_child(grain)
 
-	var info_panel := PanelContainer.new()
-	info_panel.position = Vector2(16, 16)
-	var info_col := VBoxContainer.new()
-	info = Label.new()
-	info_col.add_child(info)
-	var reset := _small_button("New start (back to the starting lordship)", func(): reset_dialog.popup_centered())
-	reset.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	info_col.add_child(reset)
-	info_panel.add_child(info_col)
-	root.add_child(info_panel)
-	reset_dialog = ConfirmationDialog.new()
-	reset_dialog.title = "New start"
-	reset_dialog.dialog_text = "Start again from the starting lordship?\nEverything built since will be gone."
-	reset_dialog.ok_button_text = "Start again"
-	reset_dialog.confirmed.connect(main.reset_game)
-	root.add_child(reset_dialog)
+	_build_top_bar(root)
+	_build_drop_panels(root)
 
-	# Clock and speed, top centre.
-	time_panel = PanelContainer.new()
-	var time_box := VBoxContainer.new()
-	var time_row := HBoxContainer.new()
-	time_row.add_theme_constant_override("separation", 6)
-	date_label = Label.new()
-	date_label.custom_minimum_size = Vector2(200, 0)
-	date_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	time_row.add_child(date_label)
-	var speed_group := ButtonGroup.new()
-	var speed_names := ["Pause", "1x", "3x", "10x"]
-	for k in speed_names.size():
-		var b := _small_button(speed_names[k], main.set_speed.bind(k))
+	# Jobs / People / Army / Trade: a row of buttons, bottom left; the open page above it.
+	var corner := VBoxContainer.new()
+	corner.add_theme_constant_override("separation", 6)
+	page_panel = PanelContainer.new()
+	page_panel.visible = false
+	var page_box := VBoxContainer.new()
+	page_panel.add_child(page_box)
+	corner.add_child(page_panel)
+	var dock_panel := PanelContainer.new()
+	dock_panel.add_theme_stylebox_override("panel", _style(PARCHMENT, 6))
+	dock = HBoxContainer.new()
+	dock.add_theme_constant_override("separation", 6)
+	for name in PAGES:
+		var key: String = OS.get_keycode_string(PAGE_KEYS.find_key(name))
+		var b := _small_button("%s  (%s)" % [name, key], open_page.bind(name))
 		b.toggle_mode = true
-		b.button_group = speed_group
-		b.custom_minimum_size = Vector2(52, 32)
-		time_row.add_child(b)
-		speed_buttons.append(b)
-	time_box.add_child(time_row)
-	people_label = Label.new()
-	people_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	time_box.add_child(people_label)
-	money_label = Label.new()
-	money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	time_box.add_child(money_label)
-	stores_label = Label.new()
-	stores_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stores_label.add_theme_font_size_override("font_size", 14)
-	time_box.add_child(stores_label)
-	warning_label = Label.new()
-	warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	warning_label.add_theme_color_override("font_color", Color(0.65, 0.12, 0.08))
-	warning_label.visible = false
-	time_box.add_child(warning_label)
-
-	# Tabs, bottom left: Jobs, People, Army, Trade.
-	labour_panel = PanelContainer.new()
-	tabs = TabContainer.new()
-	tabs.custom_minimum_size = Vector2(620, 0)
-	labour_panel.add_child(tabs)
-	root.add_child(labour_panel)
-	_build_jobs_tab()
-	_build_people_tab()
-	_build_army_tab()
-	_build_trade_tab()
-	labour_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	labour_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN  # grows upwards
-	time_panel.add_child(time_box)
-	root.add_child(time_panel)
-	time_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
+		dock.add_child(b)
+		dock_buttons[name] = b
+	dock_panel.add_child(dock)
+	corner.add_child(dock_panel)
+	root.add_child(corner)
+	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN  # the page opens upwards
+	for builder in [_build_jobs_tab, _build_people_tab, _build_army_tab, _build_trade_tab]:
+		builder.call()
+	for name in PAGES:
+		page_box.add_child(pages[name])
+		pages[name].visible = false
 
 	# Orders list, right side: workers build the top order first.
 	orders_panel = PanelContainer.new()
@@ -142,12 +133,6 @@ func setup(m) -> void:
 	var title := Label.new()
 	title.text = "ORDERS  (top is built first)"
 	orders_col.add_child(title)
-	var instant := CheckButton.new()
-	instant.text = "Build instantly (testing)"
-	instant.focus_mode = Control.FOCUS_NONE
-	instant.button_pressed = main.construction.instant
-	instant.toggled.connect(main.set_instant_build)
-	orders_col.add_child(instant)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(380, 0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -156,21 +141,11 @@ func setup(m) -> void:
 	orders_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(orders_box)
 	orders_col.add_child(scroll)
-	orders_empty = Label.new()
-	orders_empty.text = "No orders yet.\nOpen the planning table (Tab)\nand draw what you want built."
-	orders_empty.add_theme_font_size_override("font_size", 13)
-	orders_col.add_child(orders_empty)
 	orders_panel.add_child(orders_col)
 	root.add_child(orders_panel)
 	orders_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	orders_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN  # widen to the left, never off-screen
-	orders_panel.offset_top += 52
-
-	mode_button = Button.new()
-	mode_button.focus_mode = Control.FOCUS_NONE
-	mode_button.pressed.connect(main.toggle_planning)
-	root.add_child(mode_button)
-	mode_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	orders_panel.offset_top = BAR_HEIGHT + 10.0
 
 	toolbar = PanelContainer.new()
 	var column := VBoxContainer.new()
@@ -209,13 +184,18 @@ func setup(m) -> void:
 	root.add_child(toolbar)
 	toolbar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 16)
 
-	# Piece picker, shown above the toolbar for the Gate, Tower and Building tools.
+	# Piece picker, above the toolbar for the Gate, Tower, Building, Pasture and Zone tools.
 	piece_panel = PanelContainer.new()
+	piece_col = VBoxContainer.new()
+	category_row = HBoxContainer.new()
+	category_row.add_theme_constant_override("separation", 4)
+	piece_col.add_child(category_row)
 	piece_row = HFlowContainer.new()
-	piece_row.custom_minimum_size = Vector2(960, 0)  # wraps onto a second row when there are many pieces
+	piece_row.custom_minimum_size = Vector2(900, 0)
 	piece_row.add_theme_constant_override("h_separation", 6)
 	piece_row.add_theme_constant_override("v_separation", 6)
-	piece_panel.add_child(piece_row)
+	piece_col.add_child(piece_row)
+	piece_panel.add_child(piece_col)
 	piece_panel.visible = false
 	root.add_child(piece_panel)
 	main.build_mode.blueprint_changed.connect(_refresh_pieces)
@@ -233,8 +213,16 @@ func setup(m) -> void:
 	toast_label.add_theme_color_override("font_outline_color", PARCHMENT)
 	toast_label.add_theme_constant_override("outline_size", 8)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(toast_label)
-	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 170)
+	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, BAR_HEIGHT + 90.0)
+
+	reset_dialog = ConfirmationDialog.new()
+	reset_dialog.title = "New start"
+	reset_dialog.dialog_text = "Start again from the starting lordship?\nEverything built since will be gone."
+	reset_dialog.ok_button_text = "Start again"
+	reset_dialog.confirmed.connect(main.reset_game)
+	root.add_child(reset_dialog)
 
 	main.build_mode.tool_changed.connect(func(_t): refresh())
 	main.build_mode.brush_changed.connect(func(_s): refresh())
@@ -244,17 +232,187 @@ func setup(m) -> void:
 	refresh()
 
 
+## The slim bar along the top of the screen.
+func _build_top_bar(root: Control) -> void:
+	var bar := PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", _style(PARCHMENT, 0, Vector4(16, 8, 16, 8)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	date_label = Label.new()
+	date_label.custom_minimum_size = Vector2(250, 0)
+	date_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(date_label)
+	var speed_group := ButtonGroup.new()
+	var speed_names := ["Pause", "1x", "3x", "10x"]
+	for k in speed_names.size():
+		var b := _small_button(speed_names[k], main.set_speed.bind(k))
+		b.toggle_mode = true
+		b.button_group = speed_group
+		b.custom_minimum_size = Vector2(50, 34)
+		row.add_child(b)
+		speed_buttons.append(b)
+	row.add_child(_spacer(18))
+	for key in ["people", "mood", "silver", "food", "timber", "stone", "tools"]:
+		var chip := Label.new()
+		chip.mouse_filter = Control.MOUSE_FILTER_STOP  # so hovering shows its tooltip
+		chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(chip)
+		row.add_child(_spacer(14))
+		chips[key] = chip
+	stores_button = _small_button("Stores", func(): stores_panel.visible = not stores_panel.visible; _position_drop_panels())
+	stores_button.toggle_mode = true
+	row.add_child(stores_button)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	mode_button = _small_button("Planning table (Tab)", main.toggle_planning)
+	row.add_child(mode_button)
+	var help := _small_button("Help (H)", toggle_help)
+	row.add_child(help)
+	row.add_child(_small_button("Menu", func(): menu_panel.visible = not menu_panel.visible))
+	bar.add_child(row)
+	root.add_child(bar)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 0)
+
+
+## Panels that open under the top bar: stores, warnings, help, menu.
+func _build_drop_panels(root: Control) -> void:
+	stores_panel = PanelContainer.new()
+	stores_label = Label.new()
+	stores_label.add_theme_font_size_override("font_size", 14)
+	stores_panel.add_child(stores_label)
+	stores_panel.visible = false
+	root.add_child(stores_panel)
+
+	warn_panel = PanelContainer.new()
+	warn_panel.add_theme_stylebox_override("panel", _style(Color(0.97, 0.9, 0.84, 0.95), 6, Vector4(12, 6, 12, 6), RED_INK))
+	var warn_row := HBoxContainer.new()
+	warn_label = Label.new()
+	warn_label.add_theme_color_override("font_color", RED_INK)
+	warn_label.add_theme_font_size_override("font_size", 15)
+	warn_row.add_child(warn_label)
+	warn_more = _small_button("more", func(): _warn_open = not _warn_open; _update_warnings())
+	warn_more.add_theme_font_size_override("font_size", 13)
+	warn_more.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	warn_row.add_child(warn_more)
+	warn_panel.add_child(warn_row)
+	warn_panel.visible = false
+	root.add_child(warn_panel)
+
+	help_panel = PanelContainer.new()
+	info = Label.new()
+	help_panel.add_child(info)
+	help_panel.visible = false
+	root.add_child(help_panel)
+	help_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	help_panel.offset_top = BAR_HEIGHT + 10.0
+
+	menu_panel = PanelContainer.new()
+	var menu := VBoxContainer.new()
+	var instant := CheckButton.new()
+	instant.text = "Build instantly (testing)"
+	instant.focus_mode = Control.FOCUS_NONE
+	instant.button_pressed = main.construction.instant
+	instant.toggled.connect(main.set_instant_build)
+	menu.add_child(instant)
+	var size_row := HBoxContainer.new()
+	var size_name := Label.new()
+	size_name.text = "Interface size"
+	size_name.custom_minimum_size = Vector2(150, 0)
+	size_row.add_child(size_name)
+	size_row.add_child(_small_button("-", func(): main.set_ui_scale(main.ui_scale - 0.1)))
+	ui_size_label = Label.new()
+	ui_size_label.custom_minimum_size = Vector2(60, 0)
+	ui_size_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	size_row.add_child(ui_size_label)
+	size_row.add_child(_small_button("+", func(): main.set_ui_scale(main.ui_scale + 0.1)))
+	menu.add_child(size_row)
+	menu.add_child(_small_button("Save now (Ctrl+S)", func(): main.save_game(); toast("Territory saved")))
+	menu.add_child(_small_button("Restart with new code (Ctrl+R)", main.restart_game))
+	menu.add_child(HSeparator.new())
+	menu.add_child(_small_button("New start (back to the starting lordship)", func(): reset_dialog.popup_centered()))
+	menu_panel.add_child(menu)
+	menu_panel.visible = false
+	root.add_child(menu_panel)
+	menu_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	menu_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	menu_panel.offset_top = BAR_HEIGHT + 10.0
+
+
+## Keeps the stores list under its button and the warnings centred under the bar.
+func _position_drop_panels() -> void:
+	stores_panel.reset_size()
+	stores_panel.position = Vector2(stores_button.get_global_rect().position.x - 12.0, BAR_HEIGHT + 6.0)
+	stores_panel.position.x = minf(stores_panel.position.x, _root.size.x - stores_panel.size.x - 16.0)
+	warn_panel.reset_size()
+	var top := BAR_HEIGHT + 6.0
+	if stores_panel.visible:
+		top = stores_panel.position.y + stores_panel.size.y + 6.0
+	warn_panel.position = Vector2((_root.size.x - warn_panel.size.x) / 2.0, top)
+
+
+func toggle_help() -> void:
+	help_panel.visible = not help_panel.visible
+
+
+## Opens a page (Jobs, People, Army, Trade) at the bottom left, or closes it if it is open.
+func open_page(name: String) -> void:
+	_page = "" if _page == name else name
+	for n in PAGES:
+		pages[n].visible = n == _page
+		dock_buttons[n].set_pressed_no_signal(n == _page)
+	page_panel.visible = _page != ""
+	page_panel.reset_size()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo) or event.is_command_or_control_pressed():
+		return
+	if event.physical_keycode == KEY_H:
+		toggle_help()
+	elif event.physical_keycode == KEY_ESCAPE:
+		help_panel.visible = false
+		menu_panel.visible = false
+		stores_panel.visible = false
+		stores_button.set_pressed_no_signal(false)
+		if _page != "":
+			open_page(_page)
+	elif PAGE_KEYS.has(event.physical_keycode) and not main.rig.planning:
+		open_page(PAGE_KEYS[event.physical_keycode])
+
+
+## The groups the building picker shows, and the group a building is in.
+func _category_of(key: String) -> String:
+	for c in Blueprints.CATEGORIES:
+		if key in Blueprints.CATEGORIES[c]:
+			return c
+	return Blueprints.CATEGORIES.keys()[0]
+
+
 func _refresh_pieces() -> void:
 	var bm = main.build_mode
 	piece_panel.visible = main.rig.planning and bm.picks_piece()
 	if not piece_panel.visible:
 		return
-	if _piece_tool != bm.tool:
+	var plan: int = bm.TOOL_PLANS[bm.tool]
+	var category := _category_of(bm.current_blueprint()) if plan == Territory.Plan.BUILDING else ""
+	if _piece_tool != bm.tool or _piece_category != category:
 		_piece_tool = bm.tool
-		for child in piece_row.get_children():
+		_piece_category = category
+		for child in category_row.get_children() + piece_row.get_children():
 			child.queue_free()
+		category_row.visible = plan == Territory.Plan.BUILDING
+		if category_row.visible:
+			for c in Blueprints.CATEGORIES:
+				var cb := _small_button(c, bm.set_blueprint.bind(Blueprints.CATEGORIES[c][0]))
+				cb.toggle_mode = true
+				cb.set_pressed_no_signal(c == category)
+				cb.add_theme_font_size_override("font_size", 14)
+				category_row.add_child(cb)
 		if bm.placing():
 			var rotate := _small_button("Rotate (R)", func(): bm.rotation = (bm.rotation + 1) % 4; bm.blueprint_changed.emit())
+			rotate.add_theme_font_size_override("font_size", 13)
 			piece_row.add_child(rotate)
 			piece_row.add_child(VSeparator.new())
 		else:
@@ -262,7 +420,8 @@ func _refresh_pieces() -> void:
 			note.text = "Animals:" if bm.tool == bm.Tool.PASTURE else "Zone:"
 			piece_row.add_child(note)
 		var group := ButtonGroup.new()
-		for key in Blueprints.ORDER[bm.TOOL_PLANS[bm.tool]]:
+		var keys: Array = Blueprints.CATEGORIES[category] if category != "" else Blueprints.ORDER[plan]
+		for key in keys:
 			var s := Blueprints.size(key, 0)
 			var piece: Dictionary = Blueprints.CATALOG[key]
 			var text := "%s  %dx%d" % [piece.name, s.x, s.y]
@@ -276,6 +435,7 @@ func _refresh_pieces() -> void:
 			b.toggle_mode = true
 			b.button_group = group
 			b.set_meta("key", key)
+			b.tooltip_text = _piece_tooltip(key)
 			piece_row.add_child(b)
 	for b in piece_row.get_children():
 		if b.has_meta("key"):
@@ -284,15 +444,31 @@ func _refresh_pieces() -> void:
 	piece_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 112)
 
 
-## Change per day, kept short: "+29", "-3.5", or "" when nothing changes.
-## On narrower screens the orders panel would cover the end of the top panel: move it below.
-func _keep_orders_clear() -> void:
-	var top := 68.0
-	var t := time_panel.get_rect()
-	if orders_panel.get_rect().position.x < t.end.x + 8.0:
-		top = t.end.y + 10.0
-	orders_panel.offset_top = top
-	orders_panel.offset_bottom = top + orders_panel.size.y
+## What a piece does, for its button's tooltip.
+func _piece_tooltip(key: String) -> String:
+	var piece: Dictionary = Blueprints.CATALOG[key]
+	var parts := PackedStringArray()
+	if piece.has("homes"):
+		parts.append("Homes for %d" % piece.homes)
+	var job: String = piece.get("work", {}).get("job", "")
+	if job != "":
+		var info: Dictionary = Catalog.JOBS[job]
+		var line := "%s: %s" % [info.name, "%d places" % piece.work.slots if piece.work.has("slots") else "1 per %d squares" % piece.per]
+		if info.has("in"):
+			line += ", " + " + ".join(PackedStringArray(info["in"].keys().map(Catalog.good_name))) + " ->"
+		if info.has("out"):
+			line += " " + " + ".join(PackedStringArray(info.out.keys().map(Catalog.good_name)))
+		parts.append(line)
+	for kind in piece.get("storage", {}):
+		parts.append("Stores %d %s" % [piece.storage[kind], kind])
+	for kind in piece.get("serves", {}):
+		parts.append("%s for %d people" % [kind.capitalize(), piece.serves[kind]])
+	if piece.has("soldiers"):
+		parts.append("Places for %d soldiers" % piece.soldiers)
+	var need := Blueprints.site_need(key)
+	if need != "":
+		parts.append("Needs %s nearby" % need)
+	return "\n".join(parts)
 
 
 func _rate_text(per_day: float) -> String:
@@ -301,28 +477,48 @@ func _rate_text(per_day: float) -> String:
 	return ("%+.0f" if absf(per_day) >= 10.0 else "%+.1f") % per_day
 
 
+func _spacer(width: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(width, 0)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+
+func _style(color: Color, radius: int, margins := Vector4(12, 12, 12, 12), border := Color(0.35, 0.27, 0.2)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = color
+	sb.border_color = border
+	sb.set_border_width_all(2 if radius > 0 else 0)
+	sb.border_width_bottom = 2
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = margins.x
+	sb.content_margin_top = margins.y
+	sb.content_margin_right = margins.z
+	sb.content_margin_bottom = margins.w
+	return sb
+
+
 # --- Jobs tab -------------------------------------------------------------------------
 
 func _build_jobs_tab() -> void:
 	var col := VBoxContainer.new()
-	col.name = "Jobs"
+	pages["Jobs"] = col
 	var note := Label.new()
 	note.text = "How many villagers do what. - / + by 1 (Shift: 5), All = every place. Jobs appear when you build their workplace."
 	note.add_theme_font_size_override("font_size", 12)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.custom_minimum_size = Vector2(600, 0)
 	col.add_child(note)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(600, 300)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	labour_scroll = ScrollContainer.new()
+	labour_scroll.custom_minimum_size = Vector2(620, 0)
+	labour_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	labour_box = VBoxContainer.new()
 	labour_box.add_theme_constant_override("separation", 2)
-	scroll.add_child(labour_box)
-	col.add_child(scroll)
+	labour_scroll.add_child(labour_box)
+	col.add_child(labour_scroll)
 	other_label = Label.new()
 	other_label.add_theme_font_size_override("font_size", 13)
 	col.add_child(other_label)
-	tabs.add_child(col)
 
 
 ## The jobs worth showing: those with places, or people chosen for them (soldiers are on the Army tab).
@@ -355,6 +551,8 @@ func _rebuild_labour() -> void:
 		row.add_child(status)
 		labour_box.add_child(row)
 		_labour_rows[job] = {"count": count, "status": status}
+	labour_scroll.custom_minimum_size.y = mini(_shown_jobs.size() * 40, 400)  # as tall as its rows, up to a limit
+	page_panel.reset_size()
 	_update_labour()
 
 
@@ -405,7 +603,7 @@ func _update_labour() -> void:
 
 func _build_people_tab() -> void:
 	people_tab = VBoxContainer.new()
-	people_tab.name = "People"
+	pages["People"] = people_tab
 	population_label = Label.new()
 	people_tab.add_child(population_label)
 	mood_label = Label.new()
@@ -437,7 +635,6 @@ func _build_people_tab() -> void:
 		tax_row.add_child(b)
 		tax_buttons.append(b)
 	people_tab.add_child(tax_row)
-	tabs.add_child(people_tab)
 
 
 func _update_people() -> void:
@@ -461,7 +658,7 @@ func _update_people() -> void:
 
 func _build_army_tab() -> void:
 	army_box = VBoxContainer.new()
-	army_box.name = "Army"
+	pages["Army"] = army_box
 	var note := Label.new()
 	note.text = "Retinue: full-time, paid soldiers (places: manor %d + barracks). Levy: villagers who keep their job and fight when called." % Economy.MANOR_SOLDIERS
 	note.add_theme_font_size_override("font_size", 12)
@@ -503,7 +700,6 @@ func _build_army_tab() -> void:
 	army_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	army_label.custom_minimum_size = Vector2(600, 0)
 	army_box.add_child(army_label)
-	tabs.add_child(army_box)
 
 
 func _change_soldiers(type: String, step: int) -> void:
@@ -553,17 +749,17 @@ func _update_army() -> void:
 
 func _build_trade_tab() -> void:
 	var col := VBoxContainer.new()
-	col.name = "Trade"
+	pages["Trade"] = col
 	trade_label = Label.new()
 	trade_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	trade_label.custom_minimum_size = Vector2(600, 0)
 	col.add_child(trade_label)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(600, 300)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	trade_scroll = ScrollContainer.new()
+	trade_scroll.custom_minimum_size = Vector2(600, 360)
+	trade_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	trade_box = VBoxContainer.new()
-	scroll.add_child(trade_box)
-	col.add_child(scroll)
+	trade_scroll.add_child(trade_box)
+	col.add_child(trade_scroll)
 	for good in Catalog.GOODS:
 		var row := HBoxContainer.new()
 		var label := Label.new()
@@ -574,7 +770,6 @@ func _build_trade_tab() -> void:
 		row.add_child(_small_button("Sell 10", _trade.bind(good, -10.0)))
 		trade_box.add_child(row)
 		_trade_rows[good] = label
-	tabs.add_child(col)
 
 
 func _trade(good: String, amount: float) -> void:
@@ -596,7 +791,7 @@ func _update_trade() -> void:
 				Economy.MERCHANT_DAYS, Estate.DAYS_PER_SEASON - int(e.day) % Estate.DAYS_PER_SEASON]
 	else:
 		trade_label.text = "No merchants: make a market square (Zone tool) that a path joins to the old road leaving the map."
-	trade_box.visible = here
+	trade_scroll.visible = here
 	for good in _trade_rows:
 		_trade_rows[good].text = "%s: have %d   buy %.1f   sell %.1f" % [Catalog.good_name(good), int(e.stock[good]),
 				eco.buy_price(good), eco.sell_price(good)]
@@ -623,29 +818,79 @@ func refresh() -> void:
 	var planning: bool = main.rig.planning
 	var lines := PackedStringArray()
 	lines.append("YOUR TERRITORY   %d m x %d m" % [t.world_size(), t.world_size()])
-	lines.append("Planning table" if planning else "Looking over your land")
 	lines.append("")
 	if planning:
 		lines.append("Left drag: draw    Right drag: erase")
 		lines.append("Walls, palisades, roads: drag a line (bends the way you move first)")
 		lines.append("A road across water is a bridge; across a wall, a gate")
 		lines.append("Middle drag / WASD: move map    Scroll, pinch or - +: zoom")
-		lines.append("[ ]: brush size    Ctrl+Z: undo")
+		lines.append("[ ]: brush size    R: rotate    Ctrl+Z: undo")
 	else:
 		lines.append("WASD: move    Q/E or right drag: rotate")
 		lines.append("Scroll, pinch or - +: zoom    R/F: tilt")
-	lines.append("Space: pause / resume    Ctrl + / -: interface size    Ctrl+R: restart (loads new code)")
-	lines.append("Tab: %s" % ("back to the land" if planning else "open the planning table"))
+		lines.append("J: jobs    P: people    K: army    T: trade")
+	lines.append("Space: pause / resume    Ctrl+S: save    Ctrl+R: restart with new code")
+	lines.append("Tab: %s    H: this help    Esc: close panels" % ("back to the land" if planning else "the planning table"))
 	info.text = "\n".join(lines)
-	mode_button.text = "Leave planning table  (Tab)" if planning else "Planning table  (Tab)"
-	mode_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	mode_button.text = "Back to the land (Tab)" if planning else "Planning table (Tab)"
 	toolbar.visible = planning
-	labour_panel.visible = not planning  # the planning table needs the room
+	dock.get_parent().get_parent().visible = not planning  # the planning table needs the room
+	orders_panel.visible = not t.projects.is_empty()
+	ui_size_label.text = "%d%%" % roundi(main.ui_scale * 100.0)
 	_refresh_pieces()
 	var bm = main.build_mode
 	tool_buttons[bm.tool].button_pressed = true
 	brush_label.text = "Brush %d" % bm.brush
 	speed_buttons[main.estate.speed_index].button_pressed = true
+
+
+## The key numbers in the top bar; hovering one tells more.
+func _update_top_bar() -> void:
+	var e: Estate = main.estate
+	var eco: Economy = main.economy
+	var food := 0.0
+	var food_rate := 0.0
+	var food_parts := PackedStringArray()
+	for good in Catalog.GOODS:
+		if Catalog.GOODS[good].get("eat", false):
+			food += e.stock[good]
+			food_rate += eco.rates[good]
+			if e.stock[good] >= 0.5:
+				food_parts.append("%s %d %s" % [Catalog.GOODS[good].name, e.stock[good], _rate_text(eco.rates[good])])
+	chips.people.text = "People %d / %d" % [e.people(), eco.homes]
+	chips.people.tooltip_text = "%d children, %d adults, %d elders\n%d homes" % [int(e.children), e.adults(), int(e.elders), eco.homes]
+	chips.mood.text = "Happy %d%%" % roundi(e.satisfaction)
+	chips.mood.tooltip_text = "Satisfaction, heading to %d%%.\nAbove 50%% families move in, below 35%% people leave.\nSee People (P)." % roundi(eco.mood)
+	chips.mood.add_theme_color_override("font_color", INK if e.satisfaction >= 35.0 else RED_INK)
+	chips.silver.text = "Silver %d %s" % [e.silver, _rate_text(eco.silver_rate)]
+	chips.silver.tooltip_text = "Tax %s; soldiers' wages %.1f a day" % [Estate.TAX_NAMES[e.tax].to_lower(), eco.military.wages(eco)]
+	chips.food.text = "Food %d %s" % [food, _rate_text(food_rate)]
+	chips.food.tooltip_text = "\n".join(food_parts) + "\nStores hold %d of each" % eco.storage.food
+	chips.food.add_theme_color_override("font_color", INK if eco.needs.food >= 0.99 else RED_INK)
+	for good in ["timber", "stone", "tools"]:
+		chips[good].text = "%s %d %s" % [Catalog.GOODS[good].name, e.stock[good], _rate_text(eco.rates[good])]
+	chips.timber.tooltip_text = "Building and winter firewood"
+	chips.tools.tooltip_text = "One per worker; without tools people work at 75%"
+	date_label.text = "%s  -  %s" % [e.date_text(), Catalog.SEASON_WORK[e.season()]]
+	var lines := PackedStringArray()
+	for group in Catalog.GROUPS:
+		var parts := PackedStringArray()
+		for good in Catalog.GOODS:
+			if Catalog.GOODS[good].group == group and (e.stock[good] >= 0.5 or absf(eco.rates[good]) >= 0.05):
+				parts.append("%s %d %s" % [Catalog.GOODS[good].name, e.stock[good], _rate_text(eco.rates[good])])
+		if not parts.is_empty():
+			lines.append("%s:  %s" % [group, "   ".join(parts)])
+	lines.append("Stores hold: food %d, goods %d, arms %d of each" % [eco.storage.food, eco.storage.goods, eco.storage.arms])
+	stores_label.text = "\n".join(lines)
+
+
+func _update_warnings() -> void:
+	var warnings: PackedStringArray = main.economy.warnings()
+	warn_panel.visible = not warnings.is_empty()
+	var shown := warnings if _warn_open else warnings.slice(0, SHOWN_WARNINGS)
+	warn_label.text = "\n".join(shown)
+	warn_more.visible = warnings.size() > SHOWN_WARNINGS
+	warn_more.text = "less" if _warn_open else "+%d more" % (warnings.size() - SHOWN_WARNINGS)
 
 
 func _rebuild_orders() -> void:
@@ -681,8 +926,8 @@ func _rebuild_orders() -> void:
 		row.add_child(_small_button("X", main.territory.cancel_project.bind(p.id)))
 		orders_box.add_child(row)
 		_order_rows.append({"project": p, "bar": bar, "status": status})
-	orders_empty.visible = t.projects.is_empty()
 	orders_scroll.custom_minimum_size.y = mini(t.projects.size() * 46, 420)
+	orders_panel.visible = not t.projects.is_empty()
 	_update_orders()
 
 
@@ -702,33 +947,16 @@ func _update_orders() -> void:
 func _process(delta: float) -> void:
 	if main == null:
 		return
-	var e: Estate = main.estate
-	date_label.text = e.date_text()
 	_slow_timer -= delta
 	if _slow_timer <= 0.0:
 		_slow_timer = 0.25
-		var eco: Economy = main.economy
-		people_label.text = "People %d (%d adults) / %d homes     Satisfaction %d%%     %s: %s" % [
-				e.people(), e.adults(), eco.homes, roundi(e.satisfaction), e.season_name(), Catalog.SEASON_WORK[e.season()]]
-		money_label.text = "Silver %d %s     Stores hold: food %d, goods %d, arms %d each" % [
-				e.silver, _rate_text(eco.silver_rate), eco.storage.food, eco.storage.goods, eco.storage.arms]
-		var lines := PackedStringArray()
-		for group in Catalog.GROUPS:
-			var parts := PackedStringArray()
-			for good in Catalog.GOODS:
-				if Catalog.GOODS[good].group == group and (e.stock[good] >= 0.5 or absf(eco.rates[good]) >= 0.05):
-					parts.append("%s %d %s" % [Catalog.GOODS[good].name, e.stock[good], _rate_text(eco.rates[good])])
-			if not parts.is_empty():
-				lines.append("%s:  %s" % [group, "   ".join(parts)])
-		stores_label.text = "\n".join(lines)
-		var warnings := eco.warnings()
-		warning_label.text = "\n".join(warnings)
-		warning_label.visible = not warnings.is_empty()
+		_update_top_bar()
+		_update_warnings()
+		_position_drop_panels()
 		_update_labour()
 		_update_people()
 		_update_army()
 		_update_trade()
-		_keep_orders_clear()
 		_update_orders()
 		refresh()  # keep the built / planned counts current while workers build
 	var bm_site = main.build_mode
