@@ -166,6 +166,12 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   "valley" preset (muted colours, shore foam). TerrainView._water_mesh: one quad per square over water + 1 square
   margin, world space, at water_level (their waves are computed in world space). Old flat-plane water.gdshader is the
   fallback. Cost: small (51-55 FPS over the river in the test).
+- WALKING LOOKS (Ibrahim 25 Dec: "walk animations are funny, animals float"): measured with foot-bone tracking.
+  Villagers: Walk clip is made for 0.975 m/s (feet planted); they walked 3 m/s -> now WALK_SPEED 1.3 (x road/field
+  cost factor) and the clip plays at pace / 0.975 (VillagerView). Animals: the pack's sheep/pigs have no walk and
+  the cow's walk holds its legs still for half the loop, so PastureView walks them itself (_walk_legs): hip swing
+  SWING, knee lift KNEE on the forward swing, four-beat order, rhythm from leg length and PACE; idle when grazing.
+  Planted-foot slide now ~0.08 m/s (animals), ~0.24 (villagers, turns/stops), was 0.3-2 m/s.
 - Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
 - Still procedural: palisade, bridges, zones.
 

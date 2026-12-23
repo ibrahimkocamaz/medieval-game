@@ -3,15 +3,24 @@ extends Node3D
 ## (touching pasture squares are one pasture, so merged rectangles share one fence), a
 ## gate on the side nearest the manor, and the animals of each barn grazing inside.
 ## The barns themselves are ordinary buildings (StructureView); their walls close the fence.
-## Animals are Quaternius' Farm Animals (CC0, assets/quaternius_animals), animated: cattle
-## walk, sheep and pigs idle; without the models, simple shapes.
+## Animals are Quaternius' Farm Animals (CC0, assets/quaternius_animals): their own idle while
+## grazing; when they move, a walk made here (the pack's sheep and pigs have none, and the cow's
+## legs stand still for half of its walk, so it slides): each leg swings from the hip, the knee
+## lifts on the way forward, the four legs step in a walking order, and the rhythm follows the
+## leg length and the pace so the hooves stay planted. Without the models, simple shapes.
 
 const PropShader := preload("res://shaders/prop.gdshader")
 const WOOD := Color(0.44, 0.32, 0.2)
 const POST_HEIGHT := 1.3
 const RAIL_HEIGHTS := [0.55, 1.05]
 ## How each kind of animal moves (metres per second at 1x) and how long it grazes in one place.
-const PACE := {"sheep": 0.6, "cattle": 0.5, "pigs": 0.7}
+const PACE := {"sheep": 0.5, "cattle": 0.5, "pigs": 0.45}
+## The walk: legs (upper bone, lower bone) and where each is in the step cycle (a four-beat
+## walk: back left, front left, back right, front right).
+const LEGS := [["BackUpLeg.L", "BackLowLeg.L", 0.0], ["FrontUpLeg.L", "FrontLowLeg.L", 0.25],
+		["BackUpLeg.R", "BackLowLeg.R", 0.5], ["FrontUpLeg.R", "FrontLowLeg.R", 0.75]]
+const SWING := 0.38  # radians each leg swings either way from the hip
+const KNEE := 0.7  # radians the knee bends at the top of the forward swing
 const GRAZE := Vector2(4.0, 12.0)
 const ANIMAL_PATH := "res://assets/quaternius_animals/"
 ## Kit model per animal and its scale to real size (the models are about 4-5x too big).
@@ -58,10 +67,12 @@ func _animal_node(kind: String) -> Node3D:
 		holder.add_child(model)
 		var anim: AnimationPlayer = model.find_child("AnimationPlayer", true, false)
 		if anim:
-			for n in ["Armature|Idle", "Armature|Walk"]:
-				if anim.has_animation(n):
-					anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+			if anim.has_animation("Armature|Idle"):
+				anim.get_animation("Armature|Idle").loop_mode = Animation.LOOP_LINEAR
+			_setup_legs(holder, model)
 			holder.set_meta("anim", anim)
+			holder.set_meta("kind", kind)
+			anim.play("Armature|Idle")
 			anim.seek(randf() * 2.0)
 	else:
 		var mi := MeshInstance3D.new()
@@ -69,6 +80,64 @@ func _animal_node(kind: String) -> Node3D:
 		holder.add_child(mi)
 	add_child(holder)
 	return holder
+
+
+## For the walk: each leg's bones, its rest pose, the axis it swings about (across the body)
+## with the sign that moves the hoof forward, and the leg length (for the rhythm).
+func _setup_legs(holder: Node3D, model: Node3D) -> void:
+	var sk: Skeleton3D = model.find_child("Skeleton3D", true, false)
+	if sk == null:
+		return
+	var to_model: Transform3D = model.global_transform.affine_inverse() * sk.global_transform if model.is_inside_tree() else _path_xform(model, sk)
+	var across: Vector3 = (to_model.basis.inverse() * Vector3.RIGHT).normalized()  # skeleton space
+	var forward: Vector3 = (to_model.basis.inverse() * Vector3.BACK).normalized()  # models face +z
+	var legs := []
+	var length := 0.0
+	for leg in LEGS:
+		var up := sk.find_bone(leg[0])
+		var low := sk.find_bone(leg[1])
+		var end := sk.find_bone(leg[1] + "_end")
+		if up < 0 or low < 0 or end < 0:
+			return
+		var hip := sk.get_bone_global_rest(up).origin
+		var hoof := sk.get_bone_global_rest(end).origin
+		var forward_turn := (Basis(across, 0.1) * (hoof - hip)).dot(forward) > (hoof - hip).dot(forward)
+		legs.append({"up": up, "low": low, "phase": leg[2], "sign": 1.0 if forward_turn else -1.0})
+		length = maxf(length, (to_model.basis * (hoof - hip)).length())
+	holder.set_meta("legs", legs)
+	holder.set_meta("skeleton", sk)
+	holder.set_meta("across", across)
+	holder.set_meta("leg_length", length * model.scale.y)
+
+
+func _path_xform(from: Node3D, to: Node3D) -> Transform3D:
+	var xf := Transform3D()
+	var n: Node = to
+	while n != from and n is Node3D:
+		xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
+
+
+## One frame of the walk: the cycle advances so far that the hooves keep pace with the ground
+## (a hoof sweeps back 2 x leg x sin(swing) in half a cycle while on the ground).
+func _walk_legs(a: Dictionary, holder: Node3D, pace: float, dt: float) -> void:
+	var sk: Skeleton3D = holder.get_meta("skeleton")
+	var across: Vector3 = holder.get_meta("across")
+	var reach: float = 2.0 * holder.get_meta("leg_length") * sin(SWING)
+	a.cycle = fmod(a.get("cycle", 0.0) + dt * pace / maxf(2.0 * reach, 0.05), 1.0)
+	for leg in holder.get_meta("legs"):
+		var t: float = TAU * (a.cycle + leg.phase)
+		var hip: float = leg.sign * SWING * sin(t)
+		var knee := KNEE * maxf(0.0, cos(t))  # bent while the leg swings forward (off the ground)
+		var up_rest: Quaternion = sk.get_bone_rest(leg.up).basis.get_rotation_quaternion()
+		var parent_g: Basis = sk.get_bone_global_rest(sk.get_bone_parent(leg.up)).basis.orthonormalized()
+		var turn := parent_g.inverse() * Basis(across, hip) * parent_g
+		sk.set_bone_pose_rotation(leg.up, turn.get_rotation_quaternion() * up_rest)
+		var low_rest: Quaternion = sk.get_bone_rest(leg.low).basis.get_rotation_quaternion()
+		var up_g: Basis = sk.get_bone_global_rest(leg.up).basis.orthonormalized()
+		var bend := up_g.inverse() * Basis(across, -leg.sign * knee) * up_g
+		sk.set_bone_pose_rotation(leg.low, bend.get_rotation_quaternion() * low_rest)
 
 
 func _process(delta: float) -> void:
@@ -231,13 +300,15 @@ func _draw_animals() -> void:
 				var moving := Vector2(to.x, to.z).length() > 0.05
 				var anim: AnimationPlayer = a.node.get_meta("anim", null)
 				if anim:
-					# Walk where the model can, else idle (sheep and pigs only idle).
-					var want := "Armature|Walk" if moving and anim.has_animation("Armature|Walk") else "Armature|Idle"
-					if anim.current_animation != want:
-						anim.play(want, 0.3)
 					anim.speed_scale = speed
-					if moving and want == "Armature|Idle":
-						pos.y += absf(sin(_clock * 6.0 + a.seed)) * 0.03
+					if moving and a.node.has_meta("legs"):
+						# Walking: our own leg swing instead of the model's idle.
+						if anim.is_playing():
+							anim.pause()
+						_walk_legs(a, a.node, PACE[b.animal], get_process_delta_time() * speed)
+					elif not anim.is_playing():
+						a.node.get_meta("skeleton").reset_bone_poses()
+						anim.play("Armature|Idle", 0.3)
 				elif not moving:
 					# Grazing: the head dips now and then.
 					basis = basis * Basis(Vector3.RIGHT, -0.08 * maxf(0.0, sin(_clock * 1.3 + a.seed)))

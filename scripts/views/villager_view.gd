@@ -17,7 +17,8 @@ extends Node3D
 const PropShader := preload("res://shaders/prop.gdshader")
 const MAX_FIGURES := 300
 const MAX_STROLLERS := 25  # unassigned villagers shown
-const WALK_SPEED := 3.0  # metres per second at 1x speed, on open ground
+const WALK_SPEED := 1.3  # metres per second at 1x speed, on open ground (a calm walk)
+const WALK_ANIM_SPEED := 0.975  # metres per second the Walk animation is made for (its feet stay put at this pace)
 const PATHS_PER_FRAME := 12  # path searches allowed each frame; the others wait their turn
 const STROLL := "stroll"  # "job" of unassigned villagers
 ## The animation a person plays at work, by job (others: WORK_ANIM_DEFAULT).
@@ -342,7 +343,8 @@ func _update(p: Dictionary, dt: float) -> void:
 				to.y = 0.0
 				var c := territory.cell_at(p.pos)
 				var cost: int = walk.cost[territory.cell_index(c)] if territory.in_bounds(c) and walk.cost[territory.cell_index(c)] > 0 else WalkGrid.COST_OPEN
-				var step := WALK_SPEED * dt * float(WalkGrid.COST_OPEN) / cost
+				p.pace = WALK_SPEED * float(WalkGrid.COST_OPEN) / cost  # quicker on roads, slower in fields
+				var step: float = p.pace * dt
 				if to.length() <= step:
 					p.pos = Vector3(target.x, 0, target.z)
 					p.cell = path[p.step]
@@ -434,6 +436,8 @@ func _draw_character(p: Dictionary, facing: Basis, pos: Vector3, lists: Dictiona
 	var want := _anim_for(p)
 	if anim.current_animation != want:
 		anim.play(want, 0.25)
+	# The walk at the rate that matches the pace, so the feet don't slide.
+	anim.speed_scale = p.get("pace", WALK_SPEED) / WALK_ANIM_SPEED if want == "Walk" else 1.0
 	# Advance the animation by game time; far from the camera only every few frames.
 	p.anim_time += get_process_delta_time() * estate.speed()
 	var dist2 := pos.distance_squared_to(_camera_pos)
