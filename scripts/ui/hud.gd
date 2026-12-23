@@ -394,14 +394,6 @@ func _build_drop_panels(root: Control) -> void:
 	size_row.add_child(ui_size_label)
 	size_row.add_child(_small_button("+", func(): main.set_ui_scale(main.ui_scale + 0.1)))
 	menu.add_child(size_row)
-	if VoxelKit.available():
-		# The look of buildings, towers and walls (Ibrahim: try the voxel pack): switching
-		# saves and reloads.
-		var look := _small_button("Look: %s (click to switch)" % ("Voxel" if VoxelKit.enabled() else "Classic"), func():
-			VoxelKit.set_enabled(not VoxelKit.enabled())
-			main.save_game()
-			get_tree().reload_current_scene())
-		menu.add_child(look)
 	menu.add_child(_small_button("Save now (Ctrl+S)", func(): main.save_game(); toast("Territory saved")))
 	menu.add_child(_small_button("Restart with new code (Ctrl+R)", main.restart_game))
 	menu.add_child(HSeparator.new())

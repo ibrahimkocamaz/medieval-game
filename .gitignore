@@ -1,7 +1,6 @@
 .godot/
 .DS_Store
 
-# Free packs whose licences forbid redistributing the raw files, or have no licence (repo is public): kept local only
+# Free packs whose licences forbid redistributing the raw files (repo is public): kept local only
 assets/lowpoly_village/
 assets/rgpoly_props/
-assets/voxel_medieval/

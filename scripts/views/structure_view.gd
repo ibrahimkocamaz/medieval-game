@@ -266,9 +266,6 @@ func _gate_is_horizontal(cells: Array) -> bool:
 func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:
 	var cs := Territory.CELL_SIZE
 	var r := _bounds(cells)
-	if VoxelKit.enabled():
-		VoxelKit.gate(self, r, horizontal, tall, _ground(cells))
-		return
 	var mid := _rect_centre(r)
 	var g := _ground(cells)
 	var length := (r.size.x if horizontal else r.size.y) * cs
@@ -353,9 +350,6 @@ func _gatehouse_doors(r: Rect2i, horizontal: bool, ground: float) -> void:
 
 func _build_tower(cells: Array, shape: String, flat: Vector2i) -> void:
 	var r := _bounds(cells)
-	if VoxelKit.enabled():
-		VoxelKit.tower(self, r, _ground(cells))
-		return
 	var centre := _rect_centre(r)
 	var outline := _tower_outline(cells, shape, flat)
 	var g := _ground(cells)
@@ -588,12 +582,6 @@ func _build_building(id: int, cells: Array) -> void:
 		_add_label(t.piece_name(id), cells, g.y + 2.5)
 		return
 	var highest := 0.0
-	if VoxelKit.enabled():
-		# The voxel look: the pack's house nearest the shape, fitted to the footprint.
-		var vox := Node3D.new()
-		add_child(vox)
-		_add_label(t.piece_name(id), cells, VoxelKit.building(vox, t, rects, t.entrance_of(id), g))
-		return
 	if VillageKit.available():
 		# Built from the Medieval Village MegaKit's pieces (walls, door, windows, roof).
 		var holder := Node3D.new()

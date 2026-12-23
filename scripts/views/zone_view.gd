@@ -97,10 +97,6 @@ func _market(r: Rect2i) -> void:
 	for y in range(r.position.y + 1, r.end.y - 1, 3):
 		for x in range(r.position.x + 1, r.end.x - 1, 3):
 			var p := territory.cell_center(Vector2i(x, y))
-			if VoxelKit.enabled():
-				VoxelKit.stall(self, Vector3(p.x, territory.height_at(p.x, p.z), p.z), k)
-				k += 1
-				continue
 			if _kit:
 				_model(STALLS[k % STALLS.size()], Vector3(p.x, territory.height_at(p.x, p.z), p.z), 0.0)
 				k += 1

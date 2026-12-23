@@ -26,7 +26,6 @@ var _scaffolds := MultiMeshInstance3D.new()
 var _block_index := {}  # square -> block instance number, for quick height updates
 var _dirty := true
 var _timer := 0.0
-var _voxel := Node3D.new()  # finished walls in the voxel look (VoxelKit)
 
 
 func setup(t: Territory, c: Construction) -> void:
@@ -76,8 +75,6 @@ func _rebuild() -> void:
 	var scaffolds: Array[Transform3D] = []
 	_block_index.clear()
 	var towers := _tower_centres()
-	var voxel := VoxelKit.enabled()
-	var voxel_cells := {}
 	for i in t.plans.size():
 		var p := t.plans[i]
 		if t.progress[i] <= 0.0 or not p in Construction.STRUCTURE_PLANS or p == Territory.Plan.PALISADE:
@@ -86,21 +83,12 @@ func _rebuild() -> void:
 		if not t.is_built(i):
 			scaffolds.append(Transform3D(Basis(), Vector3(t.cell_center(c).x, t.lowest_corner(c), t.cell_center(c).z)))
 		if p == Territory.Plan.WALL:
-			if voxel and t.is_built(i):
-				voxel_cells[c] = true  # finished: the pack's wall pieces, below
-				continue
 			_add_wall_square(st, c, t.progress[i], towers)
 			wall_count += 1
 		elif not t.is_built(i):
 			_block_index[i] = blocks.size()
 			blocks.append(_block_transform(i))
 	_walls.mesh = st.commit() if wall_count > 0 else null
-	if voxel:
-		if _voxel.get_parent() == null:
-			add_child(_voxel)
-		for child in _voxel.get_children():
-			child.queue_free()
-		VoxelKit.walls(_voxel, t, voxel_cells, t.manor_door())
 	_fill(_blocks.multimesh, blocks)
 	_fill(_scaffolds.multimesh, scaffolds)
 
