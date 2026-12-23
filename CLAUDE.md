@@ -43,20 +43,18 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   orders finish at once, free of cost; undo still works. The timed system stays behind the switch.
 - People, not workers (Ibrahim: no idle workers, realistic). Population 150 (CONFIRMED), adults = 55%.
   Ibrahim said NOT now: service days, skills/masons, seasons. Army matters: soldiers compete with workers.
-- ECONOMY (scripts/sim/economy.gd) is organised by TRADE (Ibrahim: distinct farmers, miners... NOT a job
-  pool). Trades: peasants (fields, then forager's huts), woodsmen (woodcutter's lodge), quarrymen (quarry),
-  miners (mine), smiths (workshop: iron + timber -> tools), soldiers (manor 10 + 20 per barracks), labourers
-  (building orders). A workplace only takes its own trade; anyone with nothing to do in their own trade
-  (labourers first, never soldiers) helps in simple jobs (fields, foraging, woodcutting, quarrying) at 60%.
-  More of a trade (Ibrahim: "both"): families grow within each trade (food + free homes); TRAINING by the
-  lord (People panel "Train +2": from peasants, peasants from labourers; 2-20 days); skilled NEWCOMERS arrive
-  for empty workplace places when there are free homes. Leaving (Ibrahim's idea, agreed): people without work
-  first, then skilled before peasants (smiths, miners, quarrymen, woodsmen, soldiers, labourers, peasants);
-  idle skilled workers drift away slowly. Start: mixed village (55 peasant, 4 woodsman, 3 quarryman, 2 miner,
-  2 smith, 10 soldier, 6 labourer workers + families). Everyone eats 1 food/day; no tools -> 75% work.
+- ECONOMY (scripts/sim/economy.gd): ONE VILLAGER POOL, the lord sets how many villagers do each job with
+  - / + in the Jobs panel (Ibrahim, 23 Dec: disliked trades + training, wants a pool with chosen numbers;
+  trades version is in git history, commit 59baa40). Jobs: farmers (1 per 8 field squares), foragers
+  (forager's hut, forest nearby), woodcutters (lodge, forest), quarrymen (quarry, rock), miners (mine, iron),
+  smiths (workshop: iron + timber -> tools), soldiers (manor 10 + 20 per barracks), builders (only when instant
+  build is off). The + button stops at the job's places; workers = min(chosen, places, adults left) in
+  JOB_ORDER; the rest are "unassigned". No automatic food-first any more: warnings tell the lord.
+  Start: 55 farmers, 10 soldiers, 17 unassigned. Saves from the trades version keep their numbers as jobs.
+  Everyone eats 1 food/day; no tools -> 75% work.
   Homes: 150 old village + houses. Shared stock (no hauling). Storage: FOOD 500 (manor) + 1500 per GRANARY;
   other goods 1000 + 1000 per storehouse; when timber/stone/iron are full, that work stops (land not wasted).
-  FINITE LAND (Ibrahim: "it's infinite"): forest squares hold 10 timber, rock 40 stone, iron 15 (Territory.reserves /
+  FINITE LAND (Ibrahim: "it's infinite"): forest squares hold 4 timber (was 10; felling must show), rock 40 stone, iron 15 (Territory.reserves /
   ore). Woodcutters, quarrymen, miners take from the nearest squares around their workplace first; empty forest
   -> grass (trees hidden), rock -> sand (quarry floor), iron -> gone. Building on forest clears it. The changed
   land (ground, deposits, reserves, ore) is saved. Foragers don't deplete. No forest regrowth yet.
@@ -78,7 +76,7 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 ## Architecture
 - scripts/territory/territory.gd: land + plans + build progress + orders + placed pieces. The ONLY world data.
 - scripts/territory/blueprints.gd: catalogue of ready-made pieces (footprints as rows of '#').
-- scripts/sim/estate.gd: calendar, people per trade, training, stock. economy.gd: jobs, production, food,
+- scripts/sim/estate.gd: calendar, population, chosen job numbers, stock. economy.gd: jobs, production, food,
   growth. construction.gd: building rules (its builders come from Economy).
 - scripts/views/*: terrain (+ water, planning overlay), forest, stakes, walls (+ anything under
   construction), structures (finished gates/towers/buildings + labels), workers, manor.
@@ -97,10 +95,13 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
 - Colours hard-coded in shaders are sRGB; convert with pow(c, 2.2) (see wall.gdshader).
 - R8 flag textures store 1 as 1/255 in shaders: test with > 0.001, not > 0.5.
 
-## Next steps (PROPOSED)
-1. Ibrahim playtests the economy; tune rates.
-2. Walking as the lord; a first threat (raid) testing walls and soldiers.
-3. Then the neighbourhood map, dynasty, wider world.
+## Next steps (agreed order, 23 Dec)
+Ibrahim: walking as the lord is one of the LAST things. Before that:
+1. Villager pool with chosen job numbers - DONE.
+2. Physical people: villagers as figures walking home <-> work, woodcutters felling visible trees, carrying goods.
+3. Many more ready-made buildings + livestock (pastures, animals, barns, mill, bakery, butcher, market...).
+4. Finish the town and the map (ask Ibrahim what is missing on the map).
+Later: first raid, neighbourhood map, dynasty, wider world, walking as the lord.
 
 ## Working rules
 - Run Godot headless after changes to catch errors, then ask Ibrahim to playtest.

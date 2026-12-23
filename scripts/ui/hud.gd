@@ -94,10 +94,10 @@ func setup(m) -> void:
 	labour_panel = PanelContainer.new()
 	var labour_col := VBoxContainer.new()
 	var labour_title := Label.new()
-	labour_title.text = "PEOPLE  (workers of each trade)"
+	labour_title.text = "JOBS  (how many villagers do what)"
 	labour_col.add_child(labour_title)
 	var labour_note := Label.new()
-	labour_note.text = "Train +2 teaches two peasants that trade (peasants: from labourers)."
+	labour_note.text = "- / + changes a job by 1, with Shift by 5. Working = chosen, if there are places."
 	labour_note.add_theme_font_size_override("font_size", 12)
 	labour_col.add_child(labour_note)
 	labour_box = VBoxContainer.new()
@@ -270,31 +270,33 @@ func _rebuild_labour() -> void:
 	for child in labour_box.get_children():
 		child.queue_free()
 	_labour_rows.clear()
-	for trade in Economy.Trade.values():
+	for job in Economy.JOB_ORDER:
 		var row := HBoxContainer.new()
 		var name_label := Label.new()
-		name_label.text = Economy.TRADE_NAMES[trade]
-		name_label.custom_minimum_size = Vector2(96, 0)
+		name_label.text = Economy.JOB_NAMES[job]
+		name_label.custom_minimum_size = Vector2(104, 0)
 		row.add_child(name_label)
+		row.add_child(_small_button("-", _change_job.bind(job, -1)))
 		var count := Label.new()
-		count.custom_minimum_size = Vector2(40, 0)
-		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count.custom_minimum_size = Vector2(36, 0)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(count)
+		row.add_child(_small_button("+", _change_job.bind(job, 1)))
 		var status := Label.new()
-		status.custom_minimum_size = Vector2(230, 0)
+		status.custom_minimum_size = Vector2(190, 0)
 		status.add_theme_font_size_override("font_size", 13)
 		row.add_child(status)
-		row.add_child(_small_button("Train +2", _train.bind(trade)))
 		labour_box.add_child(row)
-		_labour_rows[trade] = {"count": count, "status": status}
+		_labour_rows[job] = {"count": count, "status": status}
 	_update_labour()
 
 
-func _train(trade: int) -> void:
-	if main.estate.train(trade, 2):
-		toast("2 start training as %s (%d days)" % [Economy.TRADE_NAMES[trade].to_lower(), Economy.TRAINING_DAYS[trade]])
-	else:
-		toast("Not enough %s to train" % ("labourers" if trade == Economy.Trade.PEASANT else "peasants"))
+func _change_job(job: int, step: int) -> void:
+	var e: Estate = main.estate
+	var amount := step * (5 if Input.is_key_pressed(KEY_SHIFT) else 1)
+	var places: int = -1 if job == Economy.Job.BUILDER else main.economy.slots[job]  # builders: any number, used when needed
+	e.set_job(job, e.jobs[job] + amount, places)
+	main.economy.assign(main.construction.builder_demand())
 	_update_labour()
 
 
@@ -303,29 +305,19 @@ func _update_labour() -> void:
 	var e: Estate = main.estate
 	if eco == null:
 		return
-	for trade in _labour_rows:
-		var row: Dictionary = _labour_rows[trade]
-		row.count.text = str(e.workers_of(trade))
-		var parts := PackedStringArray()
-		for job in Economy.TRADE_JOBS[trade]:
-			if eco.slots[job] > 0 or job == Economy.Job.BUILDER:
-				var text := "%s %d/%d" % [Economy.JOB_NAMES[job], eco.workers[job], eco.slots[job]]
-				if eco.efficiency[job] < 0.99 and eco.slots[job] > 0:
-					text += " (%d%%)" % roundi(eco.efficiency[job] * 100.0)
-				parts.append(text)
-		if trade == Economy.Trade.LABOURER:
-			var helping := 0
-			for job in Economy.HELPABLE:
-				helping += eco.helpers[job]
-			if helping > 0:
-				parts.append("helping %d" % helping)
-		if eco.idle[trade] > 0:
-			parts.append("idle %d" % eco.idle[trade])
-		var learning := e.training_into(trade)
-		if learning > 0:
-			parts.append("+%d learning" % learning)
-		row.status.text = ",  ".join(parts) if not parts.is_empty() else "no workplace yet"
-	other_label.text = "Homes %d,  people %d" % [eco.homes, e.people()]
+	for job in _labour_rows:
+		var row: Dictionary = _labour_rows[job]
+		row.count.text = str(e.jobs[job])
+		var places: int = eco.slots[job]
+		var text := "working %d of %d places" % [eco.workers[job], places]
+		if job == Economy.Job.BUILDER:
+			text = "building %d (needed %d)" % [eco.workers[job], places] if not main.construction.instant else "not needed (instant build)"
+		elif places == 0:
+			text = "no workplace yet"
+		elif eco.efficiency[job] < 0.99:
+			text += " (%d%%)" % roundi(eco.efficiency[job] * 100.0)
+		row.status.text = text
+	other_label.text = "Unassigned: %d of %d adults   (people %d, homes %d)" % [eco.unassigned, e.adults(), e.people(), eco.homes]
 
 
 func _small_button(text: String, action: Callable) -> Button:

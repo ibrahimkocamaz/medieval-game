@@ -55,8 +55,9 @@ map of where the game is heading. Each layer is designed in detail when we reach
   scaffolding. Demolishing works too: workers tear things down and half the materials come back.
 
 **Economy**
-- **Trades:** each workplace only takes its own trade. People with nothing to do help in
-  simple jobs. Trades grow through families, training (*Train +2*) and skilled newcomers.
+- **Villagers and jobs:** one pool of villagers; you choose how many work each job (farmers,
+  foragers, woodcutters, quarrymen, miners, smiths, soldiers, builders), up to the places your
+  fields and workplaces offer.
 - **Goods:** food, timber, stone, iron and tools, in one shared stock. Smiths make tools from
   iron and timber; without tools, people work slower.
 - **Efficiency:** woodcutters and foragers depend on forest nearby, quarries on rock, mines on
