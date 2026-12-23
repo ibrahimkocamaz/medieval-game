@@ -172,9 +172,10 @@ func _sync_animals() -> void:
 		for b in p.barns:
 			alive[b.id] = true
 			var herd: Array = _animals.get(b.id, [])
-			while herd.size() > b.animals:
+			var count := int(b.animals)  # the herd grows in fractions as it breeds: whole animals only
+			while herd.size() > count:
 				herd.pop_back().node.queue_free()
-			while herd.size() < b.animals:
+			while herd.size() < count:
 				var at := _spot(p.cells, Vector3.INF)
 				herd.append({"pos": at, "target": at, "timer": _rng.randf_range(0.0, GRAZE.y), "seed": _rng.randf() * 100.0, "node": _animal_node(b.animal)})
 			_animals[b.id] = herd
@@ -191,7 +192,7 @@ func _spot(cells: Array, near: Vector3) -> Vector3:
 	var pick: Vector2i = cells[_rng.randi_range(0, cells.size() - 1)]
 	if near != Vector3.INF:
 		var here := territory.cell_at(near)
-		for k in 8:
+		for k in 24:
 			var c: Vector2i = cells[_rng.randi_range(0, cells.size() - 1)]
 			if c.distance_squared_to(here) <= 16:
 				pick = c
