@@ -1090,6 +1090,18 @@ func _make_theme() -> Theme:
 	bar_fill.bg_color = Color(0.45, 0.32, 0.2)
 	bar_fill.set_corner_radius_all(3)
 	theme.set_stylebox("background", "ProgressBar", bar_bg)
+	# Hover boxes (tooltips): solid parchment with a dark border, easy to read over the land.
+	var tip := StyleBoxFlat.new()
+	tip.bg_color = Color(0.97, 0.94, 0.86)
+	tip.border_color = Color(0.35, 0.27, 0.2)
+	tip.set_border_width_all(2)
+	tip.set_corner_radius_all(4)
+	tip.set_content_margin_all(8)
+	tip.shadow_color = Color(0, 0, 0, 0.25)
+	tip.shadow_size = 4
+	theme.set_stylebox("panel", "TooltipPanel", tip)
+	theme.set_color("font_color", "TooltipLabel", INK)
+	theme.set_font_size("font_size", "TooltipLabel", 15)
 	# Tabs (Jobs, People, Army, Trade): parchment page, tabs like the buttons.
 	var page := StyleBoxFlat.new()
 	page.bg_color = Color(0.97, 0.94, 0.86)
