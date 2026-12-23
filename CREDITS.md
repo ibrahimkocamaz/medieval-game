@@ -19,3 +19,8 @@
   Used for the trees, field crops and zone props (market stalls, archery targets, racks, stockyard piles, garden beds).
 - **Small Props Pack** by RG Poly - https://rg-poly.itch.io/ (CC0, no redistribution as standalone files, so
   `assets/rgpoly_props/` is NOT in git). Unpacked, not used yet.
+
+## Shaders
+- **SphereX Stylized Water for Godot 4** (free, MIT License, (c) 2026 SphereX). Files: `addons/spherex_water/`
+  (see LICENSE.txt there; we added the planning table's paper look under `#ifdef PAPER` in water_core.gdshaderinc).
+  Used for the river and ponds (shaders/water_kit.gdshader with the "valley" preset).

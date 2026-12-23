@@ -161,6 +161,11 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - kit_prop shader split: kit_prop.gdshader (cut-out leaves) / kit_prop_solid.gdshader (no cut-out, for flat models),
     shared kit_prop.gdshaderinc. KitMesh picks cut-out only for textured alpha-scissor materials; material metas
     "source" (model material name) and "tint" (own colour).
+- WATER: SphereX Stylized Water (MIT, addons/spherex_water; Ibrahim downloaded it 25 Dec): shaders/water_kit.gdshader
+  = their water_core with PAPER defined (our addition: flat waves and pale paper with ink ripples when paper_mix = 1),
+  "valley" preset (muted colours, shore foam). TerrainView._water_mesh: one quad per square over water + 1 square
+  margin, world space, at water_level (their waves are computed in world space). Old flat-plane water.gdshader is the
+  fallback. Cost: small (51-55 FPS over the river in the test).
 - Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
 - Still procedural: palisade, bridges, zones.
 

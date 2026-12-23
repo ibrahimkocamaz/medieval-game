@@ -1,0 +1,29 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://addons/spherex_water/shaders/water.gdshader" id="1_sh"]
+[ext_resource type="NoiseTexture2D" path="res://addons/spherex_water/materials/ripple_normal.tres" id="2_rn"]
+
+[resource]
+resource_name = "tropical"
+shader = ExtResource("1_sh")
+shader_parameter/ripple_normal = ExtResource("2_rn")
+shader_parameter/flat_shading = true
+shader_parameter/wave_scale = 0.6
+shader_parameter/wave_speed = 1.0
+shader_parameter/wave_a = Vector4(1.0, 0.35, 0.22, 14.0)
+shader_parameter/wave_b = Vector4(-0.4, 1.0, 0.18, 9.0)
+shader_parameter/wave_c = Vector4(0.7, -0.8, 0.12, 5.5)
+shader_parameter/wave_d = Vector4(-0.9, -0.3, 0.08, 3.2)
+shader_parameter/shallow_color = Color(0.08, 0.86, 0.8, 1.0)
+shader_parameter/deep_color = Color(0.0, 0.17, 0.48, 1.0)
+shader_parameter/depth_fade = 3.0
+shader_parameter/clarity = 0.7
+shader_parameter/absorption = 0.32
+shader_parameter/rim_color = Color(0.8, 0.97, 1.0, 1.0)
+shader_parameter/rim_strength = 0.2
+shader_parameter/caustic_strength = 1.4
+shader_parameter/foam_distance = 0.7
+shader_parameter/foam_bands = 2.0
+shader_parameter/crest_foam = 0.05
+shader_parameter/reflection = 0.14
+shader_parameter/specular_strength = 1.4

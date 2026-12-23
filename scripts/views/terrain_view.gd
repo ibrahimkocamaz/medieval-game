@@ -4,6 +4,9 @@ extends MeshInstance3D
 const TerrainShader := preload("res://shaders/terrain.gdshader")
 const OverlayShader := preload("res://shaders/plan_overlay.gdshader")
 const WaterShader := preload("res://shaders/water.gdshader")
+## Stylized water (SphereX, MIT, addons/spherex_water): low-poly waves, depth colour, shore foam.
+const WATER_KIT := "res://shaders/water_kit.gdshader"
+const WATER_PRESET := "res://addons/spherex_water/materials/water_valley.tres"
 const PropShader := preload("res://shaders/prop.gdshader")
 
 const GROUND_COLORS := {
@@ -52,13 +55,19 @@ func build(t: Territory, textures: Dictionary) -> void:
 
 	var w := t.world_size()
 	var water := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(w, w)
-	water.mesh = plane
-	water.position = Vector3(w / 2.0, t.water_level, w / 2.0)
-	var water_mat := ShaderMaterial.new()
-	water_mat.shader = WaterShader
-	water.material_override = water_mat
+	if ResourceLoader.exists(WATER_KIT) and ResourceLoader.exists(WATER_PRESET):
+		water.mesh = _water_mesh(t)
+		var water_mat: ShaderMaterial = load(WATER_PRESET).duplicate()
+		water_mat.shader = load(WATER_KIT)
+		water.material_override = water_mat
+	else:
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(w, w)
+		water.mesh = plane
+		water.position = Vector3(w / 2.0, t.water_level, w / 2.0)
+		var water_mat := ShaderMaterial.new()
+		water_mat.shader = WaterShader
+		water.material_override = water_mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 
@@ -143,3 +152,45 @@ func refresh_ground(cells: Array) -> void:
 		var c := territory.cell_of(i)
 		_ground_image.set_pixel(c.x, c.y, _ground_color(c.x, c.y))
 	_ground_tex.update(_ground_image)
+
+
+## A grid of one quad per square over the water and one square around it (the banks cut its
+## edge), at the water level, in world space (the water shader makes the waves from it).
+func _water_mesh(t: Territory) -> ArrayMesh:
+	var cs := Territory.CELL_SIZE
+	var wet := {}
+	for i in t.ground.size():
+		if t.ground[i] == Territory.Ground.WATER:
+			var c := t.cell_of(i)
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var n := c + Vector2i(dx, dy)
+					if t.in_bounds(n):
+						wet[n] = true
+	var corners := {}  # corner -> vertex index
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var index := PackedInt32Array()
+	for c in wet:
+		var k := []
+		for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+			var p: Vector2i = c + d
+			if not corners.has(p):
+				corners[p] = verts.size()
+				verts.append(Vector3(p.x * cs, t.water_level, p.y * cs))
+				uvs.append(Vector2(p) / 8.0)
+			k.append(corners[p])
+		index.append_array([k[0], k[1], k[2], k[0], k[2], k[3]])
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
