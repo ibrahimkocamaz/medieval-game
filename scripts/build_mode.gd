@@ -65,6 +65,9 @@ var _stroke_start := Vector2i.ZERO
 var _last_cell := Vector2i.ZERO
 var _stroke_changes := {}
 var _stroke_project := 0  # the order this stroke adds to (0 when erasing)
+var _stroke_cells := {}  # every square the stroke went over
+var _stroke_walls := {}  # wall squares a road stroke ran into (they become gates)
+var _stroke_blocked := ""  # why some squares of the stroke couldn't be planned
 var _undo_stack: Array[Dictionary] = []
 
 # The squares under the mouse are sent to the overlay shader as a small texture.
@@ -210,8 +213,9 @@ func _place() -> void:
 	var key := current_blueprint()
 	var plan: int = TOOL_PLANS[tool]
 	var cells := _piece_cells(mouse_cell())
-	if not territory.can_place(cells, plan):
-		message.emit("Can't build there")
+	var problem := territory.place_problem(cells, plan)
+	if problem != "":
+		message.emit(Territory.blocked_text(problem, plan) if Territory.blocked_text(problem, plan) != "" else "Can't build there")
 		return
 	var id := territory.create_piece(key, rotation)
 	var changes := territory.paint(cells, plan, territory.create_project(plan), id)
@@ -239,6 +243,9 @@ func _begin(erase: bool) -> void:
 	_stroke_start = mouse_cell()
 	_last_cell = _stroke_start
 	_stroke_changes = {}
+	_stroke_cells = {}
+	_stroke_walls = {}
+	_stroke_blocked = ""
 	_stroke_project = 0 if _erasing() else territory.create_project(TOOL_PLANS[tool])
 	if not _uses_shape():
 		_paint(_brush_cells(_stroke_start))
@@ -256,6 +263,10 @@ func _finish() -> void:
 		_place_pasture(_shape_rect())
 	elif _uses_shape():
 		_paint(_rect_cells(_shape_rect()))
+	if tool == Tool.ROAD and not _erasing() and not _stroke_walls.is_empty():
+		_gates_for_road()
+	elif _stroke_blocked != "":
+		message.emit(Territory.blocked_text(_stroke_blocked, TOOL_PLANS[tool]))
 	_stroke_active = false
 	if _stroke_project != 0:
 		territory.discard_if_empty(_stroke_project)
@@ -273,10 +284,112 @@ func _paint(cells: Array[Vector2i]) -> void:
 	elif _erasing():
 		changes = territory.paint(territory.expand_pieces(cells), Territory.Plan.NONE)
 	else:
-		changes = territory.paint(cells, TOOL_PLANS[tool], _stroke_project)
+		var plan: int = TOOL_PLANS[tool]
+		for c in cells:
+			_stroke_cells[c] = true
+			if not territory.in_bounds(c):
+				continue
+			if plan == Territory.Plan.ROAD and territory.plans[territory.cell_index(c)] == Territory.Plan.WALL:
+				_stroke_walls[c] = true
+				continue
+			var reason := territory.why_not(c, plan)
+			if _stroke_blocked == "" and Territory.blocked_text(reason, plan) != "":
+				_stroke_blocked = reason
+		changes = territory.paint(cells, plan, _stroke_project)
 	for i in changes:
 		if not _stroke_changes.has(i):
 			_stroke_changes[i] = changes[i]  # keep the value from before the stroke
+
+
+# --- Roads through walls ----------------------------------------------------------------
+# Where a road crosses a wall, the wall squares it crosses become a gate as wide as
+# the road (postern 1, gate 2, large gate 3; wider roads get gates side by side).
+
+func _gates_for_road() -> void:
+	var added := 0
+	for group in _groups(_stroke_walls):
+		var r := _bounds(group)
+		var along_x := _wall_runs_along_x(r)
+		# Only where the road really goes through: road on both sides of the wall.
+		var before := r.position - (Vector2i(0, 1) if along_x else Vector2i(1, 0))
+		var after := r.end - Vector2i.ONE + (Vector2i(0, 1) if along_x else Vector2i(1, 0))
+		if not (_stroke_side(r, along_x, before) and _stroke_side(r, along_x, after)):
+			continue
+		var length: int = r.size.x if along_x else r.size.y
+		var start := 0
+		for chunk in _gate_chunks(length):
+			var cells: Array[Vector2i] = []
+			for c in _rect_cells(r):
+				var k: int = (c.x - r.position.x) if along_x else (c.y - r.position.y)
+				if k >= start and k < start + chunk and _is_wall(c):
+					cells.append(c)
+			start += chunk
+			var key: String = ["postern", "gate", "large_gate"][chunk - 1]
+			if cells.is_empty() or not territory.can_place(cells, Territory.Plan.GATE):
+				continue
+			var id := territory.create_piece(key, 0 if along_x else 1)
+			var changes := territory.paint(cells, Territory.Plan.GATE, territory.create_project(Territory.Plan.GATE), id)
+			for i in changes:
+				if not _stroke_changes.has(i):
+					_stroke_changes[i] = changes[i]
+			added += 1
+	if added > 0:
+		message.emit("Gate made where the road goes through the wall" if added == 1 else "%d gates made where the road goes through walls" % added)
+
+
+## Whether the stroke has squares on the row (or column) just outside a crossing.
+func _stroke_side(r: Rect2i, along_x: bool, at: Vector2i) -> bool:
+	var n: int = r.size.x if along_x else r.size.y
+	for k in n:
+		var c := Vector2i(r.position.x + k, at.y) if along_x else Vector2i(at.x, r.position.y + k)
+		if _stroke_cells.has(c):
+			return true
+	return false
+
+
+## Which way the wall runs at a crossing: the side with more wall squares beyond it.
+func _wall_runs_along_x(r: Rect2i) -> bool:
+	var ends_x := 0
+	var ends_y := 0
+	for y in range(r.position.y, r.end.y):
+		ends_x += int(_is_wall(Vector2i(r.position.x - 1, y))) + int(_is_wall(Vector2i(r.end.x, y)))
+	for x in range(r.position.x, r.end.x):
+		ends_y += int(_is_wall(Vector2i(x, r.position.y - 1))) + int(_is_wall(Vector2i(x, r.end.y)))
+	if ends_x != ends_y:
+		return ends_x > ends_y
+	return r.size.x >= r.size.y
+
+
+## Gate widths for a crossing this long, at most 3 each.
+func _gate_chunks(length: int) -> Array[int]:
+	var out: Array[int] = []
+	while length > 3:
+		var take := 3 if length != 4 else 2
+		out.append(take)
+		length -= take
+	out.append(length)
+	return out
+
+
+func _groups(cells: Dictionary) -> Array:
+	var out := []
+	var seen := {}
+	for start in cells:
+		if seen.has(start):
+			continue
+		var group: Array[Vector2i] = []
+		var stack: Array[Vector2i] = [start]
+		seen[start] = true
+		while not stack.is_empty():
+			var c: Vector2i = stack.pop_back()
+			group.append(c)
+			for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var n: Vector2i = c + d
+				if cells.has(n) and not seen.has(n):
+					seen[n] = true
+					stack.append(n)
+		out.append(group)
+	return out
 
 
 # --- Pastures -------------------------------------------------------------------------
@@ -288,6 +401,12 @@ func _pasture_plan(r: Rect2i) -> Dictionary:
 	var n := Economy.MIN_PASTURE
 	if r.size.x < n or r.size.y < n:
 		return {"problem": "A pasture must be at least %d x %d squares" % [n, n]}
+	for c in _rect_cells(r):
+		if territory.is_pasture(c):
+			continue  # overlapping the pasture it joins is fine
+		var text := Territory.blocked_text(territory.why_not(c, Territory.Plan.PASTURE), Territory.Plan.PASTURE)
+		if text != "":
+			return {"problem": text}
 	var key := _joined_barn(r)
 	var barn := _barn_spot(r, key)
 	if barn.is_empty():
@@ -464,7 +583,8 @@ func _process(_delta: float) -> void:
 	if placing() and not _stroke_active:
 		var key := current_blueprint()
 		var cells := _piece_cells(mouse_cell())
-		var ok := territory.can_place(cells, TOOL_PLANS[tool])
+		var problem := territory.place_problem(cells, TOOL_PLANS[tool])
+		var ok := problem == ""
 		var color: Color = TOOL_COLORS[tool] if ok else BLOCKED_COLOR
 		if tool == Tool.TOWER:
 			# Towers preview in their real shape (round, square or half-round), not as squares.
@@ -476,7 +596,7 @@ func _process(_delta: float) -> void:
 		overlay.set_shader_parameter("hover_color", color)
 		var s := Blueprints.size(key, rotation)
 		hover_info = "%s  %d x %d squares (%d m x %d m)%s" % [Blueprints.CATALOG[key].name, s.x, s.y,
-				s.x * cs, s.y * cs, "" if ok else "  -  can't build here"]
+				s.x * cs, s.y * cs, "" if ok else "  -  " + (Territory.blocked_text(problem, TOOL_PLANS[tool]) if Territory.blocked_text(problem, TOOL_PLANS[tool]) != "" else "can't build here")]
 		if Blueprints.CATALOG[key].get("shape", "") == "half":
 			hover_info += "  -  flat side faces %s" % Blueprints.DIRECTIONS[rotation]
 		var work: Dictionary = Economy.WORKPLACES.get(key, {})

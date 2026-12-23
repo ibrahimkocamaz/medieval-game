@@ -172,23 +172,52 @@ func is_built(i: int) -> bool:
 
 
 func can_plan(c: Vector2i, plan: int) -> bool:
+	return why_not(c, plan) == ""
+
+
+## Why `plan` can't go on square c, or "" if it can. Things never overlap (Ibrahim:
+## collision): "same" (already that plan, nothing to do), "outside", "village", "built",
+## "occupied" (another plan), "water", "rock", "forest".
+func why_not(c: Vector2i, plan: int) -> String:
 	if not in_bounds(c):
-		return false
+		return "outside"
 	var i := cell_index(c)
 	if structures[i] != 0:
-		return false
+		return "village"
+	var current := plans[i]
+	# Gates and towers can be set straight into a wall, built or planned.
+	var into_wall := current == Plan.WALL and (plan == Plan.GATE or plan == Plan.TOWER)
 	if is_built(i):
-		# Built things must be demolished first, except that gates and towers
-		# can be set straight into a wall.
-		if not (plans[i] == Plan.WALL and (plan == Plan.GATE or plan == Plan.TOWER)):
-			return false
+		if current == plan:
+			return "same"
+		if not into_wall:
+			return "built"  # demolish it first
 	if plan == Plan.NONE:
-		return true
+		return ""
+	if current != Plan.NONE and current != plan and not into_wall:
+		return "occupied"  # erase the other plan first
 	if ground[i] == Ground.WATER:
-		return false  # bridges and docks come later
+		return "water"  # bridges and docks come later
 	if (plan == Plan.FIELD or plan == Plan.PASTURE) and ground[i] == Ground.ROCK:
-		return false
-	return true
+		return "rock"
+	# Fields, pastures and buildings need open land: woodcutters clear forest first.
+	# Walls, gates, towers and roads may be cut through it (cleared when built).
+	if plan in [Plan.FIELD, Plan.PASTURE, Plan.BUILDING] and ground[i] == Ground.FOREST:
+		return "forest"
+	return ""
+
+
+## What to tell the lord when `plan` is blocked for this reason ("" = say nothing).
+static func blocked_text(reason: String, plan: int) -> String:
+	var what: String = (PLAN_NAMES.get(plan, "That") + "s") if plan != Plan.NONE else "That"
+	match reason:
+		"forest": return "%s can't go in the forest: woodcutters must clear it first" % what
+		"water": return "Can't build on water"
+		"rock": return "%s can't go on bare rock" % what
+		"built": return "Something is already built there: demolish it first"
+		"occupied": return "Something else is planned there: erase it first"
+		"village": return "The old village is in the way"
+	return ""
 
 
 ## Starts a new order; plans painted with its id join it. New orders go last.
@@ -468,10 +497,20 @@ func piece_name(id: int) -> String:
 
 ## True if every square of a piece can be planned there and no other piece is in the way.
 func can_place(cells: Array[Vector2i], plan: int) -> bool:
+	return place_problem(cells, plan) == ""
+
+
+## Why a piece can't go on these squares (see why_not; "occupied" for another piece), or "".
+func place_problem(cells: Array[Vector2i], plan: int) -> String:
 	for c in cells:
-		if not can_plan(c, plan) or building_at(c) != 0:
-			return false
-	return true
+		var reason := why_not(c, plan)
+		if reason == "same":
+			reason = "built"
+		if reason == "" and building_at(c) != 0:
+			reason = "occupied"
+		if reason != "":
+			return reason
+	return ""
 
 
 ## Turns a placed piece a quarter turn clockwise around its centre, if the new

@@ -36,6 +36,11 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   Towers are drawn on the planning table in their real shape (round / square / D) by StructureView
   (paper_ink.gdshader), not as squares.
   Ink labels with the piece name are shown on the planning table (Label3D in StructureView).
+- COLLISION (Ibrahim, 24 Dec): plans never overlap (Territory.why_not gives the reason; erase or demolish first).
+  Fields, pastures and buildings can't go on forest (woodcutters clear it first); walls, gates, towers and roads
+  may cut through forest. Blocked strokes/pieces show a message (Territory.blocked_text).
+- ROAD THROUGH A WALL makes a gate (BuildMode._gates_for_road): the wall squares the road crosses become a gate
+  as wide as the road (postern 1, gate 2, large gate 3, wider = side by side), only if the road is on both sides.
 - Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
   highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).
 - Time: Pause/1x/3x/10x (Space pauses).
