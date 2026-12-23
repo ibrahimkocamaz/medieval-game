@@ -7,6 +7,7 @@ Ibrahim. New to Godot: explain editor steps plainly, one at a time.
 His childhood game, played with friends on squared paper: drawing maps and cities, editing every square.
 The player is one lord leading a dynasty who may rise to king. Build a place by hand, then defend it.
 Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / PROPOSED / UNDECIDED labels.
+Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 Dec 2026, all PROPOSED).
 
 ## His requirements (CONFIRMED with Ibrahim, 22 Dec 2026)
 - Home base is the whole owned TERRITORY (town + surrounding land): one large buildable map,
@@ -24,14 +25,17 @@ Full design: docs/DESIGN_ROADMAP.txt (v1.0, 22 Dec 2026). Keep its CONFIRMED / P
   manor, forests, river on the east, mountains to the north. Same seed (1066) = same land.
 - 3D view: orbit/zoom/pan (trackpad scroll + pinch + -/= keys too). Tab folds the camera into the
   orthographic paper-filter planning view.
-- Planning tools (keys 1-9): Wall, Gate, Tower, Building, Road, Field, Pasture, Erase (also X), Demolish; brush; Shift line; undo.
+- Planning tools (keys 1-9): Wall, Gate, Tower, Building, Road, Field, Pasture, Erase (also X), Demolish; brush; undo.
 - Gates, towers and buildings are READY-MADE PIECES (Ibrahim: "keep them as set buildings", realistic sizes,
   no 6x6 gates), defined in scripts/territory/blueprints.gd. Pick one from the picker above the toolbar,
   R rotates, click places; pieces never overlap; Erase/Demolish always remove a whole piece.
   Gates: postern 1, gate 2, large gate 3, gatehouse 3x2. Towers: turret 2x2, round 3x3, great 4x4, square 3x3,
   half-round 3x2 (flat side north at rotation 0). Buildings: cottage, house, longhouse, workshop, storehouse,
   L-shaped barracks, great hall, cross-shaped chapel. Gates/towers may be set into built wall squares.
-  Walls, roads and fields are still painted square by square.
+  Walls and roads are DRAWN AS A LINE (Ibrahim, 23 Dec, "like Songs of Syx"): drag from a square, the line goes
+  to the mouse with one bend, first along the axis the mouse first moved on (BuildMode._path_cells, _first_axis),
+  as thick as the brush; planned on release with its length shown. Fields/pastures drag rectangles; erase and
+  demolish stay freehand (Shift = straight line for them).
   R over a placed piece turns it in place (Territory.rotate_piece, undoable); the piece row has a Rotate button.
   Towers are drawn on the planning table in their real shape (round / square / D) by StructureView
   (paper_ink.gdshader), not as squares.

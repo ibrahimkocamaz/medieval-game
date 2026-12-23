@@ -1,5 +1,6 @@
 extends Node
-## The lord's planning tools. Walls, roads and fields are painted square by square;
+## The lord's planning tools. Walls and roads are drawn as a line from the square clicked
+## to the mouse, with one bend (Songs of Syx style); fields are dragged out as rectangles;
 ## gates, towers and buildings are ready-made pieces (Blueprints) placed whole.
 ## A pasture is dragged out as a rectangle and comes with its fence and barn.
 ## Plans are orders, not buildings; workers turn them into the real thing.
@@ -68,6 +69,7 @@ var _stroke_project := 0  # the order this stroke adds to (0 when erasing)
 var _stroke_cells := {}  # every square the stroke went over
 var _stroke_walls := {}  # wall squares a road stroke ran into (they become gates)
 var _stroke_blocked := ""  # why some squares of the stroke couldn't be planned
+var _first_axis := 0  # wall / road line: 0 = not moved yet, 1 = goes along x first, 2 = along y first
 var _undo_stack: Array[Dictionary] = []
 
 # The squares under the mouse are sent to the overlay shader as a small texture.
@@ -225,16 +227,24 @@ func _place() -> void:
 
 
 # --- Strokes ---------------------------------------------------------------------
-# Freehand: paint squares under the brush as the mouse moves.
-# Shape: the Field tool, or holding Shift, drags out a rectangle / straight line
-# that is only painted when the mouse is released.
+# Line (walls and roads): a straight line from the square clicked to the mouse, with one
+# bend; it first goes the way the mouse first moved (right, then down). Painted on release.
+# Shape: the Field and Pasture tools drag out a rectangle, also painted on release
+# (Shift turns the other tools into a straight line).
+# Freehand (erase, demolish): paint squares under the brush as the mouse moves.
 
 func _erasing() -> bool:
 	return tool == Tool.ERASE or (_stroke_active and _stroke_erase)
 
 
 func _uses_shape() -> bool:
+	if _uses_line():
+		return false
 	return (tool in [Tool.FIELD, Tool.PASTURE] and not _erasing()) or Input.is_key_pressed(KEY_SHIFT)
+
+
+func _uses_line() -> bool:
+	return tool in [Tool.WALL, Tool.ROAD] and not _erasing()
 
 
 func _begin(erase: bool) -> void:
@@ -246,14 +256,22 @@ func _begin(erase: bool) -> void:
 	_stroke_cells = {}
 	_stroke_walls = {}
 	_stroke_blocked = ""
+	_first_axis = 0
 	_stroke_project = 0 if _erasing() else territory.create_project(TOOL_PLANS[tool])
-	if not _uses_shape():
+	if not _uses_shape() and not _uses_line():
 		_paint(_brush_cells(_stroke_start))
 
 
 func _drag() -> void:
 	var c := mouse_cell()
-	if not _uses_shape():
+	if _uses_line():
+		# The first way the mouse leaves the start square decides where the line bends.
+		var d := c - _stroke_start
+		if d == Vector2i.ZERO:
+			_first_axis = 0
+		elif _first_axis == 0:
+			_first_axis = 1 if absi(d.x) >= absi(d.y) else 2
+	elif not _uses_shape():
 		_paint(_line_cells(_last_cell, c))
 	_last_cell = c
 
@@ -261,6 +279,8 @@ func _drag() -> void:
 func _finish() -> void:
 	if tool == Tool.PASTURE and not _erasing():
 		_place_pasture(_shape_rect())
+	elif _uses_line():
+		_paint(_path_cells())
 	elif _uses_shape():
 		_paint(_rect_cells(_shape_rect()))
 	if tool == Tool.ROAD and not _erasing() and not _stroke_walls.is_empty():
@@ -538,6 +558,37 @@ func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	return cells
 
 
+## The wall / road line: from the start square to the mouse, first along the axis the
+## mouse first moved on, then one bend, as thick as the brush.
+func _path_cells() -> Array[Vector2i]:
+	var end := mouse_cell()
+	var corner := Vector2i(end.x, _stroke_start.y) if _first_axis != 2 else Vector2i(_stroke_start.x, end.y)
+	var seen := {}
+	var cells: Array[Vector2i] = []
+	for c in _line_cells(_stroke_start, corner) + _line_cells(corner, end):
+		if not seen.has(c):
+			seen[c] = true
+			cells.append(c)
+	return cells
+
+
+## Length of the wall / road line in squares, and why some of it can't be planned.
+func _path_info(cells: Array[Vector2i]) -> String:
+	var end := mouse_cell()
+	var length := absi(end.x - _stroke_start.x) + absi(end.y - _stroke_start.y) + 1
+	var plan: int = TOOL_PLANS[tool]
+	var text := "%s: %d squares long (%d m)" % [TOOL_NAMES[tool], length, length * Territory.CELL_SIZE]
+	for c in cells:
+		if not territory.in_bounds(c):
+			continue
+		if plan == Territory.Plan.ROAD and territory.plans[territory.cell_index(c)] == Territory.Plan.WALL:
+			continue  # becomes a gate
+		var reason := Territory.blocked_text(territory.why_not(c, plan), plan)
+		if reason != "":
+			return text + "  -  some squares blocked: " + reason
+	return text
+
+
 func _shape_rect() -> Rect2i:
 	var end := mouse_cell()
 	if tool in [Tool.FIELD, Tool.PASTURE] and not _erasing() and not Input.is_key_pressed(KEY_SHIFT):
@@ -608,8 +659,14 @@ func _process(_delta: float) -> void:
 			var n := Economy.NEARBY
 			overlay.set_shader_parameter("area_rect", Vector4(centre.x - n, centre.y - n, centre.x + n, centre.y + n))
 		return
-	var r := _shape_rect() if _stroke_active and _uses_shape() else _brush_rect(mouse_cell())
 	structure_view.clear_ghost()
+	if _stroke_active and _uses_line():
+		var path := _path_cells()
+		_set_hover(path)
+		overlay.set_shader_parameter("hover_color", TOOL_COLORS[tool])
+		hover_info = _path_info(path)
+		return
+	var r := _shape_rect() if _stroke_active and _uses_shape() else _brush_rect(mouse_cell())
 	_set_hover(_rect_cells(r))
 	overlay.set_shader_parameter("hover_color", TOOL_COLORS[Tool.ERASE if _erasing() else tool])
 	hover_info = "%d x %d squares  (%d m x %d m)" % [r.size.x, r.size.y, r.size.x * cs, r.size.y * cs]

@@ -42,7 +42,7 @@ map of where the game is heading. Each layer is designed in detail when we reach
 **Planning and building**
 - The camera folds smoothly from 3D into the top-down **planning table**, which has a paper
   filter, a grid and contour lines. Rock, forest and iron are marked on the map.
-- **Painted:** walls, roads and fields, with brush size, straight lines and undo.
+- **Drawn:** walls and roads as a line that follows the mouse with one bend; fields as rectangles; brush size and undo.
 - **Ready-made pieces**, with a preview, rotation and red outlines where they don't fit:
   - Gates: postern, gate, large gate, gatehouse.
   - Towers: turret, round, great round, square, half-round.
@@ -113,7 +113,7 @@ Ideas on the list for later: seasons and harvests, carts and hauling, more trade
 
 **Planning table**
 - `1` Wall · `2` Gate · `3` Tower · `4` Building · `5` Road · `6` Field · `7` Erase · `8` Demolish
-- Left-drag paints and right-drag erases; `Shift` + drag draws a straight line; `[` / `]` changes brush size
+- Left-drag draws (walls and roads: a line from the clicked square that bends the way you move first) and right-drag erases; `[` / `]` changes brush size
 - Pieces: choose one in the row above the toolbar; `R` rotates it (or turns a placed piece under the mouse); click to place
 - `Ctrl/Cmd` + `Z` undoes
 - Middle-drag or `WASD` moves the map; scroll zooms

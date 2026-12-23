@@ -359,7 +359,7 @@ func refresh() -> void:
 	lines.append("")
 	if planning:
 		lines.append("Left drag: draw    Right drag: erase")
-		lines.append("Shift + drag: straight line")
+		lines.append("Walls, roads: drag a line (it bends the way you move first)")
 		lines.append("Middle drag / WASD: move map    Scroll, pinch or - +: zoom")
 		lines.append("[ ]: brush size    Ctrl+Z: undo")
 	else:
@@ -464,7 +464,9 @@ func _process(delta: float) -> void:
 	if toolbar.visible:
 		var bm = main.build_mode
 		var tip := "Hold Shift for a straight line"
-		if bm.tool == bm.Tool.FIELD:
+		if bm.tool in [bm.Tool.WALL, bm.Tool.ROAD]:
+			tip = "Drag from a square: a straight line that bends the way you move first. Let go to plan it"
+		elif bm.tool == bm.Tool.FIELD:
 			tip = "Field: drag a rectangle"
 		elif bm.tool == bm.Tool.PASTURE:
 			tip = "Pasture: drag a rectangle (at least %d x %d). Fence and barn come with it; touching pastures join" % [
