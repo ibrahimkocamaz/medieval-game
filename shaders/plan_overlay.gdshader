@@ -190,7 +190,7 @@ void fragment() {
 		ivec2 axis = horiz ? ivec2(1, 0) : ivec2(0, 1);
 		float a = horiz ? f.x : f.y;
 		float across = horiz ? f.y : f.x;
-		bool pillar = (plan_at(c - axis) != 5 && a < 0.25) || (plan_at(c + axis) != 5 && a > 0.75);
+		bool pillar = (plan_at(c - axis) != 5 && a < 0.1) || (plan_at(c + axis) != 5 && a > 0.9);  // thin: the opening is the whole square
 		col = over(col, vec3(0.7, 0.53, 0.32), mix(0.15, 0.35, built));
 		col = over(col, wall_ink, pillar ? mix(0.35, 0.9, built) : 0.0);
 		col = over(col, INK, ink_line(abs(across - 0.5), lw * 0.7, px) * (pillar ? 0.0 : 0.7));

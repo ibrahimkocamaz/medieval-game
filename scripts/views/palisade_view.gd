@@ -103,9 +103,10 @@ func _gate(cells: Array) -> void:
 	var lo := Vector2(r.position) * cs
 	var hi := Vector2(r.end) * cs
 	var mid := (lo + hi) / 2.0
-	var ends: Array[Vector2] = [Vector2(lo.x, mid.y), Vector2(hi.x, mid.y)]
+	# Posts just outside the gate's squares, so the opening is the whole width.
+	var ends: Array[Vector2] = [Vector2(lo.x - 0.3, mid.y), Vector2(hi.x + 0.3, mid.y)]
 	if not along_x:
-		ends = [Vector2(mid.x, lo.y), Vector2(mid.x, hi.y)]
+		ends = [Vector2(mid.x, lo.y - 0.3), Vector2(mid.x, hi.y + 0.3)]
 	var top := territory.height_at(mid.x, mid.y) + HEIGHT + 0.8
 	for e in ends:
 		var post := CylinderMesh.new()

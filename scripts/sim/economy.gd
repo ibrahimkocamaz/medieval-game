@@ -665,6 +665,21 @@ func days_to_harvest() -> float:
 	return fmod(harvest - in_year + Estate.DAYS_PER_YEAR, float(Estate.DAYS_PER_YEAR))
 
 
+## Food still to come in before the harvest: the crops' share of the coming days, plus
+## everything else (gardens, fishing, hunting, herds) at today's rate.
+func _food_before_harvest() -> float:
+	var days := int(days_to_harvest())
+	var crop_days := 0.0
+	for k in days:
+		var season := int(fmod(estate.day + k, float(Estate.DAYS_PER_YEAR)) / Estate.DAYS_PER_SEASON) % 4
+		crop_days += Catalog.SEASON_FACTORS.crops[season]
+	var farm: float = effective.farmer * work_factor * Catalog.JOBS.farmer.out.grain * crop_days
+	var other := 0.0
+	for good in ["produce", "meat", "fish", "bread"]:
+		other += maxf(rates[good], 0.0)
+	return farm + other * days
+
+
 # --- Market --------------------------------------------------------------------------
 
 func merchants_here() -> bool:
@@ -715,7 +730,7 @@ func warnings() -> PackedStringArray:
 	elif food_rate < 0.0 and food / -food_rate < 30.0 and estate.season() != 2:
 		out.append("Food runs out in about %d days%s." % [ceili(food / -food_rate),
 				"" if estate.season() == 3 else " (the harvest comes in autumn)"])
-	elif days_to_harvest() > 0.0 and food < estate.population() * days_to_harvest() * 0.75:
+	elif days_to_harvest() > 0.0 and food + _food_before_harvest() < estate.population() * days_to_harvest():
 		out.append("Food may not last until the harvest (%d days away): more farmers, gardens, fishing or hunting." % ceili(days_to_harvest()))
 	for kind in ["food", "goods"]:
 		var full := false

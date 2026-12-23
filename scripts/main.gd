@@ -4,7 +4,7 @@ extends Node3D
 ## rules that turn plans into buildings. Views only draw; BuildMode only edits plans.
 
 const SAVE_PATH := "user://territory.json"
-const OLD_SAVE_COPY := "user://territory_before_village.json"  # saves from before the starting village are kept here
+const OLD_SAVE_COPY := "user://territory_old_v%d.json"  # saves from before the current start are kept here, by version
 const ZoneView := preload("res://scripts/views/zone_view.gd")
 const PalisadeView := preload("res://scripts/views/palisade_view.gd")
 const BridgeView := preload("res://scripts/views/bridge_view.gd")
@@ -318,7 +318,10 @@ func _load_game() -> void:
 	if data.has("territory") and territory.load_data(data.territory):
 		estate.load_data(data.get("estate", {}))
 	else:
-		# A save from before the starting village: keep a copy, start from the village.
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(OLD_SAVE_COPY))
+		# A save from before the current starting settlement: keep a copy, start fresh.
+		var version := int(data.get("territory", data).get("version", 1)) if data is Dictionary else 0
+		var copy := OLD_SAVE_COPY % version
+		if not FileAccess.file_exists(copy):
+			DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(copy))
 		territory = Territory.new()
 		TerritoryGenerator.generate(territory, MAP_SEED, MAP_SIZE)

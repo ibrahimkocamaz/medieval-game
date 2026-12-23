@@ -23,7 +23,7 @@ const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD
 const PIECE_PLANS := [Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ZONE]  # placed whole, from Blueprints
 const LOOK_PLANS := [Plan.BUILDING, Plan.ZONE]  # pieces whose look (Blueprints.LOOKS) the planning table colours
 const BLOCKING_PLANS := [Plan.WALL, Plan.TOWER, Plan.PALISADE, Plan.BUILDING]  # nobody walks through these once built
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5  # 4 = open village, 5 = walled town and castle
 
 var size := 256  # squares per side
 var map_seed := 0
@@ -779,7 +779,7 @@ func load_data(data: Dictionary) -> bool:
 	if int(data.get("seed", -1)) != map_seed or int(data.get("size", -1)) != size:
 		return false  # saved for a different map
 	if int(data.get("version", 1)) < SAVE_VERSION:
-		return false  # from before the starting village: the game starts fresh (main keeps a copy)
+		return false  # from before the current starting settlement: the game starts fresh (main keeps a copy)
 	var raw := Marshalls.base64_to_raw(str(data.get("plans", "")))
 	if raw.size() != size * size:
 		return false

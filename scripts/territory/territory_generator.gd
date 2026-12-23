@@ -155,27 +155,71 @@ static func add_deposits(t: Territory) -> void:
 					t.deposits[t.cell_index(c)] = Territory.Deposit.IRON
 
 
-## The small village the lord starts with (Ibrahim: a couple of houses and a small farm):
-## an old road from the manor door south off the map, a well, three cottages and a house
-## along the road, and one ploughed field. All of it is real, built pieces.
+## The lordship the lord takes over (Ibrahim: an ongoing lordship, the bare minimum, but a
+## small settlement already there, walled, with a small castle):
+## - a small castle: the manor is its keep, inside a curtain wall with a round tower at each
+##   corner and a gatehouse opening into the town,
+## - the town south of it, walled in stone, joined to the castle, round towers at the
+##   corners, a gatehouse where the old road leaves (south, off the map) and a gate in the
+##   west wall onto the road to the fields,
+## - inside: three cottages and a house along the road, a well, a granary by the west gate,
+## - outside the west gate: one ploughed field.
+## All of it is real, built pieces: it can be demolished, extended and defended.
 static func add_village(t: Territory) -> void:
 	var door := t.manor_door()
+	var castle := Rect2i(door.x - 7, door.y - 9, 15, 13)  # its south wall is the town's north wall
+	var town := Rect2i(door.x - 20, door.y + 3, 41, 37)
+	_clear(t, castle)
+	_clear(t, town)
+	# Roads first: walls are not built across them; the gates go there.
 	var road: Array[Vector2i] = []
 	for y in range(door.y, t.size):
 		road.append(Vector2i(door.x, y))
-	road.append(Vector2i(door.x - 1, door.y))
-	road.append(Vector2i(door.x + 1, door.y))
+	for x in range(door.x - 34, door.x):
+		road.append(Vector2i(x, door.y + 22))
+		road.append(Vector2i(x, door.y + 23))
 	_build(t, road, Territory.Plan.ROAD)
-	_place(t, "well", 0, door + Vector2i(3, 3))
-	_place(t, "cottage", 3, door + Vector2i(-4, 3))  # door facing the road (east)
-	_place(t, "cottage", 3, door + Vector2i(-4, 7))
+	_build(t, _ring(castle), Territory.Plan.WALL)
+	_build(t, _ring(town), Territory.Plan.WALL)
+	for r in [castle, town]:
+		for corner in [r.position, Vector2i(r.end.x - 1, r.position.y), Vector2i(r.position.x, r.end.y - 1), r.end - Vector2i.ONE]:
+			_place(t, "round_tower", 0, corner - Vector2i.ONE)
+	_place(t, "gatehouse", 0, Vector2i(door.x - 1, castle.end.y - 1))  # castle gate, into the town
+	_place(t, "gatehouse", 0, Vector2i(door.x - 1, town.end.y - 1))  # town gate, on the old road
+	_place(t, "gate", 1, Vector2i(town.position.x, door.y + 22))  # west gate, to the fields
+	_place(t, "well", 0, door + Vector2i(2, 16))
+	_place(t, "cottage", 3, door + Vector2i(-4, 7))  # doors facing the road (east)
+	_place(t, "cottage", 3, door + Vector2i(-4, 11))
 	_place(t, "cottage", 1, door + Vector2i(2, 7))  # door facing the road (west)
 	_place(t, "house", 1, door + Vector2i(2, 11))
+	_place(t, "granary", 0, Vector2i(town.position.x + 2, door.y + 18))
 	var field: Array[Vector2i] = []
-	for y in range(door.y + 11, door.y + 19):
-		for x in range(door.x - 16, door.x - 6):
+	for y in range(door.y + 25, door.y + 33):
+		for x in range(door.x - 33, door.x - 23):
 			field.append(Vector2i(x, y))
 	_build(t, field, Territory.Plan.FIELD)
+
+
+## The squares along the edge of a rectangle.
+static func _ring(r: Rect2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for x in range(r.position.x, r.end.x):
+		out.append(Vector2i(x, r.position.y))
+		out.append(Vector2i(x, r.end.y - 1))
+	for y in range(r.position.y + 1, r.end.y - 1):
+		out.append(Vector2i(r.position.x, y))
+		out.append(Vector2i(r.end.x - 1, y))
+	return out
+
+
+## Inside the walls the land was cleared long ago.
+static func _clear(t: Territory, r: Rect2i) -> void:
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var c := Vector2i(x, y)
+			if t.in_bounds(c) and t.ground[t.cell_index(c)] == Territory.Ground.FOREST:
+				t.ground[t.cell_index(c)] = Territory.Ground.GRASS
+				t.reserves[t.cell_index(c)] = 0.0
 
 
 ## A finished ready-made piece with its top-left square at `origin`.

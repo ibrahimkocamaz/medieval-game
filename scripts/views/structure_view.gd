@@ -272,12 +272,14 @@ func _build_gate(cells: Array, horizontal: bool, tall: bool) -> void:
 	var basis := Basis() if horizontal else Basis(Vector3.UP, PI / 2.0)
 	var origin := Vector3(mid.x, g.x, mid.y)
 	var stone := _material("stone")
-	var pillar := 0.55 if length > cs else 0.45
-	var opening := length - 2.0 * pillar
-	# Pillars and the block over the opening share one flat top.
+	# The opening is as wide as the gate's squares (Ibrahim: a postern must be at least one
+	# square wide); the pillars stand just outside them, in the ends of the wall, standing
+	# out a little from its faces.
+	var pillar := 0.6
+	var opening := length
 	for side in [-1.0, 1.0]:
-		var px: float = side * (length / 2.0 - pillar / 2.0)
-		_add(_box(Vector3(pillar, height, depth)), stone, Transform3D(basis, origin + basis * Vector3(px, height / 2.0, 0)))
+		var px: float = side * (length / 2.0 + pillar / 2.0 - 0.02)
+		_add(_box(Vector3(pillar, height + 0.03, depth + 0.16)), stone, Transform3D(basis, origin + basis * Vector3(px, (height + 0.03) / 2.0, 0)))
 	var lintel_bottom := (g.y - g.x) + (3.6 if length > cs else 2.6)
 	var lintel := height - lintel_bottom
 	_add(_box(Vector3(opening, lintel, depth)), stone, Transform3D(basis, origin + basis * Vector3(0, lintel_bottom + lintel / 2.0, 0)))
@@ -334,7 +336,8 @@ func _gatehouse_doors(r: Rect2i, horizontal: bool, ground: float) -> void:
 			continue
 		var face := float(r.position.x if end < 0 else r.end.x) * cs if horizontal else float(r.position.y if end < 0 else r.end.y) * cs
 		var facing := Vector2(end, 0) if horizontal else Vector2(0, end)
-		var pos := Vector2(face + end * 0.02, lateral / count) if horizontal else Vector2(lateral / count, face + end * 0.02)
+		var out := 0.6  # on the outer face of the gate's pillar
+		var pos := Vector2(face + end * out, lateral / count) if horizontal else Vector2(lateral / count, face + end * out)
 		_add_wall_walk_door(pos, facing, ground + WALL_HEIGHT)
 
 

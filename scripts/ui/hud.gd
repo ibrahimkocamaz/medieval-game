@@ -73,7 +73,7 @@ func setup(m) -> void:
 	var info_col := VBoxContainer.new()
 	info = Label.new()
 	info_col.add_child(info)
-	var reset := _small_button("New start (back to the small village)", func(): reset_dialog.popup_centered())
+	var reset := _small_button("New start (back to the starting lordship)", func(): reset_dialog.popup_centered())
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	info_col.add_child(reset)
 	info_panel.add_child(info_col)
