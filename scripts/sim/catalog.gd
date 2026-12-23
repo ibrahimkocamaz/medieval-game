@@ -55,12 +55,12 @@ const SEASON_WORK := ["sowing", "growing", "harvest", "nothing grows"]
 ## (the land runs out). "near": needs forest / water / clay nearby (doesn't run out).
 ## "kind": how the figures behave (VillagerView). "load": what they carry to the stores.
 const JOBS := {
-	"farmer": {"name": "Farmers", "out": {"grain": 3.0}, "season": "crops", "kind": "field", "load": "sack"},
-	"gardener": {"name": "Gardeners", "out": {"produce": 2.5}, "season": "garden", "kind": "field", "load": "sack"},
+	"farmer": {"name": "Farmers", "out": {"grain": 8.0}, "season": "crops", "kind": "field", "load": "sack"},
+	"gardener": {"name": "Gardeners", "out": {"produce": 5.0}, "season": "garden", "kind": "field", "load": "sack"},
 	"herder": {"name": "Herders", "kind": "herd"},
-	"forager": {"name": "Foragers", "out": {"produce": 1.8}, "near": "forest", "season": "wild", "kind": "wild", "load": "sack"},
-	"fisher": {"name": "Fishers", "out": {"fish": 2.2}, "near": "water", "season": "fish", "kind": "water", "load": "sack"},
-	"hunter": {"name": "Hunters", "out": {"meat": 1.2, "hides": 0.3}, "near": "forest", "season": "wild", "kind": "wild", "load": "sack"},
+	"forager": {"name": "Foragers", "out": {"produce": 3.5}, "near": "forest", "season": "wild", "kind": "wild", "load": "sack"},
+	"fisher": {"name": "Fishers", "out": {"fish": 4.5}, "near": "water", "season": "fish", "kind": "water", "load": "sack"},
+	"hunter": {"name": "Hunters", "out": {"meat": 2.5, "hides": 0.4}, "near": "forest", "season": "wild", "kind": "wild", "load": "sack"},
 	"woodcutter": {"name": "Woodcutters", "out": {"timber": 1.2}, "land": "forest", "kind": "land", "load": "log"},
 	"forester": {"name": "Foresters", "kind": "forest"},
 	"quarryman": {"name": "Quarrymen", "out": {"stone": 1.5}, "land": "rock", "kind": "land", "load": "stone"},

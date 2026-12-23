@@ -22,7 +22,7 @@ extends RefCounted
 signal news(text: String)
 
 const FOOD_PER_PERSON := 1.0  # eaten per person per day
-const FIELD_SQUARES_PER_FARMER := 8
+const FIELD_SQUARES_PER_FARMER := 20  # (Ibrahim 25 Dec: fewer farmers per field, each feeding more people)
 const MIN_PASTURE := 6  # smallest pasture rectangle, squares per side (the barn stands inside it)
 const TOOL_WEAR := 0.01  # tools used up per working person per day
 const NO_TOOLS_FACTOR := 0.75  # how well people work without tools

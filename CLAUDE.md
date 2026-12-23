@@ -181,6 +181,13 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   staircase (straight lines over walkable squares no harder to cross, so roads are kept) and the heading turns
   smoothly (lerp_angle) toward where the feet go, and is kept when they stop. Measured: left-right reversals per
   10 s of walking 12.2 -> 0.3, snaps 307 -> 7.
+- FOOD BALANCE (Ibrahim 25 Dec: "so many people for a tiny farm", "almost all my people farm"): a farmer now works
+  20 field squares (FIELD_SQUARES_PER_FARMER, was 8) and makes 8 grain/day (was 3); other food jobs doubled
+  (gardener 5, forager 3.5, fisher 4.5, hunter 2.5 meat). Start jobs: 4 farmers (was 8). Measured: 4 farmers ->
+  30 food/day for 19 people; 2 years untouched -> grows to 28 (all homes), food never runs out (low ~250 in the
+  first spring). One farmer feeds ~7 people.
+- START AT WORK (Ibrahim: people shouldn't all walk out from the keep when the game loads): the first people made
+  (start or load) are placed where they would go first and begin there (VillagerView._start_at_work).
 - Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
 - Still procedural: palisade, bridges, zones.
 

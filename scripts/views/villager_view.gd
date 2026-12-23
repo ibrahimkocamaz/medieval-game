@@ -46,6 +46,7 @@ var _meshes := {}  # name -> MultiMeshInstance3D
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.0
 var _kit := false  # animated characters (PeopleKit) instead of simple figures
+var _started := false  # the first people (at the start or after loading) begin at their work
 var _frame := 0
 var _camera_pos := Vector3.ZERO
 
@@ -128,7 +129,10 @@ func _sync() -> void:
 					break
 			n -= 1
 		while n < target:
-			_people.append(_new_person(job))
+			var p := _new_person(job)
+			_people.append(p)
+			if not _started:
+				_start_at_work(p)
 			n += 1
 
 
@@ -163,6 +167,21 @@ func _anim_for(p: Dictionary) -> String:
 		"drill":
 			return "Sword_Attack"
 	return "Sword_Idle" if Catalog.SOLDIERS.has(p.job) else "Idle"
+
+
+## Puts a person straight where they would go first, already there (Ibrahim: at the start or
+## after loading, people don't all walk out from the keep to their places).
+func _start_at_work(p: Dictionary) -> void:
+	_next(p)
+	if p.state != "wait":
+		return
+	_waiting.erase(p)
+	p.cell = p.goal
+	p.pos = _world(p.goal) + Vector3(p.offset.x, 0, p.offset.y)
+	p.pos.y = territory.height_at(p.pos.x, p.pos.z)
+	p.path = []
+	p.step = 0
+	_arrive(p)
 
 
 ## A workplace of this job, chosen in proportion to the workers it has.
@@ -368,7 +387,9 @@ func _process(delta: float) -> void:
 		return
 	var dt := delta * estate.speed()  # frozen when paused, faster at 3x / 10x
 	_clock += dt
+	economy.recount_if_needed()  # homes and workplaces known before anyone is placed
 	_sync()
+	_started = _started or not _people.is_empty()
 	var budget := PATHS_PER_FRAME
 	while budget > 0 and not _waiting.is_empty():
 		var p: Dictionary = _waiting.pop_front()

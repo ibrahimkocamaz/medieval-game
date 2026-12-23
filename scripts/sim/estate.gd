@@ -18,7 +18,7 @@ const DRILL_NAMES := ["Guard", "Half", "Drill"]  # share of a soldier's day spen
 
 ## The small starting village (Ibrahim: minimum villagers, a couple of houses, a small farm).
 const START_PEOPLE := {"children": 6.0, "adults": 11.0, "elders": 2.0}
-const START_JOBS := {"farmer": 8, "spearman": 2}
+const START_JOBS := {"farmer": 4, "spearman": 2}
 const START_STOCK := {"grain": 450.0, "produce": 120.0, "meat": 40.0, "timber": 120.0, "planks": 30.0,
 		"stone": 60.0, "iron": 10.0, "tools": 14.0, "clothes": 12.0, "spears": 2.0, "shields": 2.0}
 const START_SILVER := 60.0
