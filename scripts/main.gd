@@ -4,6 +4,10 @@ extends Node3D
 ## rules that turn plans into buildings. Views only draw; BuildMode only edits plans.
 
 const SAVE_PATH := "user://territory.json"
+const OLD_SAVE_COPY := "user://territory_before_village.json"  # saves from before the starting village are kept here
+const ZoneView := preload("res://scripts/views/zone_view.gd")
+const PalisadeView := preload("res://scripts/views/palisade_view.gd")
+const BridgeView := preload("res://scripts/views/bridge_view.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 const MAP_SEED := 1066
 const MAP_SIZE := 256
@@ -11,10 +15,16 @@ const FOG_DENSITY := 0.0003
 
 ## Automated tests run the game with "-- --no-save" so they never touch the player's save.
 var saving_enabled := not OS.get_cmdline_user_args().has("--no-save")
+## Set by reset_game() just before the scene reloads: start from the village, don't load the save.
+static var start_fresh := false
 var territory := Territory.new()
 var estate := Estate.new()
 var construction: Construction
 var economy: Economy
+var walk: WalkGrid
+var zone_view
+var palisade_view
+var bridge_view
 var environment: Environment
 var ui_scale := 1.0  # extra interface size on top of scaling with the window (Ctrl/Cmd + = / -)
 # Plan data is copied to small GPU textures (one pixel per square) so every shader
@@ -38,9 +48,14 @@ var _textures := {}
 func _ready() -> void:
 	_load_settings()
 	TerritoryGenerator.generate(territory, MAP_SEED, MAP_SIZE)
-	_load_game()
+	if start_fresh:
+		start_fresh = false
+	else:
+		_load_game()
 	construction = Construction.new(territory, estate)
-	economy = Economy.new(territory, estate)
+	walk = WalkGrid.new(territory)
+	walk.rebuild()
+	economy = Economy.new(territory, estate, walk)
 	construction.economy = economy
 
 	_make_texture("plan_tex", territory.plans, Image.FORMAT_R8)
@@ -52,6 +67,8 @@ func _ready() -> void:
 	_make_texture("btype_tex", territory.building_type_bytes, Image.FORMAT_R8)
 	_make_texture("ground_type_tex", territory.ground, Image.FORMAT_R8)
 	_make_texture("deposit_tex", territory.deposits, Image.FORMAT_R8)
+	_make_texture("fertility_tex", territory.fertility, Image.FORMAT_R8)
+	_textures["look_palette"] = _look_palette()
 
 	_setup_world()
 	terrain_view.build(territory, _textures)
@@ -63,6 +80,12 @@ func _ready() -> void:
 	structure_view.setup(territory, construction)
 	villager_view.setup(territory, economy, estate, construction)
 	pasture_view.setup(territory, economy, estate, construction)
+	zone_view = ZoneView.new()
+	palisade_view = PalisadeView.new()
+	bridge_view = BridgeView.new()
+	for v in [zone_view, palisade_view, bridge_view]:
+		add_child(v)
+		v.setup(territory, construction)
 	var start := territory.cell_center(territory.manor_rect.get_center())
 	rig.setup(territory, start + Vector3(0, 0, 20))
 	rig.mode_changed.connect(_on_mode_changed)
@@ -74,8 +97,18 @@ func _ready() -> void:
 	territory.land_changed.connect(_on_land_changed)
 	construction.wall_sites_changed.connect(plan_markers.rebuild)
 	construction.project_finished.connect(func(order_name): ui.toast("%s is finished" % order_name))
+	economy.news.connect(func(text): ui.toast(text))
 	ui.setup(self)
+	if saving_enabled and not FileAccess.file_exists(SAVE_PATH):
+		save_game()
 
+
+## The planning table's wash colour for every building look (Blueprints.LOOKS), one pixel each.
+func _look_palette() -> ImageTexture:
+	var img := Image.create(64, 1, false, Image.FORMAT_RGB8)
+	for k in Blueprints.LOOKS.size():
+		img.set_pixel(k, 0, Blueprints.LOOKS[k].wash)
+	return ImageTexture.create_from_image(img)
 
 func _make_texture(key: String, data: PackedByteArray, format: Image.Format) -> void:
 	_images[key] = Image.create_from_data(MAP_SIZE, MAP_SIZE, false, format, data)
@@ -124,6 +157,10 @@ func _process(delta: float) -> void:
 	var dt_days := delta * estate.speed() / Estate.SECONDS_PER_DAY
 	if construction.instant:
 		construction.complete_all()
+	# Walls rising and roads finishing change where people can walk.
+	if not construction.active_sites.is_empty() and Engine.get_process_frames() % 120 == 0:
+		walk.mark_dirty()
+	walk.update(delta)
 	if dt_days > 0.0:
 		estate.day += dt_days
 		economy.tick(dt_days, construction.builder_demand())
@@ -137,6 +174,7 @@ func _process(delta: float) -> void:
 
 	# One number drives the whole paper look; every shader reads it.
 	RenderingServer.global_shader_parameter_set("paper_mix", rig.eased)
+	RenderingServer.global_shader_parameter_set("season_look", _season_look())
 	# Fog would wash out the far-away planning camera, so it fades with the paper.
 	environment.fog_density = FOG_DENSITY * pow(1.0 - rig.eased, 3.0)
 	plan_markers.visible = rig.eased < 0.5
@@ -237,6 +275,21 @@ func _notification(what: int) -> void:
 
 
 ## Saves, opens a fresh copy of the game (with the latest code) and closes this one.
+## How the land looks through the year: x = autumn colours, y = snow (0..1).
+func _season_look() -> Vector2:
+	var year_day := fmod(estate.day, float(Estate.DAYS_PER_YEAR)) / Estate.DAYS_PER_SEASON  # 0..4
+	var autumn := clampf(1.0 - absf(year_day - 2.6) / 0.9, 0.0, 1.0)
+	var snow := clampf(minf(year_day - 3.1, 4.0 - year_day) * 3.0, 0.0, 1.0)
+	return Vector2(autumn, snow)
+
+
+## Back to the starting village (Ibrahim: a button to reset to the starting position).
+## The scene reloads with a freshly generated map; the new start is saved over the old.
+func reset_game() -> void:
+	start_fresh = true
+	get_tree().reload_current_scene()
+
+
 func restart_game() -> void:
 	save_game()
 	var args := PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
@@ -262,8 +315,10 @@ func _load_game() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
 	if not data is Dictionary:
 		return
-	if data.has("territory"):
-		if territory.load_data(data.territory):
-			estate.load_data(data.get("estate", {}))
+	if data.has("territory") and territory.load_data(data.territory):
+		estate.load_data(data.get("estate", {}))
 	else:
-		territory.load_data(data)  # save from step 1
+		# A save from before the starting village: keep a copy, start from the village.
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(OLD_SAVE_COPY))
+		territory = Territory.new()
+		TerritoryGenerator.generate(territory, MAP_SEED, MAP_SIZE)

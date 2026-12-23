@@ -10,11 +10,14 @@ signal brush_changed(size: int)
 signal blueprint_changed
 signal message(text: String)
 
-enum Tool { WALL, GATE, TOWER, BUILDING, ROAD, FIELD, ERASE, DEMOLISH, PASTURE }
-## Toolbar order and keys 1-9.
-const TOOL_ORDER := [Tool.WALL, Tool.GATE, Tool.TOWER, Tool.BUILDING, Tool.ROAD, Tool.FIELD, Tool.PASTURE, Tool.ERASE, Tool.DEMOLISH]
+enum Tool { WALL, GATE, TOWER, BUILDING, ROAD, FIELD, ERASE, DEMOLISH, PASTURE, PALISADE, ZONE }
+## Toolbar order: keys 1-9, then 0 = Erase (also X) and Delete = Demolish.
+const TOOL_ORDER := [Tool.WALL, Tool.PALISADE, Tool.ROAD, Tool.GATE, Tool.TOWER, Tool.BUILDING, Tool.FIELD, Tool.PASTURE,
+		Tool.ZONE, Tool.ERASE, Tool.DEMOLISH]
+const TOOL_KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Del"]
 const TOOL_NAMES := {Tool.WALL: "Wall", Tool.GATE: "Gate", Tool.TOWER: "Tower", Tool.BUILDING: "Building", Tool.ROAD: "Road",
-		Tool.FIELD: "Field", Tool.PASTURE: "Pasture", Tool.ERASE: "Erase", Tool.DEMOLISH: "Demolish"}
+		Tool.FIELD: "Field", Tool.PASTURE: "Pasture", Tool.ERASE: "Erase", Tool.DEMOLISH: "Demolish",
+		Tool.PALISADE: "Palisade", Tool.ZONE: "Zone"}
 
 const TOOL_PLANS := {
 	Tool.WALL: Territory.Plan.WALL,
@@ -26,6 +29,8 @@ const TOOL_PLANS := {
 	Tool.ERASE: Territory.Plan.NONE,
 	Tool.DEMOLISH: Territory.Plan.DEMOLISH,
 	Tool.PASTURE: Territory.Plan.PASTURE,
+	Tool.PALISADE: Territory.Plan.PALISADE,
+	Tool.ZONE: Territory.Plan.ZONE,
 }
 const TOOL_COLORS := {
 	Tool.WALL: Color(0.5, 0.12, 0.06),
@@ -37,6 +42,8 @@ const TOOL_COLORS := {
 	Tool.ERASE: Color(0.2, 0.2, 0.25),
 	Tool.DEMOLISH: Color(0.75, 0.08, 0.05),
 	Tool.PASTURE: Color(0.35, 0.5, 0.15),
+	Tool.PALISADE: Color(0.45, 0.3, 0.12),
+	Tool.ZONE: Color(0.6, 0.35, 0.2),
 }
 const BLOCKED_COLOR := Color(0.85, 0.1, 0.05)
 const MAX_UNDO := 200
@@ -54,6 +61,7 @@ var blueprint := {  # chosen piece per placing tool
 	Territory.Plan.TOWER: "round_tower",
 	Territory.Plan.BUILDING: "house",
 	Territory.Plan.PASTURE: "sheepfold",  # the barn (and so the animals) a new pasture comes with
+	Territory.Plan.ZONE: "training_yard",
 }
 var hover_info := ""  # size of the brush / piece under the mouse, shown by the HUD
 var site_text := ""  # e.g. "Forest nearby: 80%", shown big beside the mouse while placing a workplace
@@ -67,8 +75,9 @@ var _last_cell := Vector2i.ZERO
 var _stroke_changes := {}
 var _stroke_project := 0  # the order this stroke adds to (0 when erasing)
 var _stroke_cells := {}  # every square the stroke went over
-var _stroke_walls := {}  # wall squares a road stroke ran into (they become gates)
+var _stroke_walls := {}  # wall / palisade squares a road stroke ran into (they become gates)
 var _stroke_blocked := ""  # why some squares of the stroke couldn't be planned
+var _stroke_roads := {}  # road squares a wall / palisade stroke crossed (they become gates)
 var _first_axis := 0  # wall / road line: 0 = not moved yet, 1 = goes along x first, 2 = along y first
 var _undo_stack: Array[Dictionary] = []
 
@@ -131,9 +140,9 @@ func placing() -> bool:
 	return tool in [Tool.GATE, Tool.TOWER, Tool.BUILDING]
 
 
-## True when the current tool shows the piece picker (pieces to place, or the pasture's barn).
+## True when the current tool shows the piece picker (pieces to place, the pasture's barn, the zone kind).
 func picks_piece() -> bool:
-	return placing() or tool == Tool.PASTURE
+	return placing() or tool == Tool.PASTURE or tool == Tool.ZONE
 
 
 func current_blueprint() -> String:
@@ -149,10 +158,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				undo()
 			return
 		var number: int = event.physical_keycode - KEY_1
-		if number >= 0 and number < TOOL_ORDER.size():
+		if number >= 0 and number < 9:
 			set_tool(TOOL_ORDER[number])
 		match event.physical_keycode:
-			KEY_X: set_tool(Tool.ERASE)
+			KEY_0, KEY_X: set_tool(Tool.ERASE)
+			KEY_DELETE, KEY_BACKSPACE: set_tool(Tool.DEMOLISH)
 			KEY_R: rotate_piece()
 			KEY_BRACKETLEFT: set_brush(brush - 1)
 			KEY_BRACKETRIGHT: set_brush(brush + 1)
@@ -208,7 +218,7 @@ func _piece_cells(c: Vector2i) -> Array[Vector2i]:
 
 
 func _is_wall(c: Vector2i) -> bool:
-	return territory.in_bounds(c) and territory.plans[territory.cell_index(c)] == Territory.Plan.WALL
+	return territory.in_bounds(c) and territory.plans[territory.cell_index(c)] in [Territory.Plan.WALL, Territory.Plan.PALISADE]
 
 
 func _place() -> void:
@@ -240,11 +250,11 @@ func _erasing() -> bool:
 func _uses_shape() -> bool:
 	if _uses_line():
 		return false
-	return (tool in [Tool.FIELD, Tool.PASTURE] and not _erasing()) or Input.is_key_pressed(KEY_SHIFT)
+	return (tool in [Tool.FIELD, Tool.PASTURE, Tool.ZONE] and not _erasing()) or Input.is_key_pressed(KEY_SHIFT)
 
 
 func _uses_line() -> bool:
-	return tool in [Tool.WALL, Tool.ROAD] and not _erasing()
+	return tool in [Tool.WALL, Tool.ROAD, Tool.PALISADE] and not _erasing()
 
 
 func _begin(erase: bool) -> void:
@@ -255,6 +265,7 @@ func _begin(erase: bool) -> void:
 	_stroke_changes = {}
 	_stroke_cells = {}
 	_stroke_walls = {}
+	_stroke_roads = {}
 	_stroke_blocked = ""
 	_first_axis = 0
 	_stroke_project = 0 if _erasing() else territory.create_project(TOOL_PLANS[tool])
@@ -279,12 +290,16 @@ func _drag() -> void:
 func _finish() -> void:
 	if tool == Tool.PASTURE and not _erasing():
 		_place_pasture(_shape_rect())
+	elif tool == Tool.ZONE and not _erasing():
+		_place_zone(_shape_rect())
 	elif _uses_line():
 		_paint(_path_cells())
 	elif _uses_shape():
 		_paint(_rect_cells(_shape_rect()))
 	if tool == Tool.ROAD and not _erasing() and not _stroke_walls.is_empty():
 		_gates_for_road()
+	elif not _erasing() and not _stroke_roads.is_empty():
+		_gates_across_roads()
 	elif _stroke_blocked != "":
 		message.emit(Territory.blocked_text(_stroke_blocked, TOOL_PLANS[tool]))
 	_stroke_active = false
@@ -309,8 +324,11 @@ func _paint(cells: Array[Vector2i]) -> void:
 			_stroke_cells[c] = true
 			if not territory.in_bounds(c):
 				continue
-			if plan == Territory.Plan.ROAD and territory.plans[territory.cell_index(c)] == Territory.Plan.WALL:
+			if plan == Territory.Plan.ROAD and _is_wall(c):
 				_stroke_walls[c] = true
+				continue
+			if plan in [Territory.Plan.WALL, Territory.Plan.PALISADE] and territory.plans[territory.cell_index(c)] == Territory.Plan.ROAD:
+				_stroke_roads[c] = true
 				continue
 			var reason := territory.why_not(c, plan)
 			if _stroke_blocked == "" and Territory.blocked_text(reason, plan) != "":
@@ -344,7 +362,8 @@ func _gates_for_road() -> void:
 				if k >= start and k < start + chunk and _is_wall(c):
 					cells.append(c)
 			start += chunk
-			var key: String = ["postern", "gate", "large_gate"][chunk - 1]
+			var wooden := territory.plans[territory.cell_index(cells[0])] == Territory.Plan.PALISADE if not cells.is_empty() else false
+			var key: String = (["palisade_postern", "palisade_gate", "palisade_large_gate"] if wooden else ["postern", "gate", "large_gate"])[chunk - 1]
 			if cells.is_empty() or not territory.can_place(cells, Territory.Plan.GATE):
 				continue
 			var id := territory.create_piece(key, 0 if along_x else 1)
@@ -355,6 +374,39 @@ func _gates_for_road() -> void:
 			added += 1
 	if added > 0:
 		message.emit("Gate made where the road goes through the wall" if added == 1 else "%d gates made where the road goes through walls" % added)
+
+
+## A wall or palisade drawn across a road: the road squares under it become a gate as wide
+## as the road (wooden in a palisade), turned to follow the wall.
+func _gates_across_roads() -> void:
+	var wooden := tool == Tool.PALISADE
+	var added := 0
+	for group in _groups(_stroke_roads):
+		var r := _bounds(group)
+		# The wall runs the way the stroke continues on either side of the road.
+		var along_x := _stroke_cells.has(r.position + Vector2i.LEFT) or _stroke_cells.has(Vector2i(r.end.x, r.position.y))
+		if not along_x and not (_stroke_cells.has(r.position + Vector2i.UP) or _stroke_cells.has(Vector2i(r.position.x, r.end.y))):
+			along_x = r.size.x >= r.size.y
+		var length: int = r.size.x if along_x else r.size.y
+		var start := 0
+		for chunk in _gate_chunks(length):
+			var cells: Array[Vector2i] = []
+			for c in group:
+				var k: int = (c.x - r.position.x) if along_x else (c.y - r.position.y)
+				if k >= start and k < start + chunk:
+					cells.append(c)
+			start += chunk
+			var key: String = (["palisade_postern", "palisade_gate", "palisade_large_gate"] if wooden else ["postern", "gate", "large_gate"])[chunk - 1]
+			if cells.is_empty() or not territory.can_place(cells, Territory.Plan.GATE):
+				continue
+			var id := territory.create_piece(key, 0 if along_x else 1)
+			var changes := territory.paint(cells, Territory.Plan.GATE, territory.create_project(Territory.Plan.GATE), id)
+			for i in changes:
+				if not _stroke_changes.has(i):
+					_stroke_changes[i] = changes[i]
+			added += 1
+	if added > 0:
+		message.emit("Gate made where the %s crosses the road" % ("palisade" if wooden else "wall"))
 
 
 ## Whether the stroke has squares on the row (or column) just outside a crossing.
@@ -516,6 +568,52 @@ func _place_pasture(r: Rect2i) -> void:
 			_stroke_changes[i] = changes[i]
 
 
+# --- Zones ----------------------------------------------------------------------------
+# Training yards, archery ranges, market squares, stockyards and gardens are dragged out
+# as rectangles of any size (at least the zone's "min"); each rectangle is one zone.
+
+## Why this rectangle can't be the chosen zone, or "".
+func _zone_problem(r: Rect2i) -> String:
+	var key := current_blueprint()
+	var piece: Dictionary = Blueprints.CATALOG[key]
+	var lo: Vector2i = piece.min
+	if mini(r.size.x, r.size.y) < mini(lo.x, lo.y) or maxi(r.size.x, r.size.y) < maxi(lo.x, lo.y):
+		return "A %s must be at least %d x %d squares" % [piece.name.to_lower(), lo.x, lo.y]
+	var problem := territory.place_problem(_rect_cells(r), Territory.Plan.ZONE)
+	if problem != "":
+		var text := Territory.blocked_text(problem, Territory.Plan.ZONE)
+		return text if text != "" else "Can't make it there"
+	return ""
+
+
+func _zone_info(r: Rect2i) -> String:
+	var piece: Dictionary = Blueprints.CATALOG[current_blueprint()]
+	var area := r.get_area()
+	if piece.has("trains"):
+		return "room for %d %s to drill" % [area / int(piece.per), "archers" if piece.trains == "archery_range" else "soldiers"]
+	if piece.has("per"):
+		return "work for %d gardeners" % (area / int(piece.per))
+	if piece.has("storage_per_square"):
+		return "stores %d of each good" % (area * int(piece.storage_per_square.goods))
+	if piece.get("market", false):
+		return "merchants come each season (needs a way to the road off the map)"
+	return ""
+
+
+func _place_zone(r: Rect2i) -> void:
+	var problem := _zone_problem(r)
+	if problem != "":
+		message.emit(problem)
+		return
+	var key := current_blueprint()
+	var id := territory.create_piece(key, 0)
+	territory.get_project(_stroke_project).name = Blueprints.CATALOG[key].name
+	var changes := territory.paint(_rect_cells(r), Territory.Plan.ZONE, _stroke_project, id)
+	for i in changes:
+		if not _stroke_changes.has(i):
+			_stroke_changes[i] = changes[i]
+
+
 func _bounds(cells: Array[Vector2i]) -> Rect2i:
 	var r := Rect2i(cells[0], Vector2i.ONE)
 	for c in cells:
@@ -581,7 +679,7 @@ func _path_info(cells: Array[Vector2i]) -> String:
 	for c in cells:
 		if not territory.in_bounds(c):
 			continue
-		if plan == Territory.Plan.ROAD and territory.plans[territory.cell_index(c)] == Territory.Plan.WALL:
+		if plan == Territory.Plan.ROAD and _is_wall(c):
 			continue  # becomes a gate
 		var reason := Territory.blocked_text(territory.why_not(c, plan), plan)
 		if reason != "":
@@ -624,6 +722,8 @@ func _process(_delta: float) -> void:
 		return
 	site_text = ""
 	site_quality = -1.0
+	# Soil quality shows on the planning table while planning fields and gardens.
+	overlay.set_shader_parameter("show_fertility", tool == Tool.FIELD or (tool == Tool.ZONE and current_blueprint() == "garden"))
 	overlay.set_shader_parameter("area_rect", Vector4(-10, -10, -11, -11))
 	if not rig.is_flat():
 		_set_hover([])
@@ -650,11 +750,11 @@ func _process(_delta: float) -> void:
 				s.x * cs, s.y * cs, "" if ok else "  -  " + (Territory.blocked_text(problem, TOOL_PLANS[tool]) if Territory.blocked_text(problem, TOOL_PLANS[tool]) != "" else "can't build here")]
 		if Blueprints.CATALOG[key].get("shape", "") == "half":
 			hover_info += "  -  flat side faces %s" % Blueprints.DIRECTIONS[rotation]
-		var work: Dictionary = Economy.WORKPLACES.get(key, {})
-		if economy and work.get("needs", "") != "":
+		var need := Blueprints.site_need(key)
+		if economy and need != "":
 			var centre := mouse_cell()
-			site_quality = economy.site_quality(work.needs, centre)
-			site_text = "%s nearby: %d%%" % [work.needs.capitalize(), roundi(site_quality * 100.0)]
+			site_quality = economy.site_quality(need, centre)
+			site_text = "%s nearby: %d%%" % [need.capitalize(), roundi(site_quality * 100.0)]
 			hover_info += "  -  " + site_text
 			var n := Economy.NEARBY
 			overlay.set_shader_parameter("area_rect", Vector4(centre.x - n, centre.y - n, centre.x + n, centre.y + n))
@@ -672,6 +772,10 @@ func _process(_delta: float) -> void:
 	hover_info = "%d x %d squares  (%d m x %d m)" % [r.size.x, r.size.y, r.size.x * cs, r.size.y * cs]
 	if tool == Tool.PASTURE and _stroke_active and not _erasing():
 		_pasture_preview(r)
+	if tool == Tool.ZONE and _stroke_active and not _erasing():
+		var problem := _zone_problem(r)
+		overlay.set_shader_parameter("hover_color", BLOCKED_COLOR if problem != "" else TOOL_COLORS[tool])
+		hover_info += "  -  %s: %s" % [Blueprints.CATALOG[current_blueprint()].name, problem if problem != "" else _zone_info(r)]
 
 
 ## While a pasture is dragged out: red if it can't be built, and where its barn will stand.
@@ -683,7 +787,7 @@ func _pasture_preview(r: Rect2i) -> void:
 		return
 	var key: String = plan.key
 	var animal: String = Blueprints.CATALOG[key].animal
-	var info: Dictionary = Economy.ANIMALS[animal]
+	var info: Dictionary = Catalog.ANIMALS[animal]
 	var grass: int = r.get_area() - plan.barn.size()
 	hover_info += "  -  %s, %s" % ["joins the %s pasture" % animal if plan.joins else "%s pasture" % animal.capitalize(),
 			Blueprints.CATALOG[key].name.to_lower()]

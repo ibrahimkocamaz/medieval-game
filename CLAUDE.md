@@ -25,7 +25,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   manor, forests, river on the east, mountains to the north. Same seed (1066) = same land.
 - 3D view: orbit/zoom/pan (trackpad scroll + pinch + -/= keys too). Tab folds the camera into the
   orthographic paper-filter planning view.
-- Planning tools (keys 1-9): Wall, Gate, Tower, Building, Road, Field, Pasture, Erase (also X), Demolish; brush; undo.
+- Planning tools: 1 Wall, 2 Palisade, 3 Road, 4 Gate, 5 Tower, 6 Building, 7 Field, 8 Pasture, 9 Zone, 0 Erase (also X),
+  Delete = Demolish; brush; undo.
 - Gates, towers and buildings are READY-MADE PIECES (Ibrahim: "keep them as set buildings", realistic sizes,
   no 6x6 gates), defined in scripts/territory/blueprints.gd. Pick one from the picker above the toolbar,
   R rotates, click places; pieces never overlap; Erase/Demolish always remove a whole piece.
@@ -50,30 +51,43 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - Time: Pause/1x/3x/10x (Space pauses).
 - "Build instantly (testing)" switch, ON by default (Ibrahim: build everything instantly for now):
   orders finish at once, free of cost; undo still works. The timed system stays behind the switch.
-- People, not workers (Ibrahim: no idle workers, realistic). Population 150 (CONFIRMED), adults = 55%.
-  Ibrahim said NOT now: service days, skills/masons, seasons. Army matters: soldiers compete with workers.
-- ECONOMY (scripts/sim/economy.gd): ONE VILLAGER POOL, the lord sets how many villagers do each job with
-  - / + in the Jobs panel (Ibrahim, 23 Dec: disliked trades + training, wants a pool with chosen numbers;
-  trades version is in git history, commit 59baa40). Jobs: farmers (1 per 8 field squares), foragers
-  (forager's hut, forest nearby), woodcutters (lodge, forest), quarrymen (quarry, rock), miners (mine, iron),
-  smiths (workshop: iron + timber -> tools), soldiers (manor 10 + 20 per barracks), builders (only when instant
-  build is off). The + button stops at the job's places; workers = min(chosen, places, adults left) in
-  JOB_ORDER; the rest are "unassigned". No automatic food-first any more: warnings tell the lord.
-  Start: 55 farmers, 10 soldiers, 17 unassigned. Saves from the trades version keep their numbers as jobs.
-  Everyone eats 1 food/day; no tools -> 75% work.
-  Homes: 150 old village + houses. Shared stock (no hauling). Storage: FOOD 500 (manor) + 1500 per GRANARY;
-  other goods 1000 + 1000 per storehouse; when timber/stone/iron are full, that work stops (land not wasted).
-  FINITE LAND (Ibrahim: "it's infinite"): forest squares hold 4 timber (was 10; felling must show), rock 40 stone, iron 15 (Territory.reserves /
-  ore). Woodcutters, quarrymen, miners take from the nearest squares around their workplace first; empty forest
-  -> grass (trees hidden), rock -> sand (quarry floor), iron -> gone. Building on forest clears it. The changed
-  land (ground, deposits, reserves, ore) is saved. Foragers don't deplete. No forest regrowth yet.
-  Mines need IRON deposits (Territory.deposits, generated from the seed; one vein ~100 m from the manor).
-  The land starts with ploughed village fields (TerritoryGenerator.add_village_fields; added to pre-economy
-  saves on load). Old saves without trades are split like the starting village. All rates PROPOSED.
-  Planning table shows resources: rock = grey hatching, forest = green wash (ground_type_tex). Placing a
-  forest/rock workplace shows the counted area (dashed square, NEARBY=12) and a big coloured efficiency label.
-  The land starts with ploughed village fields (TerritoryGenerator.add_village_fields; also added to
-  pre-economy saves on load, save version 3). All rates PROPOSED.
+- BIG STEP (Ibrahim 24 Dec "do all, just not the raids"; see docs/GAME_REVIEW.md, all numbers PROPOSED):
+  - STARTING VILLAGE (TerritoryGenerator.add_village): manor, well, 3 cottages + house along the old road (runs from
+    the manor door south off the map), one 10x8 field. 19 people (6 children, 11 adults, 2 elders), Estate.START_*.
+    No fixed population: births, ageing (children 3 game years, adults 14, elders 4), deaths, families of 4 move in
+    when satisfaction > 50 and there are homes + food, people leave when unhappy / homeless / starving.
+    "New start" button (HUD info panel, confirm dialog) -> main.reset_game() (static start_fresh, reload scene).
+    Saves are version 4; older saves are copied to user://territory_before_village.json and the game starts fresh.
+  - DATA IN ONE PLACE: scripts/sim/catalog.gd (GOODS, JOBS, ANIMALS, SOLDIERS, SEASON_FACTORS) and Blueprints
+    (pieces with "homes", "work", "storage", "serves", "soldiers", "cost", "door"; LOOKS = building looks + planning
+    wash colour, sent to the overlay shader as look_palette). Jobs and goods are saved by KEY.
+  - WALKING (scripts/sim/walk_grid.gd): built walls/palisades/towers/buildings and water block, gates and bridges
+    pass, roads cheaper. AStarGrid2D paths for villagers; doors (Territory.entrance_of, door side per blueprint);
+    walking distance to the nearest food / goods store (Dial's algorithm). A building whose door can't be reached is
+    cut off (no work, warning). VillagerView: persistent figures walk real paths, carry loads to stores; soldiers
+    drill on yards or guard gates/towers; unassigned villagers carry goods.
+  - ECONOMY (economy.gd): workers fill the best workplaces first; output x site x haul factor 1/(1+dist/225)
+    (carriers = unassigned adults raise it); recipes (mill, bakery, brewery, sawpit, charcoal, bloomery, smithy,
+    weaponsmith, bowyer, carpenter, armourer, tannery, weaver, tailor, clay pit, brick kiln); fishers (water),
+    hunters/foragers (forest), foresters plant trees, forest spreads by itself (Territory.saplings, 60 days).
+    Herds breed up to pasture capacity, herders slaughter above 80% (meat, hides), shear (wool), milk.
+    Tools work gradually (0.75 + 0.25 x tools/workers). Food spoils; people eat a share of every food in store.
+  - SEASONS: crops sown spring, harvest autumn (factors in Catalog), winter firewood, snow/autumn colours
+    (global shader param season_look, prop shader foliage/snows). Granary 6000, manor 3000 food.
+  - NEEDS -> SATISFACTION: food, homes, warmth, water (wells), variety, clothes, faith (staffed chapel/church),
+    ale (tavern), safety (military strength). Satisfaction changes work speed, immigration, leaving. Tax (None/Low/
+    Normal/High) brings silver; retinue wages; unpaid soldiers leave. Merchants come 10 days each season to a
+    market square reachable from the old road (Trade tab, buy/sell).
+  - MILITARY (military.gd): retinue spearmen/archers/men-at-arms share places (manor 4 + barracks 20); levy =
+    villagers who keep their job, drill part time, "Call up" stops their work. Kits from the armoury (spears,
+    shields, bows, mail); training 0-80% (levy 40%) on training yard / archery range zones (size = room), drill
+    setting Guard/Half/Drill, fades without drill; squads of 10; strength. NO RAIDS YET (Ibrahim: not now).
+  - ZONES (Zone tool 9, Plan.ZONE pieces dragged as rectangles): training yard, archery range, market square,
+    stockyard (goods storage per square), vegetable garden (gardeners). ZoneView props, terrain shader ground.
+  - MAP: road across water = wooden bridge (BridgeView, BRIDGE_COST); palisade = cheap timber wall (PalisadeView),
+    road across a palisade or wall across a road makes a (wooden) gate; clay deposits by the river; soil
+    fertility (field tool shows it; farms yield x fertility).
+  - HUD: tabs Jobs / People / Army / Trade (bottom left); top shows season, satisfaction, silver, stores by group.
 - Walls rise with scaffolding then get battlements; roads become dirt; fields get ploughed.
   Demolish tool (8): paint over built squares -> demolition order; workers tear down, 50% materials back.
   Cancelling a half-done demolition creates a "(repair)" order. Simple bobbing worker figures (Ibrahim: keep simple).
@@ -122,6 +136,9 @@ Ibrahim: walking as the lord is one of the LAST things. Before that:
    leather). PastureView draws the post-and-rail fence, a gate on the side nearest the manor, and grazing animals.
    Still to come: mill, bakery, butcher, market, weaver/tanner for wool/leather, breeding.
 4. Finish the town and the map (ask Ibrahim what is missing on the map).
+5. DONE 24 Dec: the big step above (village start, walking, chains, seasons, people, military, zones, map items).
+   Not done yet: raids (Ibrahim: later), manual guard posts, horses/cavalry, beehives/chickens, hay for winter,
+   saplings shown before they grow, disease.
 Later: first raid, neighbourhood map, dynasty, wider world, walking as the lord.
 
 ## Working rules

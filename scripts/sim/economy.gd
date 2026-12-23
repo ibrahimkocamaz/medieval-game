@@ -2,247 +2,292 @@ class_name Economy
 extends RefCounted
 ## The estate's working life (Ibrahim: one villager pool; the lord chooses how many
 ## people do each job):
-## - workplaces (fields and ready-made pieces) create job places,
+## - built pieces (Blueprints) give homes, stores, job places and services,
 ## - the lord sets a number for each job; as many as there are places and adults work it,
-##   filled in the order of JOB_ORDER; the rest are unassigned (household work),
-## - workers produce goods into the shared stock; everyone eats; tools wear out,
-## - woodcutters, quarrymen and miners use up the land around their workplace, nearest
-##   squares first (forest -> grass, rock -> quarry floor, iron -> gone),
-## - animals live in barns and graze the fenced pasture around them; herders tend them,
-## - food is kept in the manor and granaries, other goods in the manor and storehouses,
-## - the population grows with food and free homes, and shrinks when people starve
-##   or have no home.
+##   in Catalog.JOB_ORDER; the rest are unassigned and carry goods for the others,
+## - workers fill the best workplaces first; each workplace loses time walking its goods to
+##   the nearest store (WalkGrid distance; roads and carriers help; cut off = no work),
+## - jobs turn goods into goods (Catalog.JOBS); the seasons set what grows,
+## - woodcutters, quarrymen and miners use up the land around their workplace,
+##   foresters plant trees, and forest slowly spreads by itself,
+## - herds breed up to what their pasture feeds; herders slaughter, shear and milk,
+## - people eat a mix of foods, burn firewood in winter, wear out clothes, drink at
+##   taverns, fetch water from wells and go to church; how well that goes, plus homes,
+##   safety and tax, is their satisfaction,
+## - people are born, grow up, grow old and die; families move in when the town is good
+##   to live in and people leave when it isn't (there is no fixed number of people),
+## - tax brings silver, the retinue costs wages, merchants come to the market square.
 ## All numbers are PROPOSED placeholders for experimenting.
 
-enum Job { FARMER, FORAGER, WOODCUTTER, QUARRYMAN, MINER, SMITH, SOLDIER, BUILDER, HERDER }  # saved by number: add new jobs at the end
-const JOB_NAMES := ["Farmers", "Foragers", "Woodcutters", "Quarrymen", "Miners", "Smiths", "Soldiers", "Builders", "Herders"]
-const JOB_ORDER := [Job.FARMER, Job.HERDER, Job.FORAGER, Job.WOODCUTTER, Job.QUARRYMAN, Job.MINER, Job.SMITH, Job.SOLDIER, Job.BUILDER]
+signal news(text: String)
 
 const FOOD_PER_PERSON := 1.0  # eaten per person per day
 const FIELD_SQUARES_PER_FARMER := 8
-const OUTPUT := {  # per worker per day, at full efficiency and with tools
-	Job.FARMER: {"food": 3.0},
-	Job.FORAGER: {"food": 1.8},
-	Job.WOODCUTTER: {"timber": 1.2},
-	Job.QUARRYMAN: {"stone": 1.5},
-	Job.MINER: {"iron": 0.6},
-	Job.SMITH: {"tools": 1.0},
-}
-## Animals per barn when the pasture is big enough ("squares" of grazing each), and what
-## each herder gets per day from a full barn.
-const ANIMALS := {
-	"sheep": {"capacity": 12, "squares": 2, "output": {"wool": 1.5}},
-	"cattle": {"capacity": 6, "squares": 4, "output": {"food": 2.5, "leather": 0.4}},
-	"pigs": {"capacity": 10, "squares": 2, "output": {"food": 3.0}},
-}
-const HERDERS_PER_BARN := 2
 const MIN_PASTURE := 6  # smallest pasture rectangle, squares per side (the barn stands inside it)
-const TOOL_INPUT := {"iron": 0.5, "timber": 0.3}  # used for each tool made
 const TOOL_WEAR := 0.01  # tools used up per working person per day
 const NO_TOOLS_FACTOR := 0.75  # how well people work without tools
-const GROWTH_PER_DAY := 0.004  # with food and free homes
-const STARVING_PER_DAY := 0.02  # share lost per day when there is no food at all
-const LEAVING_PER_DAY := 0.01  # share of homeless people leaving per day
-const BASE_HOMES := 150  # the old village around the manor
-const BASE_FOOD_STORAGE := 500.0  # food the manor's cellars hold
-const FOOD_PER_GRANARY := 1500.0
-const BASE_STORAGE := 1000.0  # each other good, in the manor's stores
-const STORAGE_PER_STOREHOUSE := 1000.0
+const HAUL := 225.0  # walking effort at which carrying halves the work done (WalkGrid costs)
 const RESERVE_TIMBER := 4.0  # per forest square (about one tree), so felling shows
 const RESERVE_STONE := 40.0  # per rock square
 const RESERVE_IRON := 15.0  # per iron square
-## Jobs that use up the land, and what they take.
-const DEPLETES := {Job.WOODCUTTER: "forest", Job.QUARRYMAN: "rock", Job.MINER: "iron"}
-const MANOR_SOLDIERS := 10  # the lord's household guard
-const NEARBY := 12  # squares searched around a workplace for forest, rock or iron
-const FOREST_FOR_FULL := 120  # forest squares nearby for full efficiency
-const ROCK_FOR_FULL := 30
-const IRON_FOR_FULL := 20
-
-## What each ready-made piece (Blueprints key) offers.
-const WORKPLACES := {
-	"forager_hut": {"job": Job.FORAGER, "slots": 3, "needs": "forest"},
-	"woodcutter": {"job": Job.WOODCUTTER, "slots": 4, "needs": "forest"},
-	"quarry": {"job": Job.QUARRYMAN, "slots": 6, "needs": "rock"},
-	"mine": {"job": Job.MINER, "slots": 4, "needs": "iron"},
-	"workshop": {"job": Job.SMITH, "slots": 3},
-	"barracks": {"job": Job.SOLDIER, "slots": 20},
-	"sheepfold": {"job": Job.HERDER, "slots": HERDERS_PER_BARN},
-	"cowshed": {"job": Job.HERDER, "slots": HERDERS_PER_BARN},
-	"pigsty": {"job": Job.HERDER, "slots": HERDERS_PER_BARN},
-}
-const HOMES := {"cottage": 6, "house": 10, "longhouse": 16, "hall": 8}
-const STOREHOUSES := ["storehouse"]
-const GRANARIES := ["granary"]
+const NEARBY := 12  # squares searched around a workplace for forest, rock, iron, water or clay
+const FOR_FULL := {"forest": 120, "rock": 30, "iron": 20, "water": 15, "clay": 8}
+const MANOR_SOLDIERS := 4  # the lord's household guard
+const MANOR_WATER := 20  # the manor's own well
+const BASE_STORAGE := {"food": 3000.0, "goods": 600.0, "arms": 20.0}  # the manor's cellars and stores
+## People.
+const BIRTHS_PER_ADULT := 0.0012  # per day, with food and homes
+const CHILD_YEARS := 3.0  # game years (a year is 120 days)
+const ADULT_YEARS := 14.0
+const ELDER_YEARS := 4.0
+const STARVING_PER_DAY := 0.012  # share lost (dying or leaving) per day with no food at all
+const HOMELESS_LEAVING := 0.03  # share of the people without a home leaving per day
+const FAMILY := 4  # immigrants arrive as a family: 2 adults, 2 children
+## Needs: weight in satisfaction.
+const NEEDS := {"food": 3.0, "homes": 2.0, "warmth": 2.0, "water": 1.5, "variety": 1.0, "clothes": 1.0,
+		"faith": 1.0, "drink": 0.5, "safety": 1.0}
+const NEED_NAMES := {"food": "Food", "homes": "Homes", "warmth": "Warmth (firewood)", "water": "Water (wells)",
+		"variety": "Food variety", "clothes": "Clothes", "faith": "Faith (chapel)", "drink": "Ale (tavern)", "safety": "Safety (soldiers)"}
+const TAX_MOOD := [8.0, 0.0, -6.0, -15.0]  # satisfaction from the tax level
+const FIREWOOD := [0.0, 0.0, 0.015, 0.04]  # timber per person per day, by season
+const CLOTHES_PER_DAY := 1.0 / 240.0  # clothes last two years
+const ALE_PER_DRINKER := 0.15
+const PEOPLE_PER_SOLDIER := 12  # one trained, equipped soldier keeps this many people safe
+const SAPLING_DAYS := 60.0  # a planted tree becomes forest
+const PLANTS_PER_FORESTER := 0.3  # trees per day
+const MERCHANT_DAYS := 10  # merchants stay this long at the start of each season
+const SELL_SHARE := 0.7  # merchants pay this share of the price
 
 var territory: Territory
 var estate: Estate
+var walk: WalkGrid
+var military: Military
 var slots := {}  # job -> places available
-var efficiency := {}  # job -> 0..1, from forest / rock / iron near its workplaces
 var workers := {}  # job -> villagers actually working it
-var unassigned := 0  # adults the lord hasn't given a job (or whose job has no place)
-var homes := BASE_HOMES
-var storage := BASE_STORAGE  # each good except food
-var food_storage := BASE_FOOD_STORAGE
-var sites := {}  # job -> [{"share", "centre": square, "cells": squares with something to take, nearest first}]
-## Where things are, for the villagers walking about (VillagerView):
-var workplaces: Array = []  # [{"job", "slots", "centre": square}] for every finished workplace
-var field_cells: Array = []  # every built field square
-var home_cells: Array = []  # the middle square of every home, plus the manor door for the old village
-## Every finished pasture: {"cells": squares, "barns": [{"id", "animal", "centre", "animals", "fill"}]}.
-## fill = share of the barn's animals the grass can feed (0..1).
-var pastures: Array = []
+var effective := {}  # job -> workers counted by how well their workplace works (site, carrying)
+var unassigned := 0  # adults without a job (they carry goods)
+var soldier_slots := MANOR_SOLDIERS
+var homes := 0
+var storage := {}  # "food" / "goods" / "arms" -> how much of each good fits
+var serves := {}  # "faith" / "water" / "drink" -> people served (staffed)
+var zone_squares := {}  # zone key -> squares
+var has_hall := false
+var market_ok := false  # a market square merchants can reach from the road off the map
+var needs := {}  # need -> 0..1
+var mood := 60.0  # what satisfaction is moving towards
+var work_factor := 1.0
 var rates := {}  # good -> change per day, for the HUD
+var silver_rate := 0.0
+var fertility := 1.0  # average soil quality of the fields
+var field_haul := 1.0
+## Where things are, for the villagers walking about (VillagerView) and the HUD:
+var workplaces: Array = []  # [{"id", "job", "slots", "centre", "out", "dist", "site", "quality", "cut_off"}]
+var field_cells: Array = []  # every built field square
+var garden_cells: Array = []
+var home_cells: Array = []  # in front of every home's door (and the manor's)
+var pastures: Array = []  # {"cells", "barns": [{"id", "animal", "centre", "animals", "capacity"}]}
+var sites := {}  # job -> [{"share", "centre", "cells": squares with something to take, nearest first}]
+var cut_off: Array = []  # names of buildings nobody can reach
 var _dirty := true
+var _walk_version := -1
+var _plant := 0.0
+var _unpaid := 0.0
 
 
-func _init(t: Territory, e: Estate) -> void:
+func _init(t: Territory, e: Estate, w: WalkGrid) -> void:
 	territory = t
 	estate = e
+	walk = w
+	military = Military.new(e)
 	t.plans_changed.connect(func(): _dirty = true)
 	t.land_changed.connect(func(_cells): _dirty = true)
-	for job in Job.values():
+	for job in Catalog.JOBS:
 		slots[job] = 0
-		efficiency[job] = 1.0
 		workers[job] = 0
-	for good in Estate.GOODS:
+		effective[job] = 0.0
+	for good in Catalog.GOODS:
 		rates[good] = 0.0
+	for need in NEEDS:
+		needs[need] = 1.0
 
 
 func storage_of(good: String) -> float:
-	return food_storage if good == "food" else storage
+	return storage.get(Catalog.GOODS[good].store, 0.0)
 
 
 func tools_factor() -> float:
-	return 1.0 if estate.stock.tools > 0.0 else NO_TOOLS_FACTOR
+	var working := maxf(working_people(), 1.0)
+	return NO_TOOLS_FACTOR + (1.0 - NO_TOOLS_FACTOR) * minf(1.0, estate.stock.tools / working)
 
 
-## How good a spot is for a workplace that needs forest, rock or iron nearby (0..1).
-func site_quality(needs: String, centre: Vector2i) -> float:
-	if needs == "":
+## How good a spot is for a workplace that needs forest, rock, iron, water or clay nearby (0..1).
+func site_quality(needs_kind: String, centre: Vector2i) -> float:
+	if needs_kind == "":
 		return 1.0
 	var t := territory
 	var found := 0
 	for y in range(centre.y - NEARBY, centre.y + NEARBY + 1):
 		for x in range(centre.x - NEARBY, centre.x + NEARBY + 1):
 			var c := Vector2i(x, y)
-			if t.in_bounds(c) and t.has_resource(t.cell_index(c), needs):
+			if t.in_bounds(c) and t.has_resource(t.cell_index(c), needs_kind):
 				found += 1
-	var full: int = {"forest": FOREST_FOR_FULL, "rock": ROCK_FOR_FULL, "iron": IRON_FOR_FULL}[needs]
-	return clampf(float(found) / full, 0.0, 1.0)
+	return clampf(float(found) / FOR_FULL.get(needs_kind, 20), 0.0, 1.0)
+
+
+## How much a walk of `dist` to the stores leaves for work (1 = next door).
+func haul_factor(dist: int, help := 0.0) -> float:
+	if dist >= WalkGrid.FAR:
+		return 0.0
+	return 1.0 / (1.0 + dist / (HAUL * (1.0 + help)))
 
 
 func recount_if_needed() -> void:
-	if _dirty:
+	if _dirty or walk.version != _walk_version:
 		recount()
 
 
-## Re-reads what has been built: job places, homes and storage.
+## Re-reads what has been built: places, homes, stores, services, and how far each
+## workplace is from its store.
 func recount() -> void:
 	var t := territory
-	for job in Job.values():
+	_walk_version = walk.version
+	for job in Catalog.JOBS:
 		slots[job] = 0
-		efficiency[job] = 1.0
-	slots[Job.SOLDIER] = MANOR_SOLDIERS
-	homes = BASE_HOMES
-	var storehouses := 0
-	var granaries := 0
-	sites.clear()
-	for job in DEPLETES:
-		sites[job] = []
-	var field_squares := 0
-	var pieces := {}  # piece id -> {"cells", "built"}
+	soldier_slots = MANOR_SOLDIERS
+	homes = 0
+	storage = BASE_STORAGE.duplicate()
+	serves = {"faith": 0.0, "water": float(MANOR_WATER), "drink": 0.0}
+	zone_squares = {}
+	has_hall = false
 	workplaces.clear()
 	field_cells.clear()
+	garden_cells.clear()
 	home_cells.clear()
-	home_cells.append(Vector2i(t.manor_rect.get_center().x, t.manor_rect.end.y))
+	cut_off.clear()
+	home_cells.append(t.manor_door())
+	sites.clear()
+	for job in Catalog.JOBS:
+		if Catalog.JOBS[job].has("land"):
+			sites[job] = []
+	var fert := 0.0
+	var haul := 0.0
 	for i in t.plans.size():
-		var p := t.plans[i]
-		if p == Territory.Plan.FIELD and t.is_built(i):
-			field_squares += 1
-			field_cells.append(t.cell_of(i))
-		elif p in Territory.PIECE_PLANS:
-			var id := t.building_of(i)
-			if not pieces.has(id):
-				pieces[id] = {"cells": [], "built": true}
-			pieces[id].cells.append(t.cell_of(i))
-			pieces[id].built = pieces[id].built and t.is_built(i)
-	slots[Job.FARMER] = field_squares / FIELD_SQUARES_PER_FARMER
-	var quality := {}
-	for id in pieces:
-		if not pieces[id].built or not t.pieces.has(id):
+		if t.plans[i] == Territory.Plan.FIELD and t.is_built(i):
+			var c := t.cell_of(i)
+			field_cells.append(c)
+			fert += t.fertility_at(i)
+			haul += haul_factor(walk.to_store("food", c))
+	slots["farmer"] = field_cells.size() / FIELD_SQUARES_PER_FARMER
+	fertility = fert / field_cells.size() if not field_cells.is_empty() else 1.0
+	field_haul = haul / field_cells.size() if not field_cells.is_empty() else 1.0
+	var market := Vector2i(-1, -1)
+	for id in t.piece_ids():
+		if not t.is_piece_built(id):
 			continue
-		var preset: String = t.pieces[id].preset
-		homes += HOMES.get(preset, 0)
-		var middle: Vector2i = pieces[id].cells[pieces[id].cells.size() / 2]
-		if HOMES.has(preset):
-			home_cells.append(middle)
-		if preset in STOREHOUSES:
-			storehouses += 1
-		if preset in GRANARIES:
-			granaries += 1
-		if WORKPLACES.has(preset):
-			var w: Dictionary = WORKPLACES[preset]
-			var cells: Array = pieces[id].cells
-			slots[w.job] += w.slots
-			workplaces.append({"job": w.job, "slots": w.slots, "centre": middle})
-			if w.get("needs", "") != "":  # only forest / rock / iron workplaces depend on their spot
-				var centre: Vector2i = cells[cells.size() / 2]
-				var q := site_quality(w.needs, centre)
-				quality[w.job] = quality.get(w.job, 0.0) + q * w.slots
-				if DEPLETES.has(w.job):
-					sites[w.job].append({"share": q * w.slots, "centre": centre, "cells": _cells_to_take(w.needs, centre)})
-	_count_pastures(pieces)
-	for job in quality:
-		efficiency[job] = quality[job] / slots[job]
-	storage = BASE_STORAGE + storehouses * STORAGE_PER_STOREHOUSE
-	food_storage = BASE_FOOD_STORAGE + granaries * FOOD_PER_GRANARY
+		var key := t.preset_of(id)
+		var piece: Dictionary = Blueprints.CATALOG.get(key, {})
+		if piece.is_empty() or piece.kind == Territory.Plan.GATE or piece.kind == Territory.Plan.TOWER:
+			continue
+		var cells: Array = t.piece_cells(id)
+		var centre: Vector2i = cells[cells.size() / 2]
+		var entrance: Dictionary = walk.entrances.get(id, {})
+		var reachable := not entrance.is_empty() and walk.to_store("goods", entrance.out) < WalkGrid.FAR
+		if not reachable:
+			cut_off.append(piece.name)
+		homes += piece.get("homes", 0)
+		if piece.has("homes") and reachable:
+			home_cells.append(entrance.out)
+		for kind in piece.get("storage", {}):
+			if reachable:
+				storage[kind] += piece.storage[kind]
+		for kind in piece.get("storage_per_square", {}):
+			storage[kind] += piece.storage_per_square[kind] * cells.size()
+		soldier_slots += piece.get("soldiers", 0)
+		has_hall = has_hall or piece.get("hall", false)
+		if piece.kind == Territory.Plan.ZONE:
+			zone_squares[key] = zone_squares.get(key, 0) + cells.size()
+			if piece.get("market", false):
+				market = centre
+			if key == "garden":
+				garden_cells.append_array(cells)
+		var staffed_by: String = piece.get("work", {}).get("job", "")
+		for kind in piece.get("serves", {}):
+			if staffed_by == "" and reachable:
+				serves[kind] += piece.serves[kind]
+		if staffed_by == "":
+			continue
+		var places: int = piece.work.get("slots", 0)
+		if piece.has("per"):
+			places = cells.size() / int(piece.per)
+		slots[staffed_by] += places
+		var job: Dictionary = Catalog.JOBS[staffed_by]
+		var need := Blueprints.site_need(key)
+		var site := site_quality(need, centre) if need != "" else 1.0
+		var store := "goods"
+		for good in job.get("out", {}):
+			if Catalog.GOODS[good].store == "food":
+				store = "food"
+		var out: Vector2i = entrance.out if reachable else centre
+		var dist := walk.to_store(store, out) if reachable else WalkGrid.FAR
+		if key == "garden":
+			dist = 0
+			for c in cells:
+				dist += walk.to_store("food", c)
+			dist /= cells.size()
+		var w := {"id": id, "job": staffed_by, "slots": places, "centre": centre, "out": out, "dist": dist,
+				"site": site, "cut_off": not reachable, "serves": piece.get("serves", {})}
+		w["quality"] = site * haul_factor(dist) if job.has("out") else (1.0 if reachable else 0.0)
+		workplaces.append(w)
+		if job.has("land"):
+			sites[staffed_by].append({"share": site * places, "centre": centre, "cells": _cells_to_take(job.land, centre)})
+	# Best workplaces first: workers fill them in this order.
+	workplaces.sort_custom(func(a, b): return a.quality > b.quality)
+	_count_pastures()
+	market_ok = false
+	if market.x >= 0:
+		var edge := Vector2i(t.manor_door().x, t.size - 1)
+		market_ok = not walk.path(walk.nearest_walkable(edge), walk.nearest_walkable(market)).is_empty()
 	_dirty = false
 
 
-## The animals in each finished barn: as many as its pasture's grass can feed.
+## The herd in each finished barn, and how many animals its pasture's grass can feed.
 ## Barns along one (merged) pasture share its squares.
-func _count_pastures(pieces: Dictionary) -> void:
+func _count_pastures() -> void:
 	var t := territory
 	pastures.clear()
-	var fill_sum := 0.0
-	var barn_count := 0
 	for p in t.pastures(true):
 		var barns := []
 		var need := 0.0
 		for id in p.barns:
-			if not pieces.has(id) or not pieces[id].built:
+			if not t.is_piece_built(id):
 				continue
-			var animal: String = Blueprints.CATALOG[t.pieces[id].preset].animal
-			var cells: Array = pieces[id].cells
-			barns.append({"id": id, "animal": animal, "centre": cells[cells.size() / 2], "animals": 0, "fill": 0.0})
-			need += ANIMALS[animal].capacity * ANIMALS[animal].squares
+			var animal: String = Blueprints.CATALOG[t.preset_of(id)].animal
+			var info: Dictionary = Catalog.ANIMALS[animal]
+			var cells: Array = t.piece_cells(id)
+			if not t.pieces[id].has("animals"):
+				t.pieces[id]["animals"] = float(info.start)  # a few animals bought with the barn
+			barns.append({"id": id, "animal": animal, "centre": cells[cells.size() / 2], "animals": t.pieces[id].animals})
+			need += info.capacity * info.squares
 		var fill := minf(1.0, p.cells.size() / need) if need > 0.0 else 0.0
 		for b in barns:
-			b.fill = fill
-			b.animals = int(ANIMALS[b.animal].capacity * fill)
-			fill_sum += fill
-			barn_count += 1
+			b["capacity"] = Catalog.ANIMALS[b.animal].capacity * fill
 		pastures.append({"cells": p.cells, "barns": barns})
-	if barn_count > 0:
-		efficiency[Job.HERDER] = fill_sum / barn_count
-	# Herders walk the pasture of their own barn.
 	for w in workplaces:
-		if w.job != Job.HERDER:
+		if w.job != "herder":
 			continue
 		w["cells"] = []
 		for p in pastures:
 			for b in p.barns:
-				if b.centre == w.centre:
+				if b.id == w.id:
 					w.cells = p.cells
 
 
 func animal_count() -> int:
-	var n := 0
+	var n := 0.0
 	for p in pastures:
 		for b in p.barns:
 			n += b.animals
-	return n
+	return int(n)
 
 
 ## The squares around a workplace that still hold something, nearest first.
@@ -259,8 +304,8 @@ func _cells_to_take(kind: String, centre: Vector2i) -> Array:
 
 
 ## Takes `amount` from the land around this job's workplaces; returns what was found.
-func _take_from_land(job: int, amount: float) -> float:
-	var kind: String = DEPLETES[job]
+func _take_from_land(job: String, amount: float) -> float:
+	var kind: String = Catalog.JOBS[job].land
 	var total_share := 0.0
 	for site in sites[job]:
 		total_share += site.share
@@ -281,114 +326,424 @@ func _take_from_land(job: int, amount: float) -> float:
 
 
 ## Puts villagers to work: the number the lord chose for each job, as far as there
-## are places and adults, in JOB_ORDER.
+## are places and adults, in JOB_ORDER. Soldiers share the manor's and barracks' places.
+## A called-up levy stops work first.
 func assign(builder_demand: int) -> void:
-	if _dirty:
-		recount()
-	slots[Job.BUILDER] = builder_demand
+	recount_if_needed()
+	slots["builder"] = builder_demand
 	var free := estate.adults()
-	for job in JOB_ORDER:
-		var n := mini(mini(estate.jobs[job], slots[job]), free)
+	if estate.levy_called:
+		free -= mini(estate.levy, free)
+	var soldier_room := soldier_slots
+	for job in Catalog.JOB_ORDER:
+		var places: int = slots[job]
+		if Catalog.is_soldier(job):
+			places = soldier_room
+		var n := mini(mini(estate.jobs[job], places), free)
 		workers[job] = n
 		free -= n
+		if Catalog.is_soldier(job):
+			soldier_room -= n
+	for job in Catalog.JOBS:
+		if Catalog.is_soldier(job):
+			slots[job] = soldier_slots
 	unassigned = free
+	# Each job's workers fill its best workplaces first.
+	var left := workers.duplicate()
+	for job in effective:
+		effective[job] = 0.0
+	for w in workplaces:
+		var n: int = mini(left[w.job], w.slots)
+		left[w.job] -= n
+		w["workers"] = n
+	effective["farmer"] = workers["farmer"] * fertility * field_haul
 
 
 func working_people() -> int:
 	var n := 0
 	for job in workers:
-		if job != Job.SOLDIER:
+		if not Catalog.is_soldier(job):
 			n += workers[job]
 	return n
 
 
-## One step of time: produce, eat, wear out tools, grow or shrink.
+## One step of time.
 func tick(dt_days: float, builder_demand: int) -> void:
 	assign(builder_demand)
 	var s := estate.stock
+	var season := estate.season()
 	var change := {}
-	for good in Estate.GOODS:
+	for good in Catalog.GOODS:
 		change[good] = 0.0
-	var tf := tools_factor()
-	for job in OUTPUT:
-		if job == Job.SMITH:
+	var pop := estate.population()
+
+	# How well people work: tools, satisfaction, hunger, levy drill.
+	var hunger: float = lerpf(0.5, 1.0, needs.food)
+	var levy_drill := 0.0 if estate.levy_called else Military.levy_work_lost(estate) * estate.levy / maxf(estate.adults(), 1.0)
+	work_factor = tools_factor() * (0.85 + 0.3 * estate.satisfaction / 100.0) * hunger * (1.0 - levy_drill)
+	# Unassigned villagers carry goods for the workers far from the stores.
+	var carrying_workers := 0
+	for w in workplaces:
+		if Catalog.JOBS[w.job].has("out"):
+			carrying_workers += w.get("workers", 0)
+	carrying_workers += workers.farmer
+	var help := clampf(unassigned / maxf(0.25 * carrying_workers, 1.0), 0.0, 1.0)
+	for w in workplaces:
+		var job: Dictionary = Catalog.JOBS[w.job]
+		if job.has("out"):
+			effective[w.job] += w.get("workers", 0) * w.site * haul_factor(w.dist, help)
+	effective["farmer"] = workers.farmer * fertility * _field_haul(help)
+
+	# Production.
+	for job_key in Catalog.JOB_ORDER:
+		var job: Dictionary = Catalog.JOBS[job_key]
+		if not job.has("out") or effective[job_key] <= 0.0:
 			continue
-		for good in OUTPUT[job]:
-			var made: float = workers[job] * OUTPUT[job][good] * efficiency[job] * tf
-			if DEPLETES.has(job):
-				if s[good] >= storage_of(good):
-					made = 0.0  # stores full: leave the land as it is rather than waste it
-				else:
-					made = _take_from_land(job, made * dt_days) / dt_days  # only what the land still holds
-			change[good] += made
-	# Herders share out over the barns by places; a barn gives as much as its animals.
-	if slots[Job.HERDER] > 0:
-		var herders: float = float(workers[Job.HERDER]) * HERDERS_PER_BARN / slots[Job.HERDER]
-		for p in pastures:
-			for b in p.barns:
-				for good in ANIMALS[b.animal].output:
-					change[good] += herders * ANIMALS[b.animal].output[good] * b.fill * tf
-	# Smiths turn iron and timber into tools, as far as the stores allow.
-	var tools: float = workers[Job.SMITH] * OUTPUT[Job.SMITH].tools * tf
-	for good in TOOL_INPUT:
-		tools = minf(tools, (s[good] / dt_days + change[good]) / TOOL_INPUT[good])
-	tools = maxf(tools, 0.0)
-	change.tools += tools
-	for good in TOOL_INPUT:
-		change[good] -= tools * TOOL_INPUT[good]
-	change.food -= estate.population * FOOD_PER_PERSON
+		var amount: float = effective[job_key] * work_factor
+		if job.has("season"):
+			amount *= Catalog.SEASON_FACTORS[job.season][season]
+		var full := true
+		for good in job.out:
+			full = full and s[good] >= storage_of(good) - 0.01
+		if full:
+			continue  # stores full: stop rather than waste
+		for good in job.get("in", {}):  # only as much as the inputs allow
+			var have: float = s[good] / dt_days + change[good]
+			amount = minf(amount, maxf(have, 0.0) / job["in"][good])
+		if job.has("land"):
+			var good: String = job.out.keys()[0]
+			amount = _take_from_land(job_key, amount * job.out[good] * dt_days) / dt_days / job.out[good]
+		for good in job.get("in", {}):
+			change[good] -= amount * job["in"][good]
+		for good in job.out:
+			change[good] += amount * job.out[good]
+
+	_herds(dt_days, season, change)
+	_forest(dt_days)
+
+	# Eating: a share of every food in store, so a varied store means a varied diet.
+	var eat_need := pop * FOOD_PER_PERSON
+	var food_total := 0.0
+	var kinds := 0
+	for good in Catalog.GOODS:
+		if Catalog.GOODS[good].get("eat", false):
+			var have: float = maxf(s[good] + (change[good]) * dt_days, 0.0)
+			food_total += have
+			if have >= pop * 0.5:
+				kinds += 1
+	var eaten := minf(eat_need * dt_days, food_total)
+	if food_total > 0.0:
+		for good in Catalog.GOODS:
+			if Catalog.GOODS[good].get("eat", false):
+				var have: float = maxf(s[good] + change[good] * dt_days, 0.0)
+				change[good] -= eaten * have / food_total / dt_days
+	needs.food = clampf(eaten / maxf(eat_need * dt_days, 0.0001), 0.0, 1.0) if pop > 0.0 else 1.0
+	needs.variety = clampf((kinds - 1) / 2.0, 0.0, 1.0)
+	# Spoiling.
+	for good in Catalog.GOODS:
+		var spoil: float = Catalog.GOODS[good].get("spoil", 0.0)
+		if spoil > 0.0:
+			change[good] -= s[good] * spoil
+	# Firewood, clothes, ale, tools.
+	needs.warmth = _use(change, "timber", pop * FIREWOOD[season], dt_days)
+	needs.clothes = _use(change, "clothes", pop * CLOTHES_PER_DAY, dt_days)
+	var drinkers: float = minf(pop, _staffed("drink"))
+	var ale := _use(change, "ale", drinkers * ALE_PER_DRINKER, dt_days)
+	needs.drink = clampf(drinkers * ale / maxf(pop, 1.0), 0.0, 1.0)
 	change.tools -= working_people() * TOOL_WEAR
-	for good in Estate.GOODS:
+	needs.water = clampf(serves.water / maxf(pop, 1.0), 0.0, 1.0)
+	needs.faith = clampf(_staffed("faith") / maxf(pop, 1.0), 0.0, 1.0)
+	needs.homes = clampf(homes / maxf(pop, 1.0), 0.0, 1.0)
+
+	# Soldiers: equipment, drill, strength; their safety; their wages.
+	military.update(self, dt_days)
+	needs.safety = clampf(military.strength * PEOPLE_PER_SOLDIER / maxf(pop, 1.0), 0.0, 1.0)
+	var income: float = estate.adults() * Estate.TAX_PER_ADULT[estate.tax] * (1.1 if has_hall else 1.0)
+	var wages := military.wages(self)
+	silver_rate = income - wages
+	estate.silver += silver_rate * dt_days
+	if estate.silver < 0.0:
+		estate.silver = 0.0
+		_unpaid += dt_days
+		if _unpaid >= 5.0:  # unpaid soldiers leave the lord's service, one every five days
+			_unpaid = 0.0
+			for job in ["man_at_arms", "archer", "spearman"]:
+				if estate.jobs[job] > 0:
+					estate.jobs[job] -= 1
+					news.emit("An unpaid %s left your service" % Catalog.JOBS[job].name.to_lower().trim_suffix("s"))
+					break
+	else:
+		_unpaid = 0.0
+
+	for good in Catalog.GOODS:
 		rates[good] = change[good]
 		s[good] = clampf(s[good] + change[good] * dt_days, 0.0, storage_of(good))
 
-	# Population.
-	var pop := estate.population
-	if s.food <= 0.0 and change.food < 0.0:
-		var shortage := clampf(-change.food / maxf(pop * FOOD_PER_PERSON, 1.0), 0.0, 1.0)
-		pop -= pop * STARVING_PER_DAY * shortage * dt_days
-	elif pop < homes:
-		pop = minf(pop + pop * GROWTH_PER_DAY * dt_days, float(homes))
-	if pop > homes:
-		pop -= (pop - homes) * LEAVING_PER_DAY * dt_days
-	estate.population = maxf(pop, 0.0)
+	# Satisfaction moves slowly towards what the needs say.
+	var total := 0.0
+	var weights := 0.0
+	for need in NEEDS:
+		total += NEEDS[need] * needs[need]
+		weights += NEEDS[need]
+	mood = clampf(100.0 * total / weights + TAX_MOOD[estate.tax] + (5.0 if has_hall else 0.0), 0.0, 100.0)
+	estate.satisfaction += (mood - estate.satisfaction) * minf(1.0, 0.05 * dt_days)
+	_people(dt_days)
 
+
+func _field_haul(help: float) -> float:
+	if help <= 0.0 or field_haul <= 0.0:
+		return field_haul
+	# field_haul was worked out without carriers: 1/(1+d/H) -> 1/(1+d/(H(1+help)))
+	var d := (1.0 / field_haul - 1.0) * HAUL
+	return haul_factor(int(d), help)
+
+
+## People served by staffed service buildings of this kind (chapels need their priest, ...).
+func _staffed(kind: String) -> float:
+	var n: float = serves.get(kind, 0.0)
+	for w in workplaces:
+		if w.serves.has(kind) and not w.cut_off:
+			n += w.serves[kind] * float(w.get("workers", 0)) / maxf(w.slots, 1.0)
+	return n
+
+
+## Uses `per_day` of a good if there is any; returns the share that could be had (1 if none needed).
+func _use(change: Dictionary, good: String, per_day: float, dt_days: float) -> float:
+	if per_day <= 0.0:
+		return 1.0
+	var have: float = maxf(estate.stock[good] / dt_days + change[good], 0.0)
+	var used := minf(per_day, have)
+	change[good] -= used
+	return used / per_day
+
+
+## Herds breed up to what the grass feeds; herders slaughter the extra, shear and milk.
+func _herds(dt_days: float, season: int, change: Dictionary) -> void:
+	for w in workplaces:
+		if w.job != "herder":
+			continue
+		var piece: Dictionary = territory.pieces.get(w.id, {})
+		if piece.is_empty():
+			continue
+		var animal: String = Blueprints.CATALOG[piece.preset].animal
+		var info: Dictionary = Catalog.ANIMALS[animal]
+		var capacity := 0.0
+		for p in pastures:
+			for b in p.barns:
+				if b.id == w.id:
+					capacity = b.capacity
+		var herd: float = piece.get("animals", float(info.start))
+		var tending: float = float(w.get("workers", 0)) / maxf(w.slots, 1.0) * work_factor
+		if capacity > 0.0 and herd < capacity:
+			herd += info.breed * herd * (1.0 - herd / capacity) * Catalog.SEASON_FACTORS.breeding[season] * tending * dt_days
+		var slaughter := 0.0
+		if herd > capacity * Catalog.SLAUGHTER_AT:
+			slaughter = (herd - capacity * Catalog.SLAUGHTER_AT) * minf(1.0, 0.2 * dt_days) * maxf(tending, 0.3 if herd > capacity else 0.0)
+		herd = maxf(herd - slaughter, 0.0)
+		change.meat += slaughter * info.meat / dt_days
+		change.hides += slaughter * info.hides / dt_days
+		for good in info.daily:
+			var f: float = Catalog.SEASON_FACTORS[info.daily_season][season] if info.has("daily_season") else 1.0
+			change[good] += info.daily[good] * herd * tending * f
+		piece["animals"] = herd
+		for p in pastures:
+			for b in p.barns:
+				if b.id == w.id:
+					b.animals = herd
+
+
+## Foresters plant trees around their hut; forest also slowly spreads onto open land next
+## to it. Young trees become forest (with timber) after SAPLING_DAYS.
+func _forest(dt_days: float) -> void:
+	var t := territory
+	_plant += effective_foresters() * PLANTS_PER_FORESTER * dt_days
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(estate.day * 1000.0)
+	var huts: Array = workplaces.filter(func(w): return w.job == "forester" and w.get("workers", 0) > 0)
+	while _plant >= 1.0 and not huts.is_empty():
+		_plant -= 1.0
+		var hut: Dictionary = huts[rng.randi_range(0, huts.size() - 1)]
+		for attempt in 12:
+			var c: Vector2i = hut.centre + Vector2i(rng.randi_range(-NEARBY, NEARBY), rng.randi_range(-NEARBY, NEARBY))
+			if _can_grow(c):
+				t.saplings[t.cell_index(c)] = estate.day
+				break
+	if huts.is_empty():
+		_plant = 0.0
+	# Natural spread: a few random squares a day.
+	for k in int(ceilf(30.0 * dt_days)):
+		var c := Vector2i(rng.randi_range(1, t.size - 2), rng.randi_range(1, t.size - 2))
+		if rng.randf() < 0.1 and _can_grow(c) and _forest_around(c) >= 3:
+			t.saplings[t.cell_index(c)] = estate.day
+	var grown: Array = []
+	for i in t.saplings.keys():
+		if t.plans[i] != Territory.Plan.NONE or t.ground[i] != Territory.Ground.GRASS:
+			t.saplings.erase(i)  # built over
+		elif estate.day - t.saplings[i] >= SAPLING_DAYS:
+			t.saplings.erase(i)
+			t.ground[i] = Territory.Ground.FOREST
+			t.reserves[i] = RESERVE_TIMBER
+			grown.append(i)
+	if not grown.is_empty():
+		t.land_changed.emit(grown)
+
+
+func effective_foresters() -> float:
+	return workers.get("forester", 0) * work_factor
+
+
+func _can_grow(c: Vector2i) -> bool:
+	var t := territory
+	if not t.in_bounds(c):
+		return false
+	var i := t.cell_index(c)
+	return t.ground[i] == Territory.Ground.GRASS and t.plans[i] == Territory.Plan.NONE and t.structures[i] == 0 \
+			and t.deposits[i] == Territory.Deposit.NONE and not t.saplings.has(i) \
+			and c.distance_to(t.manor_door()) > 14.0
+
+
+func _forest_around(c: Vector2i) -> int:
+	var n := 0
+	for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var o: Vector2i = c + d
+		if territory.in_bounds(o) and territory.ground[territory.cell_index(o)] == Territory.Ground.FOREST:
+			n += 1
+	return n
+
+
+## Births, growing up, old age, starving, families moving in, people leaving.
+func _people(dt_days: float) -> void:
+	var e := estate
+	var pop := e.population()
+	var year := float(Estate.DAYS_PER_YEAR)
+	var fed: float = needs.food
+	var room := homes - pop
+	var births := e.adults_f * BIRTHS_PER_ADULT * fed * (1.0 if room > 0.0 else 0.3) * dt_days
+	var grow_up := e.children * dt_days / (CHILD_YEARS * year)
+	var grow_old := e.adults_f * dt_days / (ADULT_YEARS * year)
+	var die := e.elders * dt_days / (ELDER_YEARS * year)
+	e.children += births - grow_up
+	e.adults_f += grow_up - grow_old
+	e.elders += grow_old - die
+	var lose := 0.0  # share of everyone lost
+	if fed < 1.0:
+		lose += STARVING_PER_DAY * (1.0 - fed) * dt_days
+	if e.satisfaction < 35.0:
+		lose += (35.0 - e.satisfaction) / 35.0 * 0.005 * dt_days
+	if pop > homes and pop > 0.0:
+		lose += (pop - homes) / pop * HOMELESS_LEAVING * dt_days
+	if lose > 0.0:
+		e.children *= 1.0 - lose
+		e.adults_f *= 1.0 - lose
+		e.elders *= 1.0 - lose
+	# Families move in when the town is good to live in and there are homes for them.
+	if e.satisfaction > 50.0 and room >= FAMILY and fed >= 0.99 and _food_stock() >= pop * 20.0:
+		e.arrivals += (e.satisfaction - 50.0) / 50.0 * 0.5 * dt_days
+		if e.arrivals >= FAMILY:
+			e.arrivals = 0.0
+			e.adults_f += 2.0
+			e.children += 2.0
+			news.emit("A family of %d moved into the village" % FAMILY)
+	else:
+		e.arrivals = maxf(e.arrivals - 0.1 * dt_days, 0.0)
+
+
+func _food_stock() -> float:
+	var n := 0.0
+	for good in Catalog.GOODS:
+		if Catalog.GOODS[good].get("eat", false):
+			n += estate.stock[good]
+	return n
+
+
+## Days until the next harvest begins (the start of autumn), 0 during the harvest.
+func days_to_harvest() -> float:
+	var in_year := fmod(estate.day, float(Estate.DAYS_PER_YEAR))
+	var harvest := 2.0 * Estate.DAYS_PER_SEASON
+	if in_year >= harvest and in_year < harvest + Estate.DAYS_PER_SEASON:
+		return 0.0
+	return fmod(harvest - in_year + Estate.DAYS_PER_YEAR, float(Estate.DAYS_PER_YEAR))
+
+
+# --- Market --------------------------------------------------------------------------
+
+func merchants_here() -> bool:
+	return market_ok and int(estate.day) % Estate.DAYS_PER_SEASON < MERCHANT_DAYS
+
+
+func buy_price(good: String) -> float:
+	return Catalog.GOODS[good].price
+
+
+func sell_price(good: String) -> float:
+	return Catalog.GOODS[good].price * SELL_SHARE
+
+
+## Buys (amount > 0) or sells (amount < 0) from the merchants; returns what was traded.
+func trade(good: String, amount: float) -> float:
+	if not merchants_here():
+		return 0.0
+	var s := estate.stock
+	if amount > 0.0:
+		amount = minf(amount, minf(estate.silver / buy_price(good), storage_of(good) - s[good]))
+		estate.silver -= amount * buy_price(good)
+	else:
+		amount = -minf(-amount, s[good])
+		estate.silver -= amount * sell_price(good)
+	s[good] += amount
+	return amount
+
+
+# --- Warnings ------------------------------------------------------------------------
 
 ## Problems the lord should know about, each with what to do about it.
 func warnings() -> PackedStringArray:
 	var out := PackedStringArray()
 	var s := estate.stock
-	var food_rate: float = rates.food
+	var food_rate := 0.0
+	var food := 0.0
+	for good in Catalog.GOODS:
+		if Catalog.GOODS[good].get("eat", false):
+			food_rate += rates[good]
+			food += s[good]
 	if s.tools <= 0.0:
-		out.append("No tools: everyone works at %d%%. Smiths in a workshop make tools from iron and timber." % roundi(NO_TOOLS_FACTOR * 100.0))
-	elif rates.tools < 0.0 and s.tools / -rates.tools < 30.0:
-		out.append("Tools will run out in about %d days. Put smiths to work in a workshop." % ceili(s.tools / -rates.tools))
-	if food_rate < 0.0:
-		var fields_full: bool = workers[Job.FARMER] >= slots[Job.FARMER]
-		var advice := "Plant more fields." if fields_full else "Put more villagers to farming."
-		if s.food <= 0.0:
-			out.append("People are starving: %d food short each day. %s" % [ceili(-food_rate), advice])
-		elif s.food / -food_rate < 30.0:
-			out.append("Food runs out in about %d days. %s" % [ceili(s.food / -food_rate), advice])
-	if food_rate > 0.0 and s.food >= food_storage - 0.5:
-		out.append("Food stores are full: extra food is wasted. Build a granary.")
-	for good in ["timber", "stone", "iron"]:
-		if s[good] >= storage - 0.5:
-			out.append("%s stores are full: work stops. Build a storehouse." % good.capitalize())
-	for job in DEPLETES:
-		if slots[job] > 0 and efficiency[job] < 0.05:
-			var what: String = DEPLETES[job]
-			out.append("No %s left near your %s: build a new workplace where there is %s." % [what, JOB_NAMES[job].to_lower(), what])
-	for job in JOB_ORDER:
-		if estate.jobs[job] > slots[job] and job != Job.BUILDER:
-			out.append("%d %s have no place to work: build more %s." % [estate.jobs[job] - slots[job], JOB_NAMES[job].to_lower(),
-					"fields" if job == Job.FARMER else "workplaces"])
+		out.append("No tools: everyone works at %d%%. Smiths make tools from iron and timber." % roundi(NO_TOOLS_FACTOR * 100.0))
+	elif s.tools < working_people():
+		out.append("Not enough tools for everyone (%d for %d workers): smiths make more." % [s.tools, working_people()])
+	if needs.food < 0.99:
+		out.append("People are starving. Plant more fields, gardens or pastures, or buy food from merchants.")
+	elif food_rate < 0.0 and food / -food_rate < 30.0 and estate.season() != 2:
+		out.append("Food runs out in about %d days%s." % [ceili(food / -food_rate),
+				"" if estate.season() == 3 else " (the harvest comes in autumn)"])
+	elif days_to_harvest() > 0.0 and food < estate.population() * days_to_harvest() * 0.75:
+		out.append("Food may not last until the harvest (%d days away): more farmers, gardens, fishing or hunting." % ceili(days_to_harvest()))
+	for kind in ["food", "goods"]:
+		var full := false
+		for good in Catalog.GOODS:
+			full = full or (Catalog.GOODS[good].store == kind and rates[good] > 0.0 and s[good] >= storage[kind] * 0.9)
+		if full:
+			out.append("%s stores are nearly full. Build a %s." % [kind.capitalize(), "granary" if kind == "food" else "storehouse or stockyard"])
+	if estate.season() >= 2 and s.timber < estate.population() * 2.0:
+		out.append("Little firewood for winter: people will be cold. Fell more trees.")
+	for job in sites:
+		if slots[job] > 0 and sites[job].all(func(site): return site.cells.is_empty()):
+			out.append("Nothing left near your %s: build a new workplace." % Catalog.JOBS[job].name.to_lower())
+	for job in Catalog.JOB_ORDER:
+		var places: int = slots[job]
+		if estate.jobs[job] > places and job != "builder":
+			out.append("%d %s have no place: build more %s." % [estate.jobs[job] - places, Catalog.JOBS[job].name.to_lower(),
+					"fields" if job == "farmer" else "barracks" if Catalog.is_soldier(job) else "workplaces"])
+	if not cut_off.is_empty():
+		out.append("Nobody can reach: %s. Leave a way to its door (gates, roads)." % ", ".join(PackedStringArray(cut_off.slice(0, 3))))
 	for p in pastures:
 		for b in p.barns:
-			if b.fill < 0.99:
-				out.append("A pasture is too small for its animals (%d of %d %s). Make it bigger." % [
-						b.animals, ANIMALS[b.animal].capacity, b.animal])
+			if b.capacity < Catalog.ANIMALS[b.animal].capacity * 0.99:
+				out.append("A pasture is too small for its %s: make it bigger." % b.animal)
 				break
-	if estate.population > homes + 0.5:
+	if estate.population() > homes + 0.5:
 		out.append("Not enough homes: people are leaving. Build houses.")
+	if estate.silver <= 0.0 and military.wages(self) > 0.0:
+		out.append("No silver to pay the soldiers: they will leave. Raise taxes or sell goods.")
+	if estate.satisfaction < 35.0:
+		out.append("People are unhappy (%d%%) and leaving. See the People tab." % roundi(estate.satisfaction))
 	return out

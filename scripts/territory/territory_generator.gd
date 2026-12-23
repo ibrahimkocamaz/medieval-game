@@ -1,7 +1,8 @@
 class_name TerritoryGenerator
 extends RefCounted
-## Creates the starting land: a flat valley with the manor, hills, forests,
-## a river along the east and mountains to the north. Same seed = same land.
+## Creates the starting land: a flat valley with the manor and its small village, hills,
+## forests, a river along the east and mountains to the north, an old road leading south
+## off the map. Same seed = same land.
 
 
 static func river_x(y: float, map_size: int) -> float:
@@ -80,9 +81,11 @@ static func generate(t: Territory, map_seed: int, map_size: int) -> void:
 		for x in range(t.manor_rect.position.x, t.manor_rect.end.x):
 			t.structures[y * map_size + x] = 1
 			t.ground[y * map_size + x] = Territory.Ground.GRASS
-	add_village_fields(t)
 	add_deposits(t)
+	add_clay(t)
+	add_fertility(t)
 	add_reserves(t)
+	add_village(t)
 
 
 ## How much each square holds (PROPOSED): forest timber, rock stone, iron ore.
@@ -152,16 +155,78 @@ static func add_deposits(t: Territory) -> void:
 					t.deposits[t.cell_index(c)] = Territory.Deposit.IRON
 
 
-## The old village's fields, already ploughed, so the people can eat from day one.
-## Also used to give saves from before the economy existed their fields.
-static func add_village_fields(t: Territory) -> void:
-	var fields := Rect2i(t.manor_rect.position.x - 32, t.manor_rect.end.y + 4, 26, 18)
-	for y in range(fields.position.y, fields.end.y):
-		for x in range(fields.position.x, fields.end.x):
+## The small village the lord starts with (Ibrahim: a couple of houses and a small farm):
+## an old road from the manor door south off the map, a well, three cottages and a house
+## along the road, and one ploughed field. All of it is real, built pieces.
+static func add_village(t: Territory) -> void:
+	var door := t.manor_door()
+	var road: Array[Vector2i] = []
+	for y in range(door.y, t.size):
+		road.append(Vector2i(door.x, y))
+	road.append(Vector2i(door.x - 1, door.y))
+	road.append(Vector2i(door.x + 1, door.y))
+	_build(t, road, Territory.Plan.ROAD)
+	_place(t, "well", 0, door + Vector2i(3, 3))
+	_place(t, "cottage", 3, door + Vector2i(-4, 3))  # door facing the road (east)
+	_place(t, "cottage", 3, door + Vector2i(-4, 7))
+	_place(t, "cottage", 1, door + Vector2i(2, 7))  # door facing the road (west)
+	_place(t, "house", 1, door + Vector2i(2, 11))
+	var field: Array[Vector2i] = []
+	for y in range(door.y + 11, door.y + 19):
+		for x in range(door.x - 16, door.x - 6):
+			field.append(Vector2i(x, y))
+	_build(t, field, Territory.Plan.FIELD)
+
+
+## A finished ready-made piece with its top-left square at `origin`.
+static func _place(t: Territory, key: String, rot: int, origin: Vector2i) -> void:
+	var cells: Array[Vector2i] = []
+	for c in Blueprints.cells(key, rot):
+		cells.append(c + origin)
+	_build(t, cells, Blueprints.CATALOG[key].kind, t.create_piece(key, rot))
+
+
+## Plans these squares and marks them built, clearing any forest first.
+static func _build(t: Territory, cells: Array[Vector2i], plan: int, piece := 0) -> void:
+	for c in cells:
+		var i := t.cell_index(c)
+		if t.ground[i] == Territory.Ground.FOREST:
+			t.ground[i] = Territory.Ground.GRASS
+			t.reserves[i] = 0.0
+	t.paint(cells, plan, 0, piece)
+	for c in cells:
+		if t.plans[t.cell_index(c)] == plan:
+			t.set_progress(t.cell_index(c), 1.0)
+
+
+## Clay in the river banks (for clay pits and brick kilns); it doesn't run out.
+static func add_clay(t: Territory) -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = t.map_seed + 21
+	noise.frequency = 0.06
+	for y in t.size:
+		var rx := river_x(y, t.size)
+		for x in range(maxi(0, int(rx) - 12), mini(t.size, int(rx) + 13)):
 			var i := y * t.size + x
-			if x < 0 or t.plans[i] != Territory.Plan.NONE or t.structures[i] != 0:
-				continue
-			if t.ground[i] in [Territory.Ground.GRASS, Territory.Ground.FOREST]:
-				t.ground[i] = Territory.Ground.GRASS
-				t.plans[i] = Territory.Plan.FIELD
-				t.set_progress(i, 1.0)
+			var d := absf(x - rx)
+			if d > 4.0 and d < 11.0 and t.ground[i] in [Territory.Ground.GRASS, Territory.Ground.SAND] \
+					and t.deposits[i] == Territory.Deposit.NONE and noise.get_noise_2d(x, y) > 0.05:
+				t.deposits[i] = Territory.Deposit.CLAY
+
+
+## Soil quality: best in the low river meadows, poorer up the hills; rock and sand are poor.
+static func add_fertility(t: Territory) -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = t.map_seed + 31
+	noise.frequency = 0.02
+	t.fertility.resize(t.size * t.size)
+	for y in t.size:
+		var rx := river_x(y, t.size)
+		for x in t.size:
+			var i := y * t.size + x
+			var f := 0.6 + noise.get_noise_2d(x, y) * 0.35  # 0.4 .. 1.4 times the usual harvest
+			f += 0.25 * (1.0 - smoothstep(6.0, 40.0, absf(x - rx)))  # river meadows
+			f -= clampf((t.cell_center(Vector2i(x, y)).y - 4.0) * 0.03, 0.0, 0.4)  # hills
+			if t.ground[i] in [Territory.Ground.ROCK, Territory.Ground.SAND]:
+				f -= 0.3
+			t.fertility[i] = int(clampf(f, 0.0, 1.0) * 255.0)

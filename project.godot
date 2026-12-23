@@ -26,6 +26,11 @@ window/stretch/aspect="expand"
 
 [shader_globals]
 
+season_look={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+
 paper_mix={
 "type": "float",
 "value": 0.0

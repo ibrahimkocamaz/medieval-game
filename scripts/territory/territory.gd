@@ -12,16 +12,18 @@ signal projects_changed
 signal land_changed(cells: Array)  # forest felled, rock quarried out, iron mined out, ground cleared
 
 enum Ground { GRASS, FOREST, WATER, ROCK, SAND }
-enum Deposit { NONE, IRON }  # what can be mined from a square (more kinds later)
-enum Plan { NONE, WALL, ROAD, FIELD, DEMOLISH, GATE, TOWER, BUILDING, PASTURE }  # DEMOLISH is only an order type, never stored in `plans`
+enum Deposit { NONE, IRON, CLAY }  # what can be dug from a square
+enum Plan { NONE, WALL, ROAD, FIELD, DEMOLISH, GATE, TOWER, BUILDING, PASTURE, PALISADE, ZONE }  # DEMOLISH is only an order type, never stored in `plans`
 
 const CELL_SIZE := 2.0  # metres per grid square (PROPOSED, see docs)
 const PLAN_NAMES := {Plan.WALL: "Wall", Plan.ROAD: "Road", Plan.FIELD: "Field", Plan.DEMOLISH: "Demolition",
-		Plan.GATE: "Gate", Plan.TOWER: "Tower", Plan.BUILDING: "Building", Plan.PASTURE: "Pasture"}
-const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD, Plan.FIELD, Plan.PASTURE]
-## Building types; they set a building's look (see StructureView.STYLES). Pieces come from Blueprints.
-const BUILDING_TYPES := ["House", "Barracks", "Storehouse", "Workshop", "Hall", "Chapel", "Hut", "Lodge", "Quarry", "Mine", "Granary", "Barn"]
-const PIECE_PLANS := [Plan.GATE, Plan.TOWER, Plan.BUILDING]  # placed whole, from Blueprints
+		Plan.GATE: "Gate", Plan.TOWER: "Tower", Plan.BUILDING: "Building", Plan.PASTURE: "Pasture",
+		Plan.PALISADE: "Palisade", Plan.ZONE: "Zone"}
+const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD, Plan.FIELD, Plan.PASTURE, Plan.PALISADE, Plan.ZONE]
+const PIECE_PLANS := [Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ZONE]  # placed whole, from Blueprints
+const LOOK_PLANS := [Plan.BUILDING, Plan.ZONE]  # pieces whose look (Blueprints.LOOKS) the planning table colours
+const BLOCKING_PLANS := [Plan.WALL, Plan.TOWER, Plan.PALISADE, Plan.BUILDING]  # nobody walks through these once built
+const SAVE_VERSION := 4
 
 var size := 256  # squares per side
 var map_seed := 0
@@ -43,6 +45,16 @@ var building_bytes := PackedByteArray()  # 2 bytes per square: which piece (gate
 var building_type_bytes := PackedByteArray()  # size^2, building type + 1 (0 = not a building), for the GPU
 var progress_dirty := false  # set when progress changed and the GPU copy needs updating
 var manor_rect := Rect2i()
+## Soil quality per square, 0-255 for 0.4-1.4 times the usual harvest (from the seed, not saved).
+var fertility := PackedByteArray()
+## Young trees a forester planted: square -> day planted. They become forest when grown.
+var saplings := {}
+var _piece_index := {}  # piece id -> its squares, rebuilt when plans change
+var _piece_index_dirty := true
+
+
+func _init() -> void:
+	plans_changed.connect(func(): _piece_index_dirty = true)
 
 var projects: Array[Dictionary] = []  # orders in priority order
 var next_project_id := 1
@@ -145,6 +157,8 @@ func set_progress(i: int, value: float) -> void:
 ## When a square runs out, the land changes: forest becomes grass, rock a bare quarry
 ## floor, an iron deposit disappears. Returns how much was taken.
 func take_resource(i: int, kind: String, amount: float) -> float:
+	if kind == "clay":
+		return amount if has_resource(i, kind) else 0.0  # river clay doesn't run out
 	var store := ore if kind == "iron" else reserves
 	var taken := minf(store[i], amount)
 	store[i] -= taken
@@ -163,6 +177,10 @@ func take_resource(i: int, kind: String, amount: float) -> float:
 func has_resource(i: int, kind: String) -> bool:
 	if kind == "iron":
 		return deposits[i] == Deposit.IRON and ore[i] > 0.0
+	if kind == "clay":
+		return deposits[i] == Deposit.CLAY and plans[i] == Plan.NONE
+	if kind == "water":
+		return ground[i] == Ground.WATER
 	var want := Ground.FOREST if kind == "forest" else Ground.ROCK
 	return ground[i] == want and reserves[i] > 0.0
 
@@ -185,8 +203,10 @@ func why_not(c: Vector2i, plan: int) -> String:
 	if structures[i] != 0:
 		return "village"
 	var current := plans[i]
-	# Gates and towers can be set straight into a wall, built or planned.
-	var into_wall := current == Plan.WALL and (plan == Plan.GATE or plan == Plan.TOWER)
+	# Gates and towers can be set straight into a wall, built or planned (gates into a palisade,
+	# and onto a road where a wall is drawn across it, too).
+	var into_wall := (current == Plan.WALL and (plan == Plan.GATE or plan == Plan.TOWER)) \
+			or ((current == Plan.PALISADE or current == Plan.ROAD) and plan == Plan.GATE)
 	if is_built(i):
 		if current == plan:
 			return "same"
@@ -196,13 +216,13 @@ func why_not(c: Vector2i, plan: int) -> String:
 		return ""
 	if current != Plan.NONE and current != plan and not into_wall:
 		return "occupied"  # erase the other plan first
-	if ground[i] == Ground.WATER:
-		return "water"  # bridges and docks come later
-	if (plan == Plan.FIELD or plan == Plan.PASTURE) and ground[i] == Ground.ROCK:
+	if ground[i] == Ground.WATER and plan != Plan.ROAD:
+		return "water"  # a road across water becomes a bridge
+	if plan in [Plan.FIELD, Plan.PASTURE, Plan.ZONE] and ground[i] == Ground.ROCK:
 		return "rock"
-	# Fields, pastures and buildings need open land: woodcutters clear forest first.
-	# Walls, gates, towers and roads may be cut through it (cleared when built).
-	if plan in [Plan.FIELD, Plan.PASTURE, Plan.BUILDING] and ground[i] == Ground.FOREST:
+	# Fields, pastures, zones and buildings need open land: woodcutters clear forest first.
+	# Walls, palisades, gates, towers and roads may be cut through it (cleared when built).
+	if plan in [Plan.FIELD, Plan.PASTURE, Plan.BUILDING, Plan.ZONE] and ground[i] == Ground.FOREST:
 		return "forest"
 	return ""
 
@@ -216,7 +236,7 @@ static func blocked_text(reason: String, plan: int) -> String:
 		"rock": return "%s can't go on bare rock" % what
 		"built": return "Something is already built there: demolish it first"
 		"occupied": return "Something else is planned there: erase it first"
-		"village": return "The old village is in the way"
+		"village": return "The manor is in the way"
 	return ""
 
 
@@ -473,7 +493,7 @@ func building_of(i: int) -> int:
 func _set_building_of(i: int, id: int) -> void:
 	building_bytes[i * 2] = id & 0xFF
 	building_bytes[i * 2 + 1] = (id >> 8) & 0xFF
-	var is_building := id != 0 and plans[i] == Plan.BUILDING and pieces.has(id)
+	var is_building := id != 0 and plans[i] in LOOK_PLANS and pieces.has(id)
 	building_type_bytes[i] = int(pieces[id].type) + 1 if is_building else 0
 
 
@@ -492,7 +512,100 @@ func piece_name(id: int) -> String:
 	if not pieces.has(id):
 		return "Building"
 	var preset: String = pieces[id].preset
-	return Blueprints.CATALOG[preset].name if Blueprints.CATALOG.has(preset) else BUILDING_TYPES[pieces[id].type]
+	return Blueprints.CATALOG[preset].name if Blueprints.CATALOG.has(preset) else Blueprints.look(pieces[id].type).name
+
+
+## The squares of every placed piece (rebuilt after plans change).
+func piece_cells(id: int) -> Array:
+	if _piece_index_dirty:
+		_piece_index.clear()
+		for i in plans.size():
+			if plans[i] in PIECE_PLANS:
+				var b := building_of(i)
+				if b != 0:
+					if not _piece_index.has(b):
+						_piece_index[b] = []
+					_piece_index[b].append(cell_of(i))
+		_piece_index_dirty = false
+	return _piece_index.get(id, [])
+
+
+## Every placed piece id that has squares on the map.
+func piece_ids() -> Array:
+	piece_cells(0)
+	return _piece_index.keys()
+
+
+func is_piece_built(id: int) -> bool:
+	var cells := piece_cells(id)
+	if cells.is_empty():
+		return false
+	for c in cells:
+		if not is_built(cell_index(c)):
+			return false
+	return true
+
+
+func preset_of(id: int) -> String:
+	return pieces[id].preset if pieces.has(id) else ""
+
+
+## Can people walk onto square c (ignoring the piece `own`)? Built walls, towers,
+## palisades and buildings are in the way; gates and bridges (roads on water) are not.
+func walkable(c: Vector2i) -> bool:
+	if not in_bounds(c):
+		return false
+	var i := cell_index(c)
+	if structures[i] != 0:
+		return false
+	if ground[i] == Ground.WATER:
+		return plans[i] == Plan.ROAD and is_built(i)
+	return not (plans[i] in BLOCKING_PLANS and progress[i] > 0.0)
+
+
+## A building's way in: {"door": its square with the door, "out": the free square in
+## front of it, "side"}. The door is on the blueprint's door side if that is free, else on
+## the nearest free side. {} if every side is blocked (the building is cut off).
+func entrance_of(id: int) -> Dictionary:
+	var cells := piece_cells(id)
+	if cells.is_empty() or not pieces.has(id):
+		return {}
+	var own := {}
+	var lo: Vector2i = cells[0]
+	var hi: Vector2i = cells[0]
+	for c in cells:
+		own[c] = true
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	var mid := Vector2(lo + hi) / 2.0
+	if plans[cell_index(cells[0])] == Plan.ZONE:
+		var centre := Vector2i(roundi(mid.x), roundi(mid.y))
+		return {"door": centre, "out": centre, "side": Vector2i.ZERO}
+	var first := Blueprints.door_side(pieces[id].preset, int(pieces[id].rot))
+	var sides: Array[Vector2i] = [first, Vector2i(-first.y, first.x), Vector2i(first.y, -first.x), -first]
+	for side in sides:
+		var best := {}
+		var best_d := INF
+		for c in cells:
+			var out: Vector2i = c + side
+			if own.has(out) or not walkable(out) or building_at(out) != 0 and plans[cell_index(out)] != Plan.GATE and plans[cell_index(out)] != Plan.ZONE:
+				continue
+			var d := Vector2(c).distance_to(mid)
+			if d < best_d:
+				best_d = d
+				best = {"door": c, "out": out, "side": side}
+		if not best.is_empty():
+			return best
+	return {}
+
+
+## The square in front of the manor's door.
+func manor_door() -> Vector2i:
+	return Vector2i(manor_rect.get_center().x, manor_rect.end.y)
+
+
+func fertility_at(i: int) -> float:
+	return 0.4 + fertility[i] / 255.0 if i < fertility.size() else 1.0
 
 
 ## True if every square of a piece can be planned there and no other piece is in the way.
@@ -646,7 +759,7 @@ func save_data() -> Dictionary:
 				live.append(i)
 		orders.append({"id": p.id, "type": p.type, "name": p.name, "cells": live})
 	return {
-		"version": 3, "seed": map_seed, "size": size,
+		"version": SAVE_VERSION, "seed": map_seed, "size": size, "saplings": saplings,
 		"plans": Marshalls.raw_to_base64(plans),
 		"progress": Marshalls.raw_to_base64(progress.to_byte_array()),
 		"project_map": Marshalls.raw_to_base64(project_bytes),
@@ -665,13 +778,12 @@ func save_data() -> Dictionary:
 func load_data(data: Dictionary) -> bool:
 	if int(data.get("seed", -1)) != map_seed or int(data.get("size", -1)) != size:
 		return false  # saved for a different map
+	if int(data.get("version", 1)) < SAVE_VERSION:
+		return false  # from before the starting village: the game starts fresh (main keeps a copy)
 	var raw := Marshalls.base64_to_raw(str(data.get("plans", "")))
 	if raw.size() != size * size:
 		return false
 	plans = raw
-	if int(data.get("version", 1)) < 2:
-		_orders_from_old_save()
-		return true
 	progress = Marshalls.base64_to_raw(str(data.progress)).to_float32_array()
 	for i in progress.size():
 		progress_bytes[i] = int(progress[i] * 255.0)
@@ -690,6 +802,8 @@ func load_data(data: Dictionary) -> bool:
 		for key in saved:
 			var r: Dictionary = saved[key]
 			pieces[int(key)] = {"preset": str(r.get("preset", "")), "type": int(r.get("type", 0)), "rot": int(r.get("rot", 0))}
+			if r.has("animals"):
+				pieces[int(key)]["animals"] = float(r.animals)  # the herd in a barn
 		for i in plans.size():
 			_set_building_of(i, building_of(i))
 	next_project_id = int(data.next_project_id)
@@ -699,18 +813,9 @@ func load_data(data: Dictionary) -> bool:
 	for o in data.projects:
 		projects.append({"id": int(o.id), "type": int(o.type), "name": str(o.name),
 				"cells": o.cells.map(func(v): return int(v)), "cursor": 0, "status": "", "workers": 0})
-	if int(data.get("version", 1)) < 3:
-		TerritoryGenerator.add_village_fields(self)  # saves from before the economy had no village fields
+	saplings.clear()
+	var saved_saplings: Dictionary = data.get("saplings", {})
+	for key in saved_saplings:
+		saplings[int(key)] = float(saved_saplings[key])
+	plans_changed.emit()
 	return true
-
-
-## Saves from step 1 had plans but no orders: make one order per plan type.
-func _orders_from_old_save() -> void:
-	for plan in [Plan.WALL, Plan.ROAD, Plan.FIELD]:
-		var id := 0
-		for i in plans.size():
-			if plans[i] == plan:
-				if id == 0:
-					id = create_project(plan)
-				_set_project_of(i, id)
-				get_project(id).cells.append(i)

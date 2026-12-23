@@ -16,22 +16,7 @@ const MERLON := Vector3(0.9, 0.8, 0.5)
 const WOOD := Color(0.42, 0.29, 0.17)
 const INK := Color(0.2, 0.14, 0.09)
 const PAPER := Color(0.95, 0.91, 0.82)
-## Per building type (same order as Territory.BUILDING_TYPES): walls, roof, wall height, timber framing.
-const STYLES := [
-	{"wall": Color(0.88, 0.82, 0.68), "roof": Color(0.74, 0.62, 0.34), "height": 3.2, "timber": true},  # House: plaster, thatch
-	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.56, 0.26, 0.18), "height": 4.0, "stone": true},  # Barracks: stone, tiles
-	{"wall": Color(0.5, 0.37, 0.24), "roof": Color(0.36, 0.31, 0.28), "height": 4.5, "timber": false},  # Storehouse: planks
-	{"wall": Color(0.82, 0.74, 0.6), "roof": Color(0.52, 0.3, 0.2), "height": 3.6, "timber": true},  # Workshop
-	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.33, 0.33, 0.37), "height": 6.0, "stone": true},  # Hall: stone, slate
-	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.4, 0.4, 0.45), "height": 5.5, "stone": true},  # Chapel
-	{"wall": Color(0.55, 0.43, 0.3), "roof": Color(0.66, 0.58, 0.36), "height": 2.4, "timber": false},  # Hut: wood, thatch
-	{"wall": Color(0.46, 0.34, 0.22), "roof": Color(0.3, 0.26, 0.22), "height": 3.0, "timber": false},  # Lodge: logs
-	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.42, 0.33, 0.24), "height": 2.6, "stone": true},  # Quarry: stone shed
-	{"wall": Color(0.0, 0.0, 0.0), "roof": Color(0.28, 0.25, 0.23), "height": 3.2, "stone": true},  # Mine: stone, dark roof
-	{"wall": Color(0.6, 0.47, 0.3), "roof": Color(0.72, 0.6, 0.3), "height": 4.0, "timber": true},  # Granary: timber, thatch
-	{"wall": Color(0.48, 0.33, 0.2), "roof": Color(0.7, 0.6, 0.36), "height": 3.0, "timber": false},  # Barn: dark planks, thatch
-]
-const WALLISH := [Territory.Plan.WALL, Territory.Plan.GATE, Territory.Plan.TOWER]
+const WALLISH := [Territory.Plan.WALL, Territory.Plan.GATE, Territory.Plan.TOWER, Territory.Plan.PALISADE]
 
 var territory: Territory
 var economy: Economy  # how many animals each pasture holds, for its label
@@ -78,6 +63,8 @@ func _rebuild() -> void:
 		var c := t.cell_of(i)
 		var id := t.building_of(i)
 		if p == Territory.Plan.GATE:
+			if id != 0 and Blueprints.CATALOG.get(t.preset_of(id), {}).get("wooden", false):
+				continue  # palisade gates: PalisadeView
 			if t.is_built(i):
 				gates[c] = true
 				if id != 0 and t.pieces.has(id) and Blueprints.CATALOG.get(t.pieces[id].preset, {}).get("tall", false):
@@ -97,6 +84,9 @@ func _rebuild() -> void:
 		var piece: Dictionary = pieces[id]
 		var record: Dictionary = t.pieces[id]
 		var blueprint: Dictionary = Blueprints.CATALOG.get(record.preset, {})
+		if piece.plan == Territory.Plan.ZONE:
+			_zone_label(id, piece.cells)
+			continue  # the ground and props of zones: terrain shader and ZoneView
 		if piece.plan == Territory.Plan.TOWER:
 			# Towers are drawn in ink with their real shape on the planning table, even as plans.
 			_tower_ink(piece.cells, blueprint.get("shape", "round"), Blueprints.flat_side(record.rot), piece.built)
@@ -134,7 +124,7 @@ func _rebuild() -> void:
 			for q in economy.pastures:
 				for b in q.barns:
 					if b.id in p.barns:
-						counts[b.animal] = counts.get(b.animal, 0) + b.animals
+						counts[b.animal] = counts.get(b.animal, 0) + int(b.animals)
 		var parts := PackedStringArray()
 		for animal in counts:
 			parts.append("%d %s" % [counts[animal], animal])
@@ -189,6 +179,7 @@ func _material(kind: String, color := Color.BLACK, timber := false) -> Material:
 			m.shader = PropShader
 			m.set_shader_parameter("albedo", color)
 			m.set_shader_parameter("variation", 0.0)
+			m.set_shader_parameter("snows", kind == "roof")  # roofs turn white in winter
 		_materials[key] = m
 	return _materials[key]
 
@@ -575,14 +566,110 @@ func _double_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal: Ve
 func _build_building(id: int, cells: Array) -> void:
 	var t := territory
 	var type: int = t.pieces[id].type if t.pieces.has(id) else 0
-	var style: Dictionary = STYLES[type]
-	var wall_mat: Material = _material("stone") if style.get("stone", false) else _material("building", style.wall, style.get("timber", false))
-	var roof_mat := _material("prop", style.roof)
+	var style := Blueprints.look(type)
+	var wall_mat: Material = _material("stone") if style.get("stone", false) else _material("building", style.get("wall", Color.BLACK), style.get("timber", false))
+	var roof_mat := _material("roof", style.roof)
 	var g := _ground(cells)
 	var rects := _rectangles(cells)
+	var extra: String = style.get("extra", "")
+	if extra == "well":
+		_build_well(cells, g)
+		_add_label(t.piece_name(id), cells, g.y + 2.5)
+		return
 	var highest := _build_body(id, rects, g, g.y + style.height, wall_mat, roof_mat)
 	_add_door(id, rects[0], g.y)
+	if extra != "":
+		highest = maxf(highest, _add_extra(extra, id, rects, g, g.y + style.height, style))
 	_add_label(t.piece_name(id), cells, highest)
+
+
+## A zone's name and what it is for, written on the planning table.
+func _zone_label(id: int, cells: Array) -> void:
+	var piece: Dictionary = Blueprints.CATALOG.get(territory.preset_of(id), {})
+	var text: String = piece.get("name", "Zone")
+	if piece.has("trains"):
+		text += ": %d at a time" % (cells.size() / int(piece.per))
+	elif piece.has("per"):
+		text += ": %d gardeners" % (cells.size() / int(piece.per))
+	_add_label(text, cells, _ground(cells).y + 1.0, 1.6)
+
+
+## A stone well with a little roof on two posts, and a bucket.
+func _build_well(cells: Array, g: Vector2) -> void:
+	var c := territory.cell_center(cells[0])
+	var ring := CylinderMesh.new()
+	ring.top_radius = 0.75
+	ring.bottom_radius = 0.8
+	ring.height = 0.9
+	ring.radial_segments = 12
+	_add(ring, _material("stone"), Transform3D(Basis(), Vector3(c.x, g.y + 0.45, c.z)))
+	for side in [-1.0, 1.0]:
+		_add(_box(Vector3(0.12, 1.8, 0.12)), _material("prop", WOOD), Transform3D(Basis(), Vector3(c.x + side * 0.7, g.y + 0.9, c.z)))
+	var roof := PrismMesh.new()
+	roof.size = Vector3(1.9, 0.6, 1.2)
+	_add(roof, _material("roof", Color(0.45, 0.3, 0.2)), Transform3D(Basis(), Vector3(c.x, g.y + 2.1, c.z)))
+	_add(_box(Vector3(1.5, 0.08, 0.08)), _material("prop", WOOD), Transform3D(Basis(), Vector3(c.x, g.y + 1.55, c.z)))
+
+
+## Something that makes a building recognisable from afar. Returns its highest point.
+func _add_extra(kind: String, id: int, rects: Array, g: Vector2, wall_top: float, style: Dictionary) -> float:
+	var r: Rect2i = rects[0]
+	var cs := Territory.CELL_SIZE
+	var c := _rect_centre(r)
+	var size := Vector2(r.size) * cs
+	var along_x := size.x >= size.y
+	var roof_top := wall_top + minf(size.x, size.y) * 0.5
+	var front := _door_side(id)
+	match kind:
+		"chimney":
+			var p := Vector3(c.x + size.x * 0.25, 0.0, c.y - size.y * 0.2)
+			_add(_box(Vector3(0.7, roof_top - wall_top + 1.4, 0.7)), _material("stone"), Transform3D(Basis(), Vector3(p.x, (wall_top + roof_top + 1.4) / 2.0, p.z)))
+			return roof_top + 1.4
+		"spire":
+			var end := (size.x * 0.5 - 1.6) if along_x else (size.y * 0.5 - 1.6)
+			var p := Vector3(c.x + (end if along_x else 0.0), 0.0, c.y + (0.0 if along_x else end))
+			var top := roof_top + 3.0
+			_add(_box(Vector3(3.0, top - g.x, 3.0)), _material("stone"), Transform3D(Basis(), Vector3(p.x, (top + g.x) / 2.0, p.z)))
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.0
+			cone.bottom_radius = 2.2
+			cone.height = 5.5
+			cone.radial_segments = 4
+			_add(cone, _material("roof", style.roof), Transform3D(Basis(Vector3.UP, PI / 4.0), Vector3(p.x, top + 2.75, p.z)))
+			return top + 5.5
+		"sails":
+			# Four sails on a hub, facing out of the door side.
+			var face := Vector2(front) * (Vector2(size) / 2.0 + Vector2(0.3, 0.3))
+			var hub := Vector3(c.x + face.x, wall_top + 1.0, c.y + face.y)
+			var turn := Basis(Vector3.UP, atan2(float(front.x), float(front.y)))
+			for k in 4:
+				var blade := turn * Basis(Vector3.FORWARD, k * PI / 2.0 + 0.35)
+				_add(_box(Vector3(0.9, 4.6, 0.06)), _material("prop", Color(0.9, 0.86, 0.76)), Transform3D(blade, hub + blade * Vector3(0.0, 2.5, 0.0)))
+			return hub.y + 4.8
+		"mound":
+			var mound := SphereMesh.new()
+			mound.radius = 1.5
+			mound.height = 1.8
+			var p := Vector3(c.x - Vector2(front).x * (size.x / 2.0 + 1.4), g.y + 0.3, c.y - Vector2(front).y * (size.y / 2.0 + 1.4))
+			_add(mound, _material("prop", Color(0.2, 0.18, 0.16)), Transform3D(Basis(), p))
+		"racks":
+			var side := Vector2(front.y, -front.x)
+			var base := Vector2(c.x, c.y) + side * (maxf(size.x, size.y) / 2.0 + 1.0)
+			for k in [-1.0, 1.0]:
+				var post: Vector2 = base + Vector2(front) * k * 1.0
+				_add(_box(Vector3(0.1, 1.6, 0.1)), _material("prop", WOOD), Transform3D(Basis(), Vector3(post.x, g.y + 0.8, post.y)))
+			var bar := Basis(Vector3.UP, atan2(float(front.x), float(front.y)))
+			_add(_box(Vector3(0.08, 0.08, 2.1)), _material("prop", WOOD), Transform3D(bar, Vector3(base.x, g.y + 1.55, base.y)))
+			_add(_box(Vector3(0.05, 0.9, 1.6)), _material("prop", Color(0.6, 0.45, 0.3)), Transform3D(bar, Vector3(base.x, g.y + 1.1, base.y)))
+		"sign":
+			var at := Vector2(c.x, c.y) + Vector2(front) * (Vector2(size) / 2.0 + Vector2(0.45, 0.45)) + Vector2(-front.y, front.x) * 1.2
+			_add(_box(Vector3(0.6, 0.45, 0.06)), _material("prop", Color(0.55, 0.3, 0.15)), Transform3D(Basis(Vector3.UP, atan2(float(front.x), float(front.y))), Vector3(at.x, g.y + 2.6, at.y)))
+	return wall_top
+
+
+func _door_side(id: int) -> Vector2i:
+	var e := territory.entrance_of(id)
+	return e.side if not e.is_empty() else Vector2i.DOWN
 
 
 ## Walls and a pitched roof for each rectangle of a building. Returns the highest point.
@@ -647,9 +734,17 @@ func _side_offset(info: Dictionary) -> float:
 	return 0.1
 
 
-## A front door on the first side of the main part that opens onto free ground.
+## The front door, where people go in (Territory.entrance_of); if no side is free, on the
+## first side of the main part that opens onto free ground.
 func _add_door(id: int, r: Rect2i, ground: float) -> void:
 	var cs := Territory.CELL_SIZE
+	var e := territory.entrance_of(id)
+	if not e.is_empty():
+		var at := territory.cell_center(e.door)
+		var side: Vector2i = e.side
+		var pos := Vector3(at.x + side.x * (cs / 2.0 - 0.05), ground + 1.05, at.z + side.y * (cs / 2.0 - 0.05))
+		_add(_box(Vector3(1.1, 2.1, 0.15)), _material("prop", WOOD), Transform3D(Basis(Vector3.UP, PI / 2.0) if side.x != 0 else Basis(), pos))
+		return
 	for side in [Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT, Vector2i.LEFT]:
 		var mid := r.get_center()
 		var outside: Vector2i = (Vector2i(mid.x, r.end.y) if side == Vector2i.DOWN else Vector2i(mid.x, r.position.y - 1) if side == Vector2i.UP

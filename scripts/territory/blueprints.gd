@@ -1,9 +1,61 @@
 class_name Blueprints
 extends RefCounted
-## Ready-made gates, towers and buildings the lord can place (a test set; add more freely).
+## Ready-made pieces the lord can place, what each one does, and how buildings look.
 ## Footprints are written as rows of squares, '#' = used. At rotation 0 a half-round
 ## tower's flat side faces north (up on the planning table); R turns pieces 90 degrees clockwise.
-## "type" is the building type (index into Territory.BUILDING_TYPES), which sets its look.
+## "type" is the look (index into LOOKS).
+## What a piece does (read by Economy, Military, WalkGrid):
+##   "homes": people it houses          "work": {"job", "slots"} places for a job (Catalog.JOBS)
+##   "soldiers": full-time soldier places  "storage": {"food"/"goods"/"arms": amount}
+##   "serves": {"faith"/"water"/"drink": people}, staffed by its "work" job if it has one
+##   "cost": building cost per square instead of the usual (Construction)
+##   "door": side of the door at rotation 0 ("S" when not given)
+## Zones (kind ZONE) are rectangles the lord drags out, like pastures; "per" = squares per place.
+
+## Looks: planning-table wash colour, and in 3D: walls, roof, wall height, timber framing /
+## stone walls, and an "extra" (sails, chimney, ...). Saved by index: add new ones at the end.
+const LOOKS := [
+	{"name": "House", "wash": Color(0.8, 0.6, 0.32), "wall": Color(0.88, 0.82, 0.68), "roof": Color(0.74, 0.62, 0.34), "height": 3.2, "timber": true},
+	{"name": "Barracks", "wash": Color(0.62, 0.3, 0.24), "roof": Color(0.56, 0.26, 0.18), "height": 4.0, "stone": true},
+	{"name": "Storehouse", "wash": Color(0.55, 0.45, 0.3), "wall": Color(0.5, 0.37, 0.24), "roof": Color(0.36, 0.31, 0.28), "height": 4.5},
+	{"name": "Workshop", "wash": Color(0.72, 0.55, 0.28), "wall": Color(0.82, 0.74, 0.6), "roof": Color(0.52, 0.3, 0.2), "height": 3.6, "timber": true, "extra": "chimney"},
+	{"name": "Hall", "wash": Color(0.42, 0.38, 0.52), "roof": Color(0.33, 0.33, 0.37), "height": 6.0, "stone": true},
+	{"name": "Chapel", "wash": Color(0.4, 0.48, 0.62), "roof": Color(0.4, 0.4, 0.45), "height": 5.5, "stone": true},
+	{"name": "Hut", "wash": Color(0.5, 0.62, 0.3), "wall": Color(0.55, 0.43, 0.3), "roof": Color(0.66, 0.58, 0.36), "height": 2.4},
+	{"name": "Lodge", "wash": Color(0.42, 0.5, 0.25), "wall": Color(0.46, 0.34, 0.22), "roof": Color(0.3, 0.26, 0.22), "height": 3.0},
+	{"name": "Quarry", "wash": Color(0.55, 0.55, 0.55), "roof": Color(0.42, 0.33, 0.24), "height": 2.6, "stone": true},
+	{"name": "Mine", "wash": Color(0.35, 0.33, 0.35), "roof": Color(0.28, 0.25, 0.23), "height": 3.2, "stone": true},
+	{"name": "Granary", "wash": Color(0.82, 0.7, 0.3), "wall": Color(0.6, 0.47, 0.3), "roof": Color(0.72, 0.6, 0.3), "height": 4.0, "timber": true},
+	{"name": "Barn", "wash": Color(0.62, 0.42, 0.24), "wall": Color(0.48, 0.33, 0.2), "roof": Color(0.7, 0.6, 0.36), "height": 3.0},
+	# 12-
+	{"name": "Mill", "wash": Color(0.85, 0.78, 0.5), "wall": Color(0.86, 0.8, 0.66), "roof": Color(0.45, 0.32, 0.22), "height": 5.0, "timber": true, "extra": "sails"},
+	{"name": "Bakery", "wash": Color(0.86, 0.62, 0.36), "wall": Color(0.88, 0.8, 0.64), "roof": Color(0.6, 0.3, 0.2), "height": 3.2, "timber": true, "extra": "chimney"},
+	{"name": "Brewery", "wash": Color(0.7, 0.5, 0.25), "wall": Color(0.62, 0.48, 0.32), "roof": Color(0.5, 0.36, 0.24), "height": 3.8, "extra": "chimney"},
+	{"name": "Tavern", "wash": Color(0.78, 0.45, 0.25), "wall": Color(0.9, 0.84, 0.7), "roof": Color(0.55, 0.28, 0.18), "height": 4.4, "timber": true, "extra": "sign"},
+	{"name": "Sawpit", "wash": Color(0.6, 0.5, 0.3), "wall": Color(0.5, 0.38, 0.25), "roof": Color(0.4, 0.3, 0.22), "height": 2.4, "extra": "open"},
+	{"name": "Charcoal", "wash": Color(0.3, 0.28, 0.26), "wall": Color(0.4, 0.32, 0.24), "roof": Color(0.3, 0.27, 0.24), "height": 2.2, "extra": "mound"},
+	{"name": "Bloomery", "wash": Color(0.5, 0.3, 0.25), "roof": Color(0.3, 0.27, 0.25), "height": 3.0, "stone": true, "extra": "chimney"},
+	{"name": "Forge", "wash": Color(0.45, 0.35, 0.35), "roof": Color(0.35, 0.3, 0.28), "height": 3.4, "stone": true, "extra": "chimney"},
+	{"name": "Craft", "wash": Color(0.75, 0.6, 0.42), "wall": Color(0.86, 0.78, 0.62), "roof": Color(0.62, 0.5, 0.3), "height": 3.2, "timber": true},
+	{"name": "Tannery", "wash": Color(0.55, 0.42, 0.28), "wall": Color(0.52, 0.4, 0.27), "roof": Color(0.45, 0.4, 0.3), "height": 3.0, "extra": "racks"},
+	{"name": "Clay pit", "wash": Color(0.68, 0.45, 0.3), "wall": Color(0.55, 0.42, 0.3), "roof": Color(0.5, 0.42, 0.3), "height": 2.2, "extra": "open"},
+	{"name": "Kiln", "wash": Color(0.72, 0.38, 0.26), "roof": Color(0.55, 0.3, 0.22), "height": 3.0, "stone": true, "extra": "chimney"},
+	{"name": "Forester", "wash": Color(0.35, 0.55, 0.3), "wall": Color(0.5, 0.4, 0.27), "roof": Color(0.35, 0.42, 0.25), "height": 2.4},
+	{"name": "Well", "wash": Color(0.35, 0.5, 0.7), "wall": Color(0.6, 0.58, 0.55), "roof": Color(0.45, 0.3, 0.2), "height": 0.9, "extra": "well"},
+	{"name": "Church", "wash": Color(0.5, 0.52, 0.7), "roof": Color(0.35, 0.36, 0.42), "height": 7.0, "stone": true, "extra": "spire"},
+	{"name": "Armoury", "wash": Color(0.5, 0.3, 0.3), "roof": Color(0.4, 0.25, 0.2), "height": 4.0, "stone": true},
+	{"name": "Townhouse", "wash": Color(0.85, 0.55, 0.35), "wall": Color(0.92, 0.86, 0.72), "roof": Color(0.6, 0.32, 0.22), "height": 6.0, "timber": true},
+	{"name": "Fisher", "wash": Color(0.4, 0.6, 0.7), "wall": Color(0.5, 0.42, 0.32), "roof": Color(0.62, 0.56, 0.38), "height": 2.4, "extra": "racks"},
+	{"name": "Hunter", "wash": Color(0.45, 0.45, 0.25), "wall": Color(0.42, 0.32, 0.2), "roof": Color(0.32, 0.28, 0.2), "height": 2.8, "extra": "racks"},
+	# 31- zones
+	{"name": "Training yard", "wash": Color(0.72, 0.4, 0.3)},
+	{"name": "Archery range", "wash": Color(0.65, 0.5, 0.3)},
+	{"name": "Market square", "wash": Color(0.85, 0.65, 0.3)},
+	{"name": "Stockyard", "wash": Color(0.6, 0.55, 0.45)},
+	{"name": "Garden", "wash": Color(0.45, 0.62, 0.3)},
+]
+
+const STONE_HEAVY := {"days": 6.0, "stone": 6.0, "timber": 1.0}
 
 const CATALOG := {
 	# Gates: the long side goes along the wall.
@@ -11,44 +63,107 @@ const CATALOG := {
 	"gate": {"name": "Gate", "kind": Territory.Plan.GATE, "rows": ["##"]},
 	"large_gate": {"name": "Large gate", "kind": Territory.Plan.GATE, "rows": ["###"]},
 	"gatehouse": {"name": "Gatehouse", "kind": Territory.Plan.GATE, "tall": true, "rows": ["###", "###"]},
+	# Wooden gates in a palisade (made when a road crosses one).
+	"palisade_postern": {"name": "Palisade gate", "kind": Territory.Plan.GATE, "wooden": true, "rows": ["#"],
+			"cost": {"days": 1.0, "timber": 3.0}},
+	"palisade_gate": {"name": "Palisade gate", "kind": Territory.Plan.GATE, "wooden": true, "rows": ["##"],
+			"cost": {"days": 1.0, "timber": 3.0}},
+	"palisade_large_gate": {"name": "Palisade gate", "kind": Territory.Plan.GATE, "wooden": true, "rows": ["###"],
+			"cost": {"days": 1.0, "timber": 3.0}},
 	# Towers.
 	"turret": {"name": "Turret", "kind": Territory.Plan.TOWER, "shape": "round", "rows": ["##", "##"]},
 	"round_tower": {"name": "Round tower", "kind": Territory.Plan.TOWER, "shape": "round", "rows": ["###", "###", "###"]},
 	"great_tower": {"name": "Great tower", "kind": Territory.Plan.TOWER, "shape": "round", "rows": ["####", "####", "####", "####"]},
 	"square_tower": {"name": "Square tower", "kind": Territory.Plan.TOWER, "shape": "square", "rows": ["###", "###", "###"]},
 	"half_tower": {"name": "Half-round tower", "kind": Territory.Plan.TOWER, "shape": "half", "rows": ["###", "###"]},
-	# Buildings.
-	"cottage": {"name": "Cottage", "kind": Territory.Plan.BUILDING, "type": 0, "rows": ["##", "##", "##"]},
-	"house": {"name": "House", "kind": Territory.Plan.BUILDING, "type": 0, "rows": ["###", "###", "###", "###"]},
-	"longhouse": {"name": "Longhouse", "kind": Territory.Plan.BUILDING, "type": 0, "rows": ["#######", "#######", "#######"]},
-	"workshop": {"name": "Workshop", "kind": Territory.Plan.BUILDING, "type": 3, "rows": ["####", "####", "####", "####"]},
-	"storehouse": {"name": "Storehouse", "kind": Territory.Plan.BUILDING, "type": 2, "rows": ["######", "######", "######", "######"]},
-	"barracks": {"name": "Barracks", "kind": Territory.Plan.BUILDING, "type": 1, "rows": ["#######", "#######", "##.....", "##....."]},
-	"hall": {"name": "Great hall", "kind": Territory.Plan.BUILDING, "type": 4, "rows": ["#########", "#########", "#########", "#########", "#########"]},
-	"chapel": {"name": "Chapel", "kind": Territory.Plan.BUILDING, "type": 5, "rows": ["..###..", "#######", "..###..", "..###..", "..###..", "..###.."]},
-	# Workplaces (see Economy.WORKPLACES): best placed near forest or rock.
-	"forager_hut": {"name": "Forager's hut", "kind": Territory.Plan.BUILDING, "type": 6, "rows": ["##", "##"]},
-	"woodcutter": {"name": "Woodcutter's lodge", "kind": Territory.Plan.BUILDING, "type": 7, "rows": ["###", "###"]},
-	"quarry": {"name": "Quarry", "kind": Territory.Plan.BUILDING, "type": 8, "rows": ["####", "####", "####"]},
-	"mine": {"name": "Mine", "kind": Territory.Plan.BUILDING, "type": 9, "rows": ["###", "###", "###"]},
-	"granary": {"name": "Granary", "kind": Territory.Plan.BUILDING, "type": 10, "rows": ["####", "####", "####"]},
+	# Homes.
+	"cottage": {"name": "Cottage", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 6, "rows": ["##", "##", "##"]},
+	"house": {"name": "House", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 10, "rows": ["###", "###", "###", "###"]},
+	"longhouse": {"name": "Longhouse", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 16, "rows": ["#######", "#######", "#######"]},
+	"townhouse": {"name": "Townhouse", "kind": Territory.Plan.BUILDING, "type": 28, "homes": 14, "rows": ["###", "###", "###", "###"],
+			"cost": {"days": 4.0, "stone": 2.0, "timber": 2.0, "planks": 3.0}},
+	# Food.
+	"granary": {"name": "Granary", "kind": Territory.Plan.BUILDING, "type": 10, "storage": {"food": 6000}, "rows": ["####", "####", "####"]},
+	"windmill": {"name": "Windmill", "kind": Territory.Plan.BUILDING, "type": 12, "work": {"job": "miller", "slots": 2}, "rows": ["###", "###", "###"],
+			"cost": {"days": 4.0, "stone": 1.0, "timber": 3.0, "planks": 3.0}},
+	"watermill": {"name": "Watermill", "kind": Territory.Plan.BUILDING, "type": 12, "work": {"job": "miller", "slots": 3}, "near": "water",
+			"rows": ["####", "####", "####"], "cost": {"days": 4.0, "stone": 2.0, "timber": 3.0, "planks": 3.0}},
+	"bakery": {"name": "Bakery", "kind": Territory.Plan.BUILDING, "type": 13, "work": {"job": "baker", "slots": 2}, "rows": ["###", "###", "###"],
+			"cost": {"days": 3.0, "stone": 1.0, "timber": 2.0, "bricks": 2.0}},
+	"brewery": {"name": "Brewery", "kind": Territory.Plan.BUILDING, "type": 14, "work": {"job": "brewer", "slots": 2}, "rows": ["####", "####", "####"]},
+	"forager_hut": {"name": "Forager's hut", "kind": Territory.Plan.BUILDING, "type": 6, "work": {"job": "forager", "slots": 3}, "rows": ["##", "##"]},
+	"fisher_hut": {"name": "Fisher's hut", "kind": Territory.Plan.BUILDING, "type": 29, "work": {"job": "fisher", "slots": 2}, "rows": ["##", "##"]},
+	"hunter": {"name": "Hunter's lodge", "kind": Territory.Plan.BUILDING, "type": 30, "work": {"job": "hunter", "slots": 2}, "rows": ["###", "###"]},
+	# Land.
+	"woodcutter": {"name": "Woodcutter's lodge", "kind": Territory.Plan.BUILDING, "type": 7, "work": {"job": "woodcutter", "slots": 4}, "rows": ["###", "###"]},
+	"forester": {"name": "Forester's hut", "kind": Territory.Plan.BUILDING, "type": 24, "work": {"job": "forester", "slots": 2}, "rows": ["##", "##"]},
+	"quarry": {"name": "Quarry", "kind": Territory.Plan.BUILDING, "type": 8, "work": {"job": "quarryman", "slots": 6}, "rows": ["####", "####", "####"]},
+	"mine": {"name": "Mine", "kind": Territory.Plan.BUILDING, "type": 9, "work": {"job": "miner", "slots": 4}, "rows": ["###", "###", "###"]},
+	"clay_pit": {"name": "Clay pit", "kind": Territory.Plan.BUILDING, "type": 22, "work": {"job": "clay_digger", "slots": 3}, "rows": ["####", "####", "####"]},
+	# Materials.
+	"storehouse": {"name": "Storehouse", "kind": Territory.Plan.BUILDING, "type": 2, "storage": {"goods": 1000}, "rows": ["######", "######", "######", "######"]},
+	"sawpit": {"name": "Sawpit", "kind": Territory.Plan.BUILDING, "type": 16, "work": {"job": "sawyer", "slots": 2}, "rows": ["###", "###"]},
+	"charcoal": {"name": "Charcoal burner", "kind": Territory.Plan.BUILDING, "type": 17, "work": {"job": "charcoal_burner", "slots": 2}, "rows": ["###", "###", "###"]},
+	"bloomery": {"name": "Bloomery", "kind": Territory.Plan.BUILDING, "type": 18, "work": {"job": "smelter", "slots": 2}, "rows": ["###", "###", "###"],
+			"cost": {"days": 3.0, "stone": 4.0, "timber": 1.0}},
+	"brick_kiln": {"name": "Brick kiln", "kind": Territory.Plan.BUILDING, "type": 23, "work": {"job": "brickmaker", "slots": 2}, "rows": ["###", "###", "###"],
+			"cost": {"days": 3.0, "stone": 3.0, "timber": 1.0}},
+	# Crafts.
+	"workshop": {"name": "Smithy", "kind": Territory.Plan.BUILDING, "type": 3, "work": {"job": "smith", "slots": 3}, "rows": ["####", "####", "####", "####"]},
+	"tannery": {"name": "Tannery", "kind": Territory.Plan.BUILDING, "type": 21, "work": {"job": "tanner", "slots": 2}, "rows": ["####", "####", "####"]},
+	"weaver": {"name": "Weaver", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "weaver", "slots": 2}, "rows": ["###", "###", "###"]},
+	"tailor": {"name": "Tailor", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "tailor", "slots": 2}, "rows": ["###", "###"]},
+	# Arms.
+	"weaponsmith": {"name": "Weaponsmith", "kind": Territory.Plan.BUILDING, "type": 19, "work": {"job": "weaponsmith", "slots": 2}, "rows": ["###", "###", "###"]},
+	"bowyer": {"name": "Bowyer", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "bowyer", "slots": 2}, "rows": ["###", "###"]},
+	"carpenter": {"name": "Carpenter", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "carpenter", "slots": 2}, "rows": ["###", "###", "###"]},
+	"armourer": {"name": "Armourer", "kind": Territory.Plan.BUILDING, "type": 19, "work": {"job": "armourer", "slots": 2}, "rows": ["####", "####", "####"]},
+	"armoury": {"name": "Armoury", "kind": Territory.Plan.BUILDING, "type": 27, "storage": {"arms": 150}, "rows": ["####", "####", "####"],
+			"cost": {"days": 4.0, "stone": 5.0, "timber": 1.0}},
+	"barracks": {"name": "Barracks", "kind": Territory.Plan.BUILDING, "type": 1, "soldiers": 20, "rows": ["#######", "#######", "##.....", "##....."]},
+	# Town.
+	"well": {"name": "Well", "kind": Territory.Plan.BUILDING, "type": 25, "serves": {"water": 50}, "rows": ["#"], "cost": {"days": 2.0, "stone": 4.0}},
+	"chapel": {"name": "Chapel", "kind": Territory.Plan.BUILDING, "type": 5, "work": {"job": "priest", "slots": 1}, "serves": {"faith": 60},
+			"rows": ["..###..", "#######", "..###..", "..###..", "..###..", "..###.."]},
+	"church": {"name": "Church", "kind": Territory.Plan.BUILDING, "type": 26, "work": {"job": "priest", "slots": 2}, "serves": {"faith": 220},
+			"rows": ["....###....", "###########", "###########", "....###....", "....###....", "....###....", "....###....", "....###...."],
+			"cost": {"days": 8.0, "stone": 8.0, "timber": 2.0, "bricks": 2.0}},
+	"tavern": {"name": "Tavern", "kind": Territory.Plan.BUILDING, "type": 15, "work": {"job": "innkeeper", "slots": 2}, "serves": {"drink": 80},
+			"rows": ["#####", "#####", "#####"], "cost": {"days": 3.0, "timber": 2.0, "planks": 3.0}},
+	"hall": {"name": "Great hall", "kind": Territory.Plan.BUILDING, "type": 4, "homes": 8, "hall": true,
+			"rows": ["#########", "#########", "#########", "#########", "#########"]},
 	# Barns: never placed alone. Each comes with the pasture rectangle the lord drags out
-	# (Pasture tool), on its edge; "animal" says what is kept there (see Economy.ANIMALS).
-	"sheepfold": {"name": "Sheepfold", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "sheep", "rows": ["####", "####"]},
-	"cowshed": {"name": "Cowshed", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "cattle", "rows": ["#####", "#####", "#####"]},
-	"pigsty": {"name": "Pigsty", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "pigs", "rows": ["###", "###"]},
+	# (Pasture tool), on its edge; "animal" says what is kept there (see Catalog.ANIMALS).
+	"sheepfold": {"name": "Sheepfold", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "sheep",
+			"work": {"job": "herder", "slots": 2}, "rows": ["####", "####"]},
+	"cowshed": {"name": "Cowshed", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "cattle",
+			"work": {"job": "herder", "slots": 2}, "rows": ["#####", "#####", "#####"]},
+	"pigsty": {"name": "Pigsty", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "pigs",
+			"work": {"job": "herder", "slots": 2}, "rows": ["###", "###"]},
+	# Zones: dragged out as rectangles of any size (at least "min"); "per" = squares per place.
+	"training_yard": {"name": "Training yard", "kind": Territory.Plan.ZONE, "type": 31, "min": Vector2i(4, 4), "trains": "training_yard", "per": 4, "rows": ["#"]},
+	"archery_range": {"name": "Archery range", "kind": Territory.Plan.ZONE, "type": 32, "min": Vector2i(3, 8), "trains": "archery_range", "per": 6, "rows": ["#"]},
+	"market_square": {"name": "Market square", "kind": Territory.Plan.ZONE, "type": 33, "min": Vector2i(5, 5), "market": true, "rows": ["#"]},
+	"stockyard": {"name": "Stockyard", "kind": Territory.Plan.ZONE, "type": 34, "min": Vector2i(3, 3), "storage_per_square": {"goods": 40}, "rows": ["#"]},
+	"garden": {"name": "Vegetable garden", "kind": Territory.Plan.ZONE, "type": 35, "min": Vector2i(3, 3), "work": {"job": "gardener"}, "per": 6, "rows": ["#"]},
 }
 
 ## The pieces offered for each tool, in this order.
 const ORDER := {
 	Territory.Plan.GATE: ["postern", "gate", "large_gate", "gatehouse"],
 	Territory.Plan.TOWER: ["turret", "round_tower", "great_tower", "square_tower", "half_tower"],
-	Territory.Plan.BUILDING: ["cottage", "house", "longhouse", "workshop", "storehouse", "barracks", "hall", "chapel",
-			"granary", "forager_hut", "woodcutter", "quarry", "mine"],
+	Territory.Plan.BUILDING: [
+		"cottage", "house", "longhouse", "townhouse", "well", "granary", "storehouse",
+		"windmill", "watermill", "bakery", "brewery", "tavern",
+		"forager_hut", "fisher_hut", "hunter", "woodcutter", "forester", "quarry", "mine", "clay_pit",
+		"sawpit", "charcoal", "bloomery", "brick_kiln", "workshop", "tannery", "weaver", "tailor",
+		"weaponsmith", "bowyer", "carpenter", "armourer", "armoury", "barracks", "chapel", "church", "hall"],
 	Territory.Plan.PASTURE: ["sheepfold", "cowshed", "pigsty"],
+	Territory.Plan.ZONE: ["training_yard", "archery_range", "market_square", "stockyard", "garden"],
 }
 
 const DIRECTIONS := ["north", "east", "south", "west"]
+const DOOR_SIDES := {"N": Vector2i.UP, "E": Vector2i.RIGHT, "S": Vector2i.DOWN, "W": Vector2i.LEFT}
 
 
 ## The squares of a piece turned `rot` quarter turns clockwise, with (0, 0) at the top-left.
@@ -79,3 +194,24 @@ static func size(key: String, rot: int) -> Vector2i:
 ## Direction of a half-round tower's flat side after rotation (north at rotation 0).
 static func flat_side(rot: int) -> Vector2i:
 	return [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT][rot % 4]
+
+
+## The side a piece's door faces after rotation.
+static func door_side(key: String, rot: int) -> Vector2i:
+	var d: Vector2i = DOOR_SIDES[CATALOG.get(key, {}).get("door", "S")]
+	for k in rot % 4:
+		d = Vector2i(-d.y, d.x)
+	return d
+
+
+static func look(type: int) -> Dictionary:
+	return LOOKS[type] if type >= 0 and type < LOOKS.size() else LOOKS[0]
+
+
+## Where the job of a workplace needs to be (forest, rock, iron, water, clay), or "".
+static func site_need(key: String) -> String:
+	var piece: Dictionary = CATALOG.get(key, {})
+	if piece.has("near"):
+		return piece.near
+	var job: Dictionary = Catalog.JOBS.get(piece.get("work", {}).get("job", ""), {})
+	return job.get("land", job.get("near", ""))

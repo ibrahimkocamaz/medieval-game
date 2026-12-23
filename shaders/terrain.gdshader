@@ -6,8 +6,10 @@ render_mode cull_back;
 #include "res://shaders/common.gdshaderinc"
 
 global uniform float paper_mix;
+global uniform vec2 season_look;  // x = autumn colours, y = snow
 uniform sampler2D ground_tex : source_color, filter_linear, repeat_disable;
-uniform sampler2D deposit_tex : filter_linear, repeat_disable;  // iron veins tint the ground rusty
+uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // iron veins tint the ground rusty, clay ochre
+uniform sampler2D btype_tex : filter_nearest, repeat_disable;  // look + 1 (zones: what ground they have)
 
 varying vec3 wpos;
 varying vec3 wnormal;
@@ -18,6 +20,8 @@ vec3 plan_tint(int p) {
 	if (p == 3) { return vec3(0.62, 0.58, 0.25); }
 	if (p == 7) { return vec3(0.6, 0.45, 0.3); }
 	if (p == 8) { return vec3(0.4, 0.55, 0.25); }
+	if (p == 9) { return vec3(0.5, 0.36, 0.2); }
+	if (p == 10) { return vec3(0.6, 0.5, 0.35); }
 	return vec3(0.55, 0.5, 0.45);
 }
 
@@ -33,8 +37,13 @@ void fragment() {
 	base *= 0.82 + 0.36 * n;
 	float steep = smoothstep(0.8, 0.55, wnormal.y);
 	base = mix(base, vec3(0.42, 0.4, 0.37) * (0.85 + 0.3 * n), steep);
-	float iron = texture(deposit_tex, cf / map_cells).r * 255.0;  // 1 = iron (linear filter softens the edge)
-	base = mix(base, vec3(0.45, 0.24, 0.14) * (0.8 + 0.4 * n), clamp(iron, 0.0, 1.0) * 0.6);
+	int deposit = int(texelFetch(deposit_tex, ivec2(floor(cf)), 0).r * 255.0 + 0.5);  // 1 = iron, 2 = clay
+	float vein = smoothstep(0.3, 0.7, vnoise(wpos.xz * 0.9));
+	if (deposit == 1) { base = mix(base, vec3(0.45, 0.24, 0.14) * (0.8 + 0.4 * n), 0.6 * vein); }
+	if (deposit == 2) { base = mix(base, vec3(0.58, 0.42, 0.28) * (0.8 + 0.4 * n), 0.45 * vein); }
+	// Autumn turns the grass golden brown.
+	float grassy = smoothstep(0.0, 0.08, base.g - max(base.r, base.b));
+	base = mix(base, base * vec3(1.25, 0.95, 0.55), season_look.x * grassy * 0.7);
 
 	// Plans in the 3D world: marked with pegged string, then built step by step.
 	ivec2 c = ivec2(floor(cf));
@@ -49,6 +58,15 @@ void fragment() {
 			float patch = vnoise(wpos.xz * 0.35);
 			vec3 grazed = mix(vec3(0.3, 0.42, 0.16), vec3(0.42, 0.44, 0.22), patch) * (0.85 + 0.3 * n);
 			base = mix(base, grazed, built * 0.7);
+		} else if (p == 10) {  // zones: trampled earth, a mown range, or garden beds
+			int look = int(texelFetch(btype_tex, c, 0).r * 255.0 + 0.5) - 1;
+			vec3 ground_col = vec3(0.52, 0.43, 0.3) * (0.85 + 0.3 * n);  // yards, market, stockyard
+			if (look == 32) { ground_col = vec3(0.36, 0.46, 0.2) * (0.85 + 0.3 * n) * (0.9 + 0.1 * step(0.5, fract(cf.x * 0.5))); }
+			if (look == 35) {
+				float bed = step(0.35, fract(cf.x * 2.0));
+				ground_col = mix(vec3(0.33, 0.24, 0.15), vec3(0.3, 0.45, 0.17) * (0.8 + 0.4 * vnoise(wpos.xz * 4.0)), bed);
+			}
+			base = mix(base, ground_col, built);
 		} else if (p != 3) {  // walls, towers, buildings: trampled building site while being built
 			// A finished round tower leaves grass around its base, so no square patch shows.
 			float site = step(0.001, built) * (p == 6 ? 1.0 - step(0.999, built) : 1.0);
@@ -69,6 +87,11 @@ void fragment() {
 			base = mix(base, vec3(1.0, 0.82, 0.3), (0.35 + 0.15 * sin(TIME * 5.0)) * mark);
 		}
 	}
+
+	// Winter snow on level ground, thinner on roads.
+	float level = smoothstep(0.7, 0.9, wnormal.y);
+	float snow = season_look.y * level * (0.7 + 0.3 * n) * ((p == 2 || p == 5) ? 0.45 : 1.0);
+	base = mix(base, vec3(0.9, 0.91, 0.94), snow);
 
 	// Paper filter: the same land, washed out like ink and watercolour on parchment.
 	vec3 paper = vec3(0.94, 0.9, 0.81);

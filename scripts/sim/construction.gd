@@ -16,10 +16,13 @@ const COST := {  # per square: worker-days of labour and materials (PROPOSED)
 	Territory.Plan.TOWER: {"days": 9.0, "stone": 18.0, "timber": 1.0},
 	Territory.Plan.BUILDING: {"days": 3.0, "stone": 2.0, "timber": 4.0},
 	Territory.Plan.PASTURE: {"days": 0.3, "timber": 0.5},  # fencing
+	Territory.Plan.PALISADE: {"days": 1.5, "timber": 3.0},
+	Territory.Plan.ZONE: {"days": 0.3, "timber": 0.2},
 }
+const BRIDGE_COST := {"days": 4.0, "timber": 6.0, "stone": 2.0}  # a road square over water
 ## Pieces drawn in 3D by WallView; it rebuilds when one of these starts or finishes.
-const STRUCTURE_PLANS := [Territory.Plan.WALL, Territory.Plan.GATE, Territory.Plan.TOWER, Territory.Plan.BUILDING]
-const MATERIALS := ["stone", "timber"]
+const STRUCTURE_PLANS := [Territory.Plan.WALL, Territory.Plan.GATE, Territory.Plan.TOWER, Territory.Plan.BUILDING, Territory.Plan.PALISADE]
+const MATERIALS := ["stone", "timber", "planks", "bricks"]
 const DEMOLISH_DAYS := {  # worker-days to tear one square down (PROPOSED)
 	Territory.Plan.WALL: 2.0,
 	Territory.Plan.ROAD: 0.3,
@@ -28,6 +31,8 @@ const DEMOLISH_DAYS := {  # worker-days to tear one square down (PROPOSED)
 	Territory.Plan.TOWER: 3.0,
 	Territory.Plan.BUILDING: 1.0,
 	Territory.Plan.PASTURE: 0.1,
+	Territory.Plan.PALISADE: 0.6,
+	Territory.Plan.ZONE: 0.1,
 }
 const SALVAGE := 0.5  # share of the materials that comes back when demolishing
 
@@ -44,6 +49,19 @@ var spare_builders := 0  # builders with nothing to build this moment (they do o
 func _init(t: Territory, e: Estate) -> void:
 	territory = t
 	estate = e
+
+
+## What one square of this plan costs: a piece may have its own cost (Blueprints "cost"),
+## and a road over water is a bridge.
+func cost_of(plan: int, i: int) -> Dictionary:
+	var t := territory
+	if plan == Territory.Plan.ROAD and t.ground[i] == Territory.Ground.WATER:
+		return BRIDGE_COST
+	if plan in Territory.PIECE_PLANS:
+		var piece: Dictionary = Blueprints.CATALOG.get(t.preset_of(t.building_of(i)), {})
+		if piece.has("cost"):
+			return piece.cost
+	return COST[plan]
 
 
 func _closed(p: Dictionary, i: int) -> bool:
@@ -87,7 +105,7 @@ func builder_demand() -> int:
 
 func tick(dt_days: float) -> void:
 	var t := territory
-	var free: int = economy.workers[Economy.Job.BUILDER] if economy else 0
+	var free: int = economy.workers["builder"] if economy else 0
 	active_sites.clear()
 	active_crews.clear()
 	var finished: Array[Dictionary] = []
@@ -106,7 +124,6 @@ func tick(dt_days: float) -> void:
 			free = _demolish(p, dt_days, free)
 			p.status = "Tearing down" if p.workers > 0 else "Waiting for workers"
 			continue
-		var cost: Dictionary = COST[p.type]
 		var short := ""
 		var k: int = p.cursor
 		while k < cells.size() and free > 0:
@@ -114,6 +131,7 @@ func tick(dt_days: float) -> void:
 			k += 1
 			if _closed(p, i):
 				continue
+			var cost := cost_of(p.type, i)
 			var crew := mini(CREW, free)
 			var dp := minf(crew * dt_days / cost.days, 1.0 - t.progress[i])
 			for m in MATERIALS:
@@ -162,7 +180,7 @@ func _demolish(p: Dictionary, dt_days: float, free: int) -> int:
 		var crew := mini(CREW, free)
 		var dp := minf(crew * dt_days / DEMOLISH_DAYS[type], t.progress[i])
 		for m in MATERIALS:
-			estate.stock[m] += COST[type].get(m, 0.0) * dp * SALVAGE
+			estate.stock[m] += cost_of(type, i).get(m, 0.0) * dp * SALVAGE
 		var before: float = t.progress[i]
 		t.set_progress(i, before - dp)
 		if type in STRUCTURE_PLANS and before >= 1.0:

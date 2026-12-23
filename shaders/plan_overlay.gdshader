@@ -11,7 +11,10 @@ uniform sampler2D building_tex : filter_nearest, repeat_disable;  // building id
 uniform sampler2D btype_tex : filter_nearest, repeat_disable;  // building type + 1
 uniform sampler2D hover_tex : filter_nearest, repeat_disable;  // squares under the brush / piece cursor
 uniform sampler2D ground_type_tex : filter_nearest, repeat_disable;  // Territory.Ground per square
-uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // Territory.Deposit per square (1 = iron)
+uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // Territory.Deposit per square (1 = iron, 2 = clay)
+uniform sampler2D look_palette : filter_nearest, repeat_disable;  // wash colour per building look (Blueprints.LOOKS)
+uniform sampler2D fertility_tex : filter_nearest, repeat_disable;  // soil quality per square
+uniform bool show_fertility = false;
 uniform vec4 area_rect = vec4(-10.0, -10.0, -11.0, -11.0);  // area a workplace draws on (first and last square)
 uniform vec4 hover_color : source_color = vec4(0.3, 0.2, 0.1, 1.0);
 
@@ -36,7 +39,7 @@ float struct_edge(ivec2 c, vec2 f) {
 }
 
 int building_at(ivec2 c) {
-	if (c.x < 0 || c.y < 0 || c.x >= int(map_cells) || c.y >= int(map_cells) || plan_at(c) != 7) {
+	if (c.x < 0 || c.y < 0 || c.x >= int(map_cells) || c.y >= int(map_cells) || (plan_at(c) != 7 && plan_at(c) != 10)) {
 		return 0;
 	}
 	vec2 rg = texelFetch(building_tex, c, 0).rg;
@@ -53,23 +56,12 @@ float building_edge(ivec2 c, vec2 f, int b) {
 }
 
 bool wallish(int p) {
-	return p == 1 || p == 5 || p == 6;
+	return p == 1 || p == 5 || p == 6 || p == 9;
 }
 
-// Wash colour per building type (order of Territory.BUILDING_TYPES).
+// Wash colour per building look (Blueprints.LOOKS, sent as a one-row palette).
 vec3 building_color(int type) {
-	if (type == 1) { return vec3(0.62, 0.3, 0.24); }  // barracks
-	if (type == 2) { return vec3(0.55, 0.45, 0.3); }  // storehouse
-	if (type == 3) { return vec3(0.72, 0.55, 0.28); }  // workshop
-	if (type == 4) { return vec3(0.42, 0.38, 0.52); }  // hall
-	if (type == 5) { return vec3(0.4, 0.48, 0.62); }  // chapel
-	if (type == 6) { return vec3(0.5, 0.62, 0.3); }  // forager's hut
-	if (type == 7) { return vec3(0.42, 0.5, 0.25); }  // woodcutter's lodge
-	if (type == 8) { return vec3(0.55, 0.55, 0.55); }  // quarry
-	if (type == 9) { return vec3(0.35, 0.33, 0.35); }  // mine
-	if (type == 10) { return vec3(0.82, 0.7, 0.3); }  // granary
-	if (type == 11) { return vec3(0.62, 0.42, 0.24); }  // barn
-	return vec3(0.8, 0.6, 0.32);  // house
+	return texelFetch(look_palette, ivec2(clamp(type, 0, 63), 0), 0).rgb;
 }
 
 // A pasture's fence runs along every side that doesn't touch more pasture or a barn
@@ -144,11 +136,20 @@ void fragment() {
 	} else if (ground == 1) {
 		col = over(col, vec3(0.3, 0.5, 0.2), 0.2);
 	}
-	if (texelFetch(deposit_tex, c, 0).r > 0.001) {  // iron: rust-red wash with ore dots
+	int deposit = int(texelFetch(deposit_tex, c, 0).r * 255.0 + 0.5);
+	if (deposit == 1) {  // iron: rust-red wash with ore dots
 		vec3 iron = vec3(0.62, 0.25, 0.12);
 		col = over(col, iron, 0.4);
 		vec2 dot_pos = fract(cf * 2.0) - 0.5;
 		col = over(col, iron * 0.6, 1.0 - smoothstep(0.12, 0.12 + px * 3.0, length(dot_pos)));
+	} else if (deposit == 2) {  // clay: ochre wash with short dashes
+		vec3 clay = vec3(0.72, 0.5, 0.3);
+		col = over(col, clay, 0.3);
+		col = over(col, clay * 0.6, hatch(cf.y, 3.0, 0.03, px) * step(0.5, fract(cf.x * 1.5)) * 0.6);
+	}
+	if (show_fertility && plan_at(c) == 0 && ground != 1) {  // soil: brown = poor, green = rich
+		float fert = texelFetch(fertility_tex, c, 0).r;
+		col = over(col, mix(vec3(0.6, 0.42, 0.22), vec3(0.2, 0.55, 0.15), fert), 0.45);
 	}
 
 	if (struct_at(c) > 0) {
@@ -201,6 +202,19 @@ void fragment() {
 		col = over(col, tower_ink, mix(0.3, 0.8, built));
 		col = over(col, tower_ink, max(hatch(cf.x + cf.y, 3.0, 0.04, px), hatch(cf.x - cf.y, 3.0, 0.04, px)) * 0.7);
 		col = over(col, INK, ink_line(plan_edge(c, f, p), lw * 2.0, px));
+	} else if (p == 9) {  // palisade: brown wash with a row of stakes, outlined
+		vec3 wood_ink = vec3(0.4, 0.25, 0.1);
+		col = over(col, wood_ink, mix(0.15, 0.5, built));
+		vec2 stake = fract(cf * 2.0) - 0.5;
+		col = over(col, wood_ink * 0.7, (1.0 - smoothstep(0.2, 0.2 + px * 3.0, length(stake))) * mix(0.5, 1.0, built));
+		col = over(col, INK, ink_line(plan_edge(c, f, p), lw * 1.2, px));
+	} else if (p == 10) {  // zone: light wash in its colour, dashed outline
+		int b = building_at(c);
+		vec3 tint = building_color(int(texelFetch(btype_tex, c, 0).r * 255.0 + 0.5) - 1);
+		col = over(col, tint, mix(0.15, 0.35, built));
+		col = over(col, tint * 0.6, hatch(cf.x + cf.y, 1.5, 0.02, px) * 0.35);
+		float dash = step(0.45, fract((cf.x + cf.y) * 1.0));
+		col = over(col, tint * 0.5, ink_line(building_edge(c, f, b), lw * 1.4, px) * dash);
 	} else if (p == 7) {  // building: wash in its type's colour, ink outline of the whole building
 		int b = building_at(c);
 		vec3 tint = building_color(int(texelFetch(btype_tex, c, 0).r * 255.0 + 0.5) - 1);

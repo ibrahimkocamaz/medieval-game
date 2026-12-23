@@ -77,8 +77,8 @@ func _rebuild() -> void:
 	var towers := _tower_centres()
 	for i in t.plans.size():
 		var p := t.plans[i]
-		if t.progress[i] <= 0.0 or not p in Construction.STRUCTURE_PLANS:
-			continue
+		if t.progress[i] <= 0.0 or not p in Construction.STRUCTURE_PLANS or p == Territory.Plan.PALISADE:
+			continue  # palisades are drawn by PalisadeView
 		var c := t.cell_of(i)
 		if not t.is_built(i):
 			scaffolds.append(Transform3D(Basis(), Vector3(t.cell_center(c).x, t.lowest_corner(c), t.cell_center(c).z)))

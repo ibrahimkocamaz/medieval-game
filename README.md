@@ -42,6 +42,15 @@ map of where the game is heading. Each layer is designed in detail when we reach
 **Planning and building**
 - The camera folds smoothly from 3D into the top-down **planning table**, which has a paper
   filter, a grid and contour lines. Rock, forest and iron are marked on the map.
+- **Starting village:** a manor, a well, a few cottages and a field; no fixed population: people are born, age,
+  move in when the village is good to live in, and leave when it isn't. "New start" resets to it.
+- **Economy:** about 30 jobs and production chains (bread, ale, planks, charcoal and iron, tools, weapons, armour,
+  cloth and clothes, leather, bricks), seasons with an autumn harvest and winter firewood, needs and satisfaction,
+  tax and silver, merchants at a market square.
+- **People walk real paths:** walls and buildings block, gates and bridges let them through, roads are quicker;
+  goods are carried to the nearest store, so layout matters.
+- **Army:** paid spearmen, archers and men-at-arms plus a villager levy; equipment from the armoury; training on
+  training yards and archery ranges.
 - **Drawn:** walls and roads as a line that follows the mouse with one bend; fields as rectangles; brush size and undo.
 - **Ready-made pieces**, with a preview, rotation and red outlines where they don't fit:
   - Gates: postern, gate, large gate, gatehouse.
