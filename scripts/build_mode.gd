@@ -689,7 +689,7 @@ func _path_info(cells: Array[Vector2i]) -> String:
 
 func _shape_rect() -> Rect2i:
 	var end := mouse_cell()
-	if tool in [Tool.FIELD, Tool.PASTURE] and not _erasing() and not Input.is_key_pressed(KEY_SHIFT):
+	if tool in [Tool.FIELD, Tool.PASTURE, Tool.ZONE] and not _erasing() and not Input.is_key_pressed(KEY_SHIFT):
 		var lo := Vector2i(mini(_stroke_start.x, end.x), mini(_stroke_start.y, end.y))
 		var hi := Vector2i(maxi(_stroke_start.x, end.x), maxi(_stroke_start.y, end.y))
 		return Rect2i(lo, hi - lo + Vector2i.ONE)
