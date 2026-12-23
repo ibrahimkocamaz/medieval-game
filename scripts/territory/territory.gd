@@ -614,6 +614,11 @@ func _middle(cells: Array) -> Vector2i:
 	return (lo + hi) / 2
 
 
+## The side bits the planning table uses to leave a doorway open (1 N, 2 E, 4 S, 8 W).
+static func door_bits(side: Vector2i) -> int:
+	return {Vector2i.UP: 1, Vector2i.RIGHT: 2, Vector2i.DOWN: 4, Vector2i.LEFT: 8}.get(side, 0)
+
+
 ## The square in front of the manor's door.
 func manor_door() -> Vector2i:
 	return Vector2i(manor_rect.get_center().x, manor_rect.end.y)

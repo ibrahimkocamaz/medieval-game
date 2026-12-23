@@ -781,6 +781,7 @@ func _process(_delta: float) -> void:
 		return
 	site_text = ""
 	site_quality = -1.0
+	overlay.set_shader_parameter("hover_door", Vector3(-1, -1, 0))
 	# Soil quality shows on the planning table while planning fields and gardens.
 	overlay.set_shader_parameter("show_fertility", tool == Tool.FIELD or (tool == Tool.ZONE and current_blueprint() == "garden"))
 	overlay.set_shader_parameter("area_rect", Vector4(-10, -10, -11, -11))
@@ -814,7 +815,11 @@ func _process(_delta: float) -> void:
 			structure_view.show_ghost(cells, Blueprints.CATALOG[key].shape, Blueprints.flat_side(rotation), color)
 		elif tool == Tool.BUILDING:
 			_set_hover(cells)
-			structure_view.show_door_ghost(cells, key, rotation, color)  # where its door will be
+			structure_view.clear_ghost()
+			# Where its door will be: the preview's outline is left open there.
+			var door := territory.door_for(cells, key, rotation) if Blueprints.has_door(key) else {}
+			if not door.is_empty():
+				overlay.set_shader_parameter("hover_door", Vector3(door.door.x, door.door.y, Territory.door_bits(door.side)))
 		else:
 			_set_hover(cells)
 			structure_view.clear_ghost()

@@ -710,15 +710,9 @@ func describe_piece(id: int) -> PackedStringArray:
 		out.append("Built")
 	else:
 		out.append("Planned: %d%% built" % roundi(done * 100.0))
-	# The door.
-	if piece.get("kind", 0) == Territory.Plan.BUILDING:
-		var door := t.entrance_of(id)
-		if door.is_empty():
-			out.append("Door: blocked on every side, nobody can get in")
-		else:
-			var side: String = Blueprints.DIRECTIONS[[Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT].find(door.side)]
-			var reach := walk.to_store("goods", door.out) < WalkGrid.FAR
-			out.append("Door: on the %s side%s" % [side, "" if reach else " (but no way from it to the stores: cut off)"])
+	if piece.get("kind", 0) == Territory.Plan.BUILDING and id in walk.entrances and \
+			(walk.entrances[id].is_empty() or walk.to_store("goods", walk.entrances[id].out) >= WalkGrid.FAR):
+		out.append("Cut off: nobody can reach it")
 	if piece.has("homes"):
 		out.append("Homes for %d people" % piece.homes)
 	for kind in piece.get("storage", {}):

@@ -31,6 +31,7 @@ var ui_scale := 1.0  # extra interface size on top of scaling with the window (C
 # that draws the land reads exactly the same plans.
 var _images := {}
 var _textures := {}
+var _door_bytes := PackedByteArray()  # per square: which side of a building's door square is open
 
 @onready var rig = $CameraRig
 @onready var terrain_view = $TerrainView
@@ -68,6 +69,8 @@ func _ready() -> void:
 	_make_texture("ground_type_tex", territory.ground, Image.FORMAT_R8)
 	_make_texture("deposit_tex", territory.deposits, Image.FORMAT_R8)
 	_make_texture("fertility_tex", territory.fertility, Image.FORMAT_R8)
+	_door_bytes.resize(MAP_SIZE * MAP_SIZE)
+	_make_texture("door_tex", _door_bytes, Image.FORMAT_R8)
 	_textures["look_palette"] = _look_palette()
 
 	_setup_world()
@@ -98,9 +101,24 @@ func _ready() -> void:
 	construction.wall_sites_changed.connect(plan_markers.rebuild)
 	construction.project_finished.connect(func(order_name): ui.toast("%s is finished" % order_name))
 	economy.news.connect(func(text): ui.toast(text))
+	walk.rebuilt.connect(_update_doors)
+	_update_doors()
 	ui.setup(self)
 	if saving_enabled and not FileAccess.file_exists(SAVE_PATH):
 		save_game()
+
+
+## Where every building's door is (planned or built), for the planning table: its outline
+## is left open there. Buildings without a door (a well) and cut-off ones get none.
+func _update_doors() -> void:
+	_door_bytes.fill(0)
+	for id in walk.entrances:
+		var door: Dictionary = walk.entrances[id]
+		if door.is_empty() or door.side == Vector2i.ZERO or not Blueprints.has_door(territory.preset_of(id)):
+			continue
+		var i := territory.cell_index(door.door)
+		_door_bytes[i] |= Territory.door_bits(door.side)
+	_update_texture("door_tex", _door_bytes)
 
 
 ## The planning table's wash colour for every building look (Blueprints.LOOKS), one pixel each.

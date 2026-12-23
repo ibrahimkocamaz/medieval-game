@@ -7,7 +7,6 @@ const BuildingShader := preload("res://shaders/building.gdshader")
 const PropShader := preload("res://shaders/prop.gdshader")
 const InkShader := preload("res://shaders/paper_ink.gdshader")
 const TOWER_INK := Color(0.32, 0.12, 0.08)
-const DOOR_INK := Color(0.16, 0.1, 0.06)
 
 const WALL_HEIGHT := 5.0  # same as WallView
 const TOWER_HEIGHT := 8.5
@@ -88,11 +87,6 @@ func _rebuild() -> void:
 		if piece.plan == Territory.Plan.ZONE:
 			_zone_label(id, piece.cells)
 			continue  # the ground and props of zones: terrain shader and ZoneView
-		if piece.plan == Territory.Plan.BUILDING:
-			# Its door, in ink on the planning table, planned or built (Ibrahim: see where the door is).
-			var door := t.entrance_of(id)
-			if not door.is_empty():
-				_door_marker(door, DOOR_INK, self)
 		if piece.plan == Territory.Plan.TOWER:
 			# Towers are drawn in ink with their real shape on the planning table, even as plans.
 			_tower_ink(piece.cells, blueprint.get("shape", "round"), Blueprints.flat_side(record.rot), piece.built)
@@ -480,40 +474,6 @@ func show_ghost(cells: Array, shape: String, flat: Vector2i, color: Color) -> vo
 		fill.add_vertex(Vector3(outline[k].x, 0, outline[k].y))
 	_add_ink(fill.commit(), color, 0.35, 0.0, Vector3(centre.x, y, centre.y), _ghost)
 	_add_ink(_ring_mesh(outline, 0.25), color, 1.0, 0.0, Vector3(centre.x, y + 0.1, centre.y), _ghost)
-
-
-## While placing a building: where its door would be (drawn with the preview).
-func show_door_ghost(cells: Array, preset: String, rot: int, color: Color) -> void:
-	var key := "door %s %s %s %s" % [cells, preset, rot, color]
-	if key == _ghost_key:
-		return
-	clear_ghost()
-	_ghost_key = key
-	var door := territory.door_for(cells, preset, rot)
-	if not door.is_empty():
-		_door_marker(door, color.darkened(0.45), _ghost)
-
-
-## A door on the planning table: a dark bar across the doorway and an arrow pointing out.
-func _door_marker(door: Dictionary, color: Color, parent: Node) -> void:
-	var cs := Territory.CELL_SIZE
-	var side: Vector2i = door.side
-	var at := territory.cell_center(door.door)
-	var edge := Vector2(at.x, at.z) + Vector2(side) * (cs / 2.0)
-	var along := Vector2(-side.y, side.x)  # along the wall
-	var out := Vector2(side)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# The doorway: a bar 1.2 m wide across the wall line.
-	var bar := [edge - along * 0.6 - out * 0.18, edge + along * 0.6 - out * 0.18, edge + along * 0.6 + out * 0.18, edge - along * 0.6 + out * 0.18]
-	for k in [0, 1, 2, 0, 2, 3]:
-		st.add_vertex(Vector3(bar[k].x - edge.x, 0, bar[k].y - edge.y))
-	# The arrow just outside, pointing out of the door.
-	var tip := edge + out * 1.05
-	var base := edge + out * 0.35
-	for p in [base - along * 0.38, base + along * 0.38, tip]:
-		st.add_vertex(Vector3(p.x - edge.x, 0, p.y - edge.y))
-	_add_ink(st.commit(), color, 1.0, 0.0, Vector3(edge.x, at.y + 12.0, edge.y), parent)
 
 
 func clear_ghost() -> void:

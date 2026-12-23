@@ -9,7 +9,7 @@ extends RefCounted
 ##   "soldiers": full-time soldier places  "storage": {"food"/"goods"/"arms": amount}
 ##   "serves": {"faith"/"water"/"drink": people}, staffed by its "work" job if it has one
 ##   "cost": building cost per square instead of the usual (Construction)
-##   "door": side of the door at rotation 0 ("S" when not given)
+##   "door": side of the door at rotation 0 ("S" when not given; "none" = no door, e.g. a well)
 ## Zones (kind ZONE) are rectangles the lord drags out, like pastures; "per" = squares per place.
 
 ## Looks: planning-table wash colour, and in 3D: walls, roof, wall height, timber framing /
@@ -122,7 +122,8 @@ const CATALOG := {
 			"cost": {"days": 4.0, "stone": 5.0, "timber": 1.0}},
 	"barracks": {"name": "Barracks", "kind": Territory.Plan.BUILDING, "type": 1, "soldiers": 20, "rows": ["#######", "#######", "##.....", "##....."]},
 	# Town.
-	"well": {"name": "Well", "kind": Territory.Plan.BUILDING, "type": 25, "serves": {"water": 50}, "rows": ["#"], "cost": {"days": 2.0, "stone": 4.0}},
+	"well": {"name": "Well", "kind": Territory.Plan.BUILDING, "type": 25, "serves": {"water": 50}, "door": "none", "rows": ["#"],
+			"cost": {"days": 2.0, "stone": 4.0}},
 	"chapel": {"name": "Chapel", "kind": Territory.Plan.BUILDING, "type": 5, "work": {"job": "priest", "slots": 1}, "serves": {"faith": 60},
 			"rows": ["..###..", "#######", "..###..", "..###..", "..###..", "..###.."]},
 	"church": {"name": "Church", "kind": Territory.Plan.BUILDING, "type": 26, "work": {"job": "priest", "slots": 2}, "serves": {"faith": 220},
@@ -208,10 +209,14 @@ static func flat_side(rot: int) -> Vector2i:
 
 ## The side a piece's door faces after rotation.
 static func door_side(key: String, rot: int) -> Vector2i:
-	var d: Vector2i = DOOR_SIDES[CATALOG.get(key, {}).get("door", "S")]
+	var d: Vector2i = DOOR_SIDES.get(CATALOG.get(key, {}).get("door", "S"), Vector2i.DOWN)
 	for k in rot % 4:
 		d = Vector2i(-d.y, d.x)
 	return d
+
+
+static func has_door(key: String) -> bool:
+	return CATALOG.get(key, {}).get("door", "S") != "none"
 
 
 static func look(type: int) -> Dictionary:

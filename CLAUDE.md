@@ -29,8 +29,12 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   2 Palisade, 3 Road, 4 Gate, 5 Tower, 6 Building, 7 Field, 8 Pasture, 9 Zone, 0 Erase (also X), Delete = Demolish.
   Select: click a building -> details panel (left; Economy.describe_piece: size, built/planned %, door side,
   homes, storage, workers, recipe, site, carrying share, output now, herd, cost) with Rotate / Remove / Close.
-  DOORS are drawn on the planning table for every building, planned or built, and in the placement preview
-  (StructureView._door_marker / show_door_ghost; Territory.door_for works for unplaced pieces too).
+  DOORS on the planning table (Ibrahim: like the city gates, "simple diagonal line, that's it"; he rejected
+  arrows, a filled square and a floor-plan swing): the building outline is left open on the door square's edge
+  and one diagonal line (the open leaf) is drawn there - plan_overlay.gdshader door_swing(), door_tex (side
+  bits per square, main._update_doors from WalkGrid.entrances), hover_door for the placement preview
+  (Territory.door_for works for unplaced pieces). No door: Blueprints "door": "none" (the well).
+  The details panel does not mention the door (only "Cut off" when nobody can reach it).
 - Gates, towers and buildings are READY-MADE PIECES (Ibrahim: "keep them as set buildings", realistic sizes,
   no 6x6 gates), defined in scripts/territory/blueprints.gd. Pick one from the picker above the toolbar,
   R rotates, click places; pieces never overlap; Erase/Demolish always remove a whole piece.

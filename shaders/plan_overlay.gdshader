@@ -15,6 +15,8 @@ uniform sampler2D deposit_tex : filter_nearest, repeat_disable;  // Territory.De
 uniform sampler2D look_palette : filter_nearest, repeat_disable;  // wash colour per building look (Blueprints.LOOKS)
 uniform sampler2D fertility_tex : filter_nearest, repeat_disable;  // soil quality per square
 uniform bool show_fertility = false;
+uniform sampler2D door_tex : filter_nearest, repeat_disable;  // door side bits per square: 1 N, 2 E, 4 S, 8 W
+uniform vec3 hover_door = vec3(-1.0, -1.0, 0.0);  // the door of the building being placed: square x, y and side bits
 uniform vec4 area_rect = vec4(-10.0, -10.0, -11.0, -11.0);  // area a workplace draws on (first and last square)
 uniform vec4 hover_color : source_color = vec4(0.3, 0.2, 0.1, 1.0);
 
@@ -46,14 +48,25 @@ int building_at(ivec2 c) {
 	return int(rg.r * 255.0 + 0.5) + int(rg.g * 255.0 + 0.5) * 256;
 }
 
-float building_edge(ivec2 c, vec2 f, int b) {
+// Distance to the building's outline. Where its door is, the outline is left open,
+// like a doorway on an architect's plan (door = side bits: 1 north, 2 east, 4 south, 8 west).
+float building_edge_open(ivec2 c, vec2 f, int b, int door) {
 	float d = 10.0;
-	if (building_at(c + ivec2(-1, 0)) != b) { d = min(d, f.x); }
-	if (building_at(c + ivec2(1, 0)) != b) { d = min(d, 1.0 - f.x); }
-	if (building_at(c + ivec2(0, -1)) != b) { d = min(d, f.y); }
-	if (building_at(c + ivec2(0, 1)) != b) { d = min(d, 1.0 - f.y); }
+	if (building_at(c + ivec2(-1, 0)) != b && (door & 8) == 0) { d = min(d, f.x); }
+	if (building_at(c + ivec2(1, 0)) != b && (door & 2) == 0) { d = min(d, 1.0 - f.x); }
+	if (building_at(c + ivec2(0, -1)) != b && (door & 1) == 0) { d = min(d, f.y); }
+	if (building_at(c + ivec2(0, 1)) != b && (door & 4) == 0) { d = min(d, 1.0 - f.y); }
 	return d;
 }
+
+float building_edge(ivec2 c, vec2 f, int b) {
+	return building_edge_open(c, f, b, 0);
+}
+
+int door_at(ivec2 c) {
+	return int(texelFetch(door_tex, c, 0).r * 255.0 + 0.5);
+}
+
 
 bool wallish(int p) {
 	return p == 1 || p == 5 || p == 6 || p == 9;
@@ -101,6 +114,22 @@ float ink_line(float d, float width, float px) {
 
 float hatch(float v, float freq, float width, float px) {
 	return ink_line(abs(fract(v * freq + 0.5) - 0.5) / freq, width, px);
+}
+
+// A door: one simple diagonal line, the open door leaf, like the city gates' doors
+// (door = side bits; drawn in the door square, from one side of the opening inwards).
+float door_swing(vec2 f, int door, float width, float px) {
+	if (door == 0) { return 0.0; }
+	// Turn the square so the doorway is on its right edge (g.x = 1).
+	vec2 g = f;
+	if ((door & 8) != 0) { g = vec2(1.0 - f.x, f.y); }
+	else if ((door & 1) != 0) { g = vec2(1.0 - f.y, f.x); }
+	else if ((door & 4) != 0) { g = vec2(f.y, f.x); }
+	vec2 hinge = vec2(1.0, 0.1);
+	vec2 tip = hinge + vec2(-0.6, 0.6);
+	vec2 ab = tip - hinge;
+	float t = clamp(dot(g - hinge, ab) / dot(ab, ab), 0.0, 1.0);
+	return ink_line(length(g - hinge - ab * t), width, px);
 }
 
 void vertex() {
@@ -220,7 +249,8 @@ void fragment() {
 		vec3 tint = building_color(int(texelFetch(btype_tex, c, 0).r * 255.0 + 0.5) - 1);
 		col = over(col, tint, mix(0.25, 0.6, built));
 		col = over(col, tint * 0.6, hatch(cf.x - cf.y, 2.0, 0.03, px) * mix(0.5, 0.25, built));
-		col = over(col, INK, ink_line(building_edge(c, f, b), lw * 1.6, px));
+		col = over(col, INK, ink_line(building_edge_open(c, f, b, door_at(c)), lw * 1.6, px));
+		col = over(col, INK, door_swing(f, door_at(c), lw * 1.3, px));
 	}
 	if (p > 0 && marked_for_demolition(c)) {  // red cross over things to tear down
 		vec3 red = vec3(0.75, 0.1, 0.06);
@@ -244,11 +274,13 @@ void fragment() {
 	if (hovered(c)) {
 		col = over(col, hover_color.rgb, 0.35);
 		float e = 10.0;
-		if (!hovered(c + ivec2(-1, 0))) { e = min(e, f.x); }
-		if (!hovered(c + ivec2(1, 0))) { e = min(e, 1.0 - f.x); }
-		if (!hovered(c + ivec2(0, -1))) { e = min(e, f.y); }
-		if (!hovered(c + ivec2(0, 1))) { e = min(e, 1.0 - f.y); }
+		int door = (c == ivec2(hover_door.xy)) ? int(hover_door.z) : 0;  // the preview's doorway stays open too
+		if (!hovered(c + ivec2(-1, 0)) && (door & 8) == 0) { e = min(e, f.x); }
+		if (!hovered(c + ivec2(1, 0)) && (door & 2) == 0) { e = min(e, 1.0 - f.x); }
+		if (!hovered(c + ivec2(0, -1)) && (door & 1) == 0) { e = min(e, f.y); }
+		if (!hovered(c + ivec2(0, 1)) && (door & 4) == 0) { e = min(e, 1.0 - f.y); }
 		col = over(col, hover_color.rgb, ink_line(e, px * 1.6, px));
+		col = over(col, hover_color.rgb * 0.55, door_swing(f, door, px * 1.3, px));
 	}
 
 	ALBEDO = col.rgb;
