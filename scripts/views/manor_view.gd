@@ -6,7 +6,7 @@ extends Node3D
 const PropShader := preload("res://shaders/prop.gdshader")
 const WallShader := preload("res://shaders/wall.gdshader")
 const TOWER_RADIUS := 2.2
-const TOWER_HEIGHT := 16.0  # above the keep's roof
+const TOWER_HEIGHT := 13.0  # above the keep's roof
 
 
 func build(t: Territory) -> void:

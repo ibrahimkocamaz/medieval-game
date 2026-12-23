@@ -598,7 +598,7 @@ func _barn_spot(r: Rect2i, key: String) -> Array[Vector2i]:
 			var cells := Blueprints.cells(key, rot)
 			for k in cells.size():
 				cells[k] += origin
-			if territory.can_place(cells, Territory.Plan.BUILDING):
+			if territory.can_place(cells, Territory.Plan.BUILDING, false):  # a barn, inside its pasture
 				return cells
 	return []
 

@@ -1,5 +1,8 @@
 # Credits
 
+For now (25 Dec 2026) the game uses its own simple shapes; only the water shader below is in use.
+The 3D model packs listed here were moved out of the project (see CLAUDE.md, "Look: VANILLA").
+
 ## 3D models
 - **Medieval Village MegaKit (Standard)** by Quaternius - https://quaternius.com/packs/medievalvillagemegakit.html
   License: CC0 1.0 Universal (public domain). Files: `assets/quaternius_village/` (see LICENSE.txt there).

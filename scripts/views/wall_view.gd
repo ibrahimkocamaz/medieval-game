@@ -9,10 +9,10 @@ extends Node3D
 ## scaffolding; once finished, StructureView draws their real shape.
 
 const WallShader := preload("res://shaders/wall.gdshader")
-const WALL_HEIGHT := 9.0  # (Ibrahim 25 Dec: walls were tiny next to the village kit's houses, 9-10 m to the ridge)
-const PARAPET_HEIGHT := 1.3
+const WALL_HEIGHT := 6.5  # a little above the houses' ridges (5-6 m)
+const PARAPET_HEIGHT := 1.2
 const PARAPET_THICKNESS := 0.5
-const MERLON := Vector3(1.1, 1.1, 0.6)  # along the edge, height, thickness
+const MERLON := Vector3(1.0, 1.0, 0.55)  # along the edge, height, thickness
 const SCAFFOLD_COLOR := Color(0.55, 0.42, 0.27)
 const REBUILD_INTERVAL := 0.25  # seconds between reshaping walls that are being built
 const EDGES := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]  # N, E, S, W

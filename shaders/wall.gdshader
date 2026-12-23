@@ -17,7 +17,7 @@ void vertex() {
 
 // The stone of the village kit (Quaternius, assets/quaternius_village), projected from the
 // three axes so any shape of wall, tower or gate gets it without UVs. Set by main.gd.
-uniform sampler2D stone_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D stone_albedo : source_color, filter_linear_mipmap, repeat_enable, hint_default_transparent;
 uniform sampler2D stone_rough : filter_linear_mipmap, repeat_enable;
 uniform bool has_texture = true;  // the kit stone (main.gd sets the textures); false = the old drawn stones
 const float TILE = 2.0;  // metres of wall per repeat of the texture, as on the kit's 2 m wall pieces
@@ -31,7 +31,7 @@ vec4 triplanar(sampler2D tex, vec3 p, vec3 n) {
 void fragment() {
 	vec3 c;
 	float rough = 0.9;
-	if (has_texture) {
+	if (has_texture && texture(stone_albedo, vec2(0.5)).a > 0.5) {  // no kit texture set: the drawn stones
 		c = triplanar(stone_albedo, wpos, wnormal).rgb;
 		rough = triplanar(stone_rough, wpos, wnormal).r;
 	} else {

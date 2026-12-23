@@ -630,12 +630,13 @@ func fertility_at(i: int) -> float:
 
 
 ## True if every square of a piece can be planned there and no other piece is in the way.
-func can_place(cells: Array[Vector2i], plan: int) -> bool:
-	return place_problem(cells, plan) == ""
+## needs_road = false for a pasture's barn (it stands in its pasture, not on a street).
+func can_place(cells: Array[Vector2i], plan: int, needs_road := true) -> bool:
+	return place_problem(cells, plan, needs_road) == ""
 
 
 ## Why a piece can't go on these squares (see why_not; "occupied" for another piece), or "".
-func place_problem(cells: Array[Vector2i], plan: int) -> String:
+func place_problem(cells: Array[Vector2i], plan: int, needs_road := true) -> String:
 	for c in cells:
 		var reason := why_not(c, plan)
 		if reason == "same":
@@ -644,7 +645,7 @@ func place_problem(cells: Array[Vector2i], plan: int) -> String:
 			reason = "occupied"
 		if reason != "":
 			return reason
-	if plan == Plan.BUILDING and not touches_road(cells):
+	if plan == Plan.BUILDING and needs_road and not touches_road(cells):
 		return "road"
 	return ""
 

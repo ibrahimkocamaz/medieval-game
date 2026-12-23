@@ -117,94 +117,19 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - Interface scales with the window (stretch canvas_items/expand, base 1920x1080, window starts maximized).
   Ctrl/Cmd + = / - changes UI size (user://settings.cfg). Ibrahim: 1280 base too big, fixed pixels too small.
 
-## Visual overhaul (started 24 Dec 2026, Ibrahim: "complete visual overhaul", free assets)
-- Free CC0 packs only so far; credits in CREDITS.md. One style: Quaternius.
-- Buildings: Quaternius Medieval Village MegaKit (Standard, free) in assets/quaternius_village (glTF + textures).
-  Its pieces are made for a 2 m grid (walls 2.0 m wide, 3 m storeys, roofs named in metres) = our squares.
-  scripts/views/village_kit.gd (VillageKit.build) builds every building from pieces: a wall per outline square
-  (door piece + Door_1_Round leaf on the door square, Window_Wide_Round1 in window walls), corner posts,
-  1 storey (2 when the look's height >= 4.5), kit roof Roof_RoundTiles_WxL nearest to the footprint (stretched).
-  Look -> walls: stone = uneven brick, timber = plaster, else brick below / plaster above. The well keeps its own model.
-  Kit models STAY VISIBLE on the planning table (Ibrahim liked the roofs showing there; hiding them was rejected).
-- Castle walls, towers and gates take the kit's uneven-brick stone (wall.gdshader, triplanar; main._stone_from_kit).
-  The manor is built from kit pieces (2 storeys stone) with a round tower and the kit's tower roof (ManorView).
-- TREES ARE OUR OWN LOW-POLY SHAPES (Ibrahim, 25 Dec: "if we can't use all trees at once, use the low poly trees";
-  kit trees near + simple far was rejected). ForestView keeps chunked MultiMeshes (16 squares) and a KIT_TREES switch
-  (false) for the Stylized Nature MegaKit trees (assets/quaternius_nature); ore rocks use the kit's Rock_Medium_1.
-  KitMesh.load_mesh + kit_prop.gdshader (textures + seasons/snow/paper) draw kit models in MultiMeshes.
-  ALL kit textures must be imported VRAM compressed + mipmaps + size limit 1024 (they came lossless without
-  mipmaps = huge GPU cost, Ibrahim saw the FPS drop); set this in the .png.import files of any new pack.
-- Animals: Quaternius Farm Animals (assets/quaternius_animals, FBX: Sheep, Cow, Pig, Horse) as animated scenes per
-  animal in PastureView (scale to real size in MODELS; cattle walk, sheep/pigs only have Idle; loops set in code).
-- Building footings on slopes use the kit stone (VillageKit._stone).
-- PEOPLE (assets/quaternius_people, PeopleKit): free Quaternius outfits (peasant for villagers/levy, hooded ranger
-  for soldiers) have no heads; PeopleKit cuts the head (+ forearms/hands for men; women's outfit has gloved hands)
-  out of the free "Superhero" base body by bone weights, adds eyes, eyebrows, hair (tinted, kit hair is grey) and
-  beards, and MERGES everything into ONE skinned mesh on the outfit's skin (cached per outfit/sex/hair/beard, LODs
-  generated, unused vertices dropped). Universal Animation Library drives all (same 65-bone rig; Godot import drops
-  "_Loop" from names: Walk, Idle). VillagerView: one character per figure, animation by state/job (WORK_ANIM),
-  advanced manually: every frame within ANIM_NEAR, every 3rd frame farther; shadows only within SHADOWS_NEAR;
-  hidden beyond PEOPLE_VISIBLE. Props (logs, sacks, spears, bows) still simple MultiMeshes.
-  Cost (test, retina full window): ~11 people = no visible cost; 260 on screen = ~24 FPS (from ~33).
-- LOW-POLY PACKS (25 Dec, Ibrahim: "maybe we need more low res libraries"):
-  - Low Poly Medieval Village (assets/lowpoly_village, flat colours, NOT IN GIT: licence forbids redistributing raw
-    files and the repo is public; .gitignore). Used for: TREES (ForestView uses its Tree_Oak/Birch/Oak_Large/Pine/
-    Pine_Tall when present, tinted darker LOWPOLY_TINT, pines evergreen; ~6 ms more than our shapes at a high view,
-    our shapes stay the fallback), CROPS (FieldView: Crop_Wheat tile per finished field square, sown spring, grows
-    and ripens green->gold in summer, cut square by square in autumn, bare in winter; no shadows - they cost ~20 FPS),
-    ZONE PROPS (ZoneView: armour stands + weapon rack, archery targets, market stalls, woodpiles/crates/barrels/sacks,
-    cabbage/pumpkin beds + scarecrow).
-  - Avramania Props, Tools & Fencing (CC0, assets/avramania_props): tools in hands (PeopleKit.give_tool on hand_r,
-    rotation -70 x; VillagerView.TOOLS: axe woodcutters, hammer builders/quarrymen/miners/smiths/carpenters, shovel
-    farmers/gardeners/foresters).
-  - RG Poly Small Props (assets/rgpoly_props, NOT IN GIT): unpacked, unused (about 5x scale).
-  - Village NPC Kit Lite: same Quaternius parts we already use; not used.
-  - kit_prop shader split: kit_prop.gdshader (cut-out leaves) / kit_prop_solid.gdshader (no cut-out, for flat models),
-    shared kit_prop.gdshaderinc. KitMesh picks cut-out only for textured alpha-scissor materials; material metas
-    "source" (model material name) and "tint" (own colour).
-- WATER: SphereX Stylized Water (MIT, addons/spherex_water; Ibrahim downloaded it 25 Dec): shaders/water_kit.gdshader
-  = their water_core with PAPER defined (our addition: flat waves and pale paper with ink ripples when paper_mix = 1),
-  "valley" preset (muted colours, shore foam). TerrainView._water_mesh: one quad per square over water + 1 square
-  margin, world space, at water_level (their waves are computed in world space). Old flat-plane water.gdshader is the
-  fallback. Cost: small (51-55 FPS over the river in the test).
-- WALKING LOOKS (Ibrahim 25 Dec: "walk animations are funny, animals float"): measured with foot-bone tracking.
-  Villagers: Walk clip is made for 0.975 m/s (feet planted); they walked 3 m/s -> now WALK_SPEED 1.3 (x road/field
-  cost factor) and the clip plays at pace / 0.975 (VillagerView). Animals: the pack's sheep/pigs have no walk and
-  the cow's walk holds its legs still for half the loop, so PastureView walks them itself (_walk_legs): hip swing
-  SWING, knee lift KNEE on the forward swing, four-beat order, rhythm from leg length and PACE; idle when grazing.
-  Planted-foot slide now ~0.08 m/s (animals), ~0.24 (villagers, turns/stops), was 0.3-2 m/s.
-  The animal walk starts from the IDLE's first frame (their rest pose has twisted, flat hooves), front knees bend
-  back and hind hocks forward, and the hooves' own FOOT bones (children of the root, not of the legs) are moved
-  to the leg tips each frame (else the hoof stays behind and the mesh stretches). Ibrahim: the first version was
-  "creepy as hell" - check gait strips (8 frames side view) before showing animal motion.
-- VILLAGER TURNING (Ibrahim: "turning left and right after a couple of steps"): grid paths zig-zag (straight,
-  diagonal, straight) and the figure snapped to face each square. VillagerView._straighten takes out the
-  staircase (straight lines over walkable squares no harder to cross, so roads are kept) and the heading turns
-  smoothly (lerp_angle) toward where the feet go, and is kept when they stop. Measured: left-right reversals per
-  10 s of walking 12.2 -> 0.3, snaps 307 -> 7.
-- FOOD BALANCE (Ibrahim 25 Dec: "so many people for a tiny farm", "almost all my people farm"): a farmer now works
-  20 field squares (FIELD_SQUARES_PER_FARMER, was 8) and makes 8 grain/day (was 3); other food jobs doubled
-  (gardener 5, forager 3.5, fisher 4.5, hunter 2.5 meat). Start jobs: 4 farmers (was 8). Measured: 4 farmers ->
-  30 food/day for 19 people; 2 years untouched -> grows to 28 (all homes), food never runs out (low ~250 in the
-  first spring). One farmer feeds ~7 people.
-- START AT WORK (Ibrahim: people shouldn't all walk out from the keep when the game loads): the first people made
-  (start or load) are placed where they would go first and begin there (VillagerView._start_at_work).
-- HOMES, ROADS, MARKET (Ibrahim 25 Dec):
-  - Every person belongs to a house: Economy.house_people fills houses nearest the manor first (residents[id],
-    homeless); the details panel shows "Lives here: N of M". VillagerView figures get a house (p.house) with
-    room for them and go home to its door.
-  - BUILDINGS MUST TOUCH A ROAD (or a gate): Territory.touches_road in place_problem ("road" ->
-    "Buildings must touch a road: draw a road to it first"). The starting village's buildings sit against roads.
-  - Starting village has a small market square (8x7) on the west road. Free villagers (_carrier) carry a far
-    workplace's goods 25% of the time, else mostly go to the market and talk (state "chat", Idle_Talking clip,
-    15-40 s, facing the middle), or rest at their own house.
-- VOXEL LOOK and CASTLE WALL KIT BRICK both tried and rejected (Ibrahim 25 Dec: "i liked our bricks better"); both
-  reverted, their local copies removed.
-- WALL SCALE (Ibrahim: "our walls are tiny compared to the village" - two-storey kit houses reach 9-10 m): walls
-  9 m (WallView/StructureView WALL_HEIGHT, was 5), towers 14 m (was 8.5), gatehouses rise 4.5 m above the walls,
-  merlons 1.1 x 1.1 x 0.6, parapet 1.3, gate openings 5 m (3.5 m for posterns), the keep's tower 16 m.
-- Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
-- Still procedural: palisade, bridges, zones.
+## Look: VANILLA (Ibrahim 25 Dec: "remove every asset, use vanilla and focus on building features")
+- ALL asset packs were moved OUT of the project to ~/GodotProjects/medieval-world-assets-backup (assets/: Quaternius
+  village/nature/animals/people, Low Poly Medieval Village, Avramania props, RG Poly props). They are in git history
+  up to commit d35d7d6 (except the not-in-git packs, whose zips are in ~/Downloads). Every view falls back to our own
+  simple shapes (procedural buildings, trees, animals, figures, zone props; no crops on fields; wall shader's drawn
+  stones when no stone texture is set). The code that uses the packs (VillageKit, PeopleKit, KitMesh, FieldView,
+  LOWPOLY/KIT branches) stays, so putting a folder back brings that look back.
+- KEPT: the SphereX stylized water (MIT, addons/spherex_water, shaders/water_kit.gdshader; Ibrahim: "just keep water").
+- Wall scale for the vanilla houses (3 m eaves, 5-6 m ridges): walls 6.5 m, towers 10.5 m, gatehouses +3.5 m, merlons
+  1.0 x 1.0 x 0.55, parapet 1.2, gate openings 4.2 m (3 m posterns), keep tower 13 m.
+- Rejected looks, don't retry without asking: voxel pack, Castle Wall Kit brick, kit trees everywhere.
+- Earlier notes on how each pack was wired (for when they come back) are in git history of this file.
+- Pasture barns are exempt from the "buildings must touch a road" rule (Territory.can_place(..., needs_road = false)).
 
 ## Architecture
 - scripts/territory/territory.gd: land + plans + build progress + orders + placed pieces. The ONLY world data.
