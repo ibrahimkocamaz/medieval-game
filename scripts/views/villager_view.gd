@@ -11,6 +11,8 @@ extends Node3D
 ## and after some work they carry what they made to the nearest store; unassigned
 ## villagers carry goods from far workplaces (the carriers of Economy).
 ## The figures show the work; the goods themselves are counted by Economy.
+## People are animated characters from Quaternius' free packs (PeopleKit): villagers in
+## peasant clothes, soldiers in hooded ranger gear; without the packs, simple figures.
 
 const PropShader := preload("res://shaders/prop.gdshader")
 const MAX_FIGURES := 300
@@ -18,6 +20,15 @@ const MAX_STROLLERS := 25  # unassigned villagers shown
 const WALK_SPEED := 3.0  # metres per second at 1x speed, on open ground
 const PATHS_PER_FRAME := 12  # path searches allowed each frame; the others wait their turn
 const STROLL := "stroll"  # "job" of unassigned villagers
+## The animation a person plays at work, by job (others: WORK_ANIM_DEFAULT).
+const WORK_ANIM := {"woodcutter": "Sword_Attack", "quarryman": "Sword_Attack", "miner": "Sword_Attack",
+		"farmer": "Fixing_Kneeling", "gardener": "Fixing_Kneeling", "builder": "Fixing_Kneeling", "forester": "Fixing_Kneeling",
+		"fisher": "Idle", "herder": "Idle", "priest": "Idle", "innkeeper": "Idle"}
+const WORK_ANIM_DEFAULT := "PickUp_Table"
+const PEOPLE_VISIBLE := 220.0  # metres: farther people are not drawn (tiny anyway)
+const ANIM_NEAR := 45.0  # metres: nearer people animate every frame, farther ones every ANIM_FAR_EVERY frames
+const ANIM_FAR_EVERY := 3
+const SHADOWS_NEAR := 60.0  # metres: only people this near the camera cast shadows
 
 var territory: Territory
 var economy: Economy
@@ -29,6 +40,9 @@ var _waiting: Array[Dictionary] = []  # people who need a path
 var _meshes := {}  # name -> MultiMeshInstance3D
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.0
+var _kit := false  # animated characters (PeopleKit) instead of simple figures
+var _frame := 0
+var _camera_pos := Vector3.ZERO
 
 
 func setup(t: Territory, eco: Economy, e: Estate, c: Construction) -> void:
@@ -38,6 +52,7 @@ func setup(t: Territory, eco: Economy, e: Estate, c: Construction) -> void:
 	construction = c
 	walk = eco.walk
 	_rng.seed = 7
+	_kit = PeopleKit.available()
 	_mesh("villager", _person_mesh(Color.WHITE, true, "hat"))
 	_mesh("soldier", _person_mesh(Color(0.6, 0.12, 0.1), false, "helmet"))
 	_mesh("armoured", _person_mesh(Color(0.55, 0.56, 0.6), false, "helmet"))
@@ -102,6 +117,8 @@ func _sync() -> void:
 			for k in range(_people.size() - 1, -1, -1):
 				if _people[k].job == job:
 					_waiting.erase(_people[k])
+					if _people[k].has("node"):
+						_people[k].node.queue_free()
 					_people.remove_at(k)
 					break
 			n -= 1
@@ -115,7 +132,30 @@ func _new_person(job: String) -> Dictionary:
 	var p := {"job": job, "cell": home, "pos": _world(home) + _jitter(0.6), "home": home, "path": [], "step": 0,
 			"goal": home, "state": "idle", "timer": _rng.randf_range(0.0, 2.0), "load": "", "trips": 0,
 			"seed": _rng.randf() * 100.0, "place": _pick_place(job), "offset": Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5))}
+	if _kit:
+		var soldier := Catalog.SOLDIERS.has(job) or job == "levy"
+		var female := _rng.randf() < (0.2 if soldier else 0.5)
+		var node := PeopleKit.make("ranger" if soldier and job != "levy" else "peasant", female, _rng)
+		for mi in node.find_children("*", "MeshInstance3D", true, false):
+			mi.visibility_range_end = PEOPLE_VISIBLE
+		# Animations are advanced by _draw_character (often near the camera, less far away).
+		node.get_meta("anim").callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		add_child(node)
+		p["node"] = node
+		p["anim_time"] = 0.0
 	return p
+
+
+## The animation for what this person is doing now.
+func _anim_for(p: Dictionary) -> String:
+	match p.state:
+		"walk":
+			return "Walk"
+		"work":
+			return WORK_ANIM.get(p.job, WORK_ANIM_DEFAULT)
+		"drill":
+			return "Sword_Attack"
+	return "Sword_Idle" if Catalog.SOLDIERS.has(p.job) else "Idle"
 
 
 ## A workplace of this job, chosen in proportion to the workers it has.
@@ -340,6 +380,9 @@ func _process(delta: float) -> void:
 # --- Drawing -----------------------------------------------------------------------
 
 func _draw() -> void:
+	_frame += 1
+	var cam := get_viewport().get_camera_3d()
+	_camera_pos = cam.global_position if cam else Vector3.ZERO
 	var lists := {}
 	for key in _meshes:
 		lists[key] = []
@@ -350,6 +393,9 @@ func _draw() -> void:
 			if to.length() > 0.05:
 				facing = Basis(Vector3.UP, atan2(-to.x, -to.z))
 		var pos: Vector3 = p.pos
+		if p.has("node"):
+			_draw_character(p, facing, pos, lists)
+			continue
 		var b := facing
 		if p.state == "work" or p.state == "drill":
 			var swing := 0.5 + 0.5 * sin(_clock * 7.0 + p.seed)  # hoeing, chopping, hammering, thrusting
@@ -372,6 +418,38 @@ func _draw() -> void:
 			lists[p.load].append(Transform3D(facing, pos + facing * Vector3(0.0, 1.05, -0.35)))
 	for key in _meshes:
 		_fill(_meshes[key].multimesh, lists[key])
+
+
+## An animated character: placed, turned (the models face +z) and playing its animation;
+## soldiers' weapons and carried loads are still drawn as props.
+func _draw_character(p: Dictionary, facing: Basis, pos: Vector3, lists: Dictionary) -> void:
+	p.node.transform = Transform3D(facing * Basis(Vector3.UP, PI), pos)
+	var anim: AnimationPlayer = p.node.get_meta("anim")
+	var want := _anim_for(p)
+	if anim.current_animation != want:
+		anim.play(want, 0.25)
+	# Advance the animation by game time; far from the camera only every few frames.
+	p.anim_time += get_process_delta_time() * estate.speed()
+	var dist2 := pos.distance_squared_to(_camera_pos)
+	var shadow := dist2 < SHADOWS_NEAR * SHADOWS_NEAR
+	if p.get("shadow", true) != shadow:
+		p.shadow = shadow
+		for mi in p.node.find_children("*", "MeshInstance3D", true, false):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var near := dist2 < ANIM_NEAR * ANIM_NEAR
+	if p.anim_time > 0.0 and (near or (_frame + int(p.seed)) % ANIM_FAR_EVERY == 0) and pos.distance_squared_to(_camera_pos) < PEOPLE_VISIBLE * PEOPLE_VISIBLE:
+		anim.advance(p.anim_time)
+		p.anim_time = 0.0
+	if p.job == "archer":
+		lists.bow.append(Transform3D(facing, pos + facing * Vector3(0.3, 1.0, 0.1)))
+	elif Catalog.SOLDIERS.has(p.job):
+		lists.spear.append(Transform3D(facing, pos + facing * Vector3(0.3, 1.2, 0.0)))
+	if p.load == "log":
+		lists.log.append(Transform3D(facing * Basis(Vector3.FORWARD, PI / 2.0), pos + facing * Vector3(0.0, 1.55, 0.05)))
+	elif p.load == "sack":
+		lists.sack.append(Transform3D(facing, pos + facing * Vector3(0.0, 1.65, 0.1)))
+	elif p.load != "":
+		lists[p.load].append(Transform3D(facing, pos + facing * Vector3(0.0, 1.05, -0.35)))
 
 
 func _fill(mm: MultiMesh, transforms: Array) -> void:

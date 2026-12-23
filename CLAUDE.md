@@ -136,9 +136,17 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - Animals: Quaternius Farm Animals (assets/quaternius_animals, FBX: Sheep, Cow, Pig, Horse) as animated scenes per
   animal in PastureView (scale to real size in MODELS; cattle walk, sheep/pigs only have Idle; loops set in code).
 - Building footings on slopes use the kit stone (VillageKit._stone).
-- Still procedural: palisade, bridges, zones, people.
-  People: the downloaded "Modular Character Outfits - Fantasy" has no heads and no animations; it needs Quaternius
-  Universal Base Characters (heads/bodies) + Universal Animation Library (Standard, free).
+- PEOPLE (assets/quaternius_people, PeopleKit): free Quaternius outfits (peasant for villagers/levy, hooded ranger
+  for soldiers) have no heads; PeopleKit cuts the head (+ forearms/hands for men; women's outfit has gloved hands)
+  out of the free "Superhero" base body by bone weights, adds eyes, eyebrows, hair (tinted, kit hair is grey) and
+  beards, and MERGES everything into ONE skinned mesh on the outfit's skin (cached per outfit/sex/hair/beard, LODs
+  generated, unused vertices dropped). Universal Animation Library drives all (same 65-bone rig; Godot import drops
+  "_Loop" from names: Walk, Idle). VillagerView: one character per figure, animation by state/job (WORK_ANIM),
+  advanced manually: every frame within ANIM_NEAR, every 3rd frame farther; shadows only within SHADOWS_NEAR;
+  hidden beyond PEOPLE_VISIBLE. Props (logs, sacks, spears, bows) still simple MultiMeshes.
+  Cost (test, retina full window): ~11 people = no visible cost; 260 on screen = ~24 FPS (from ~33).
+- Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
+- Still procedural: palisade, bridges, zones.
 
 ## Architecture
 - scripts/territory/territory.gd: land + plans + build progress + orders + placed pieces. The ONLY world data.
