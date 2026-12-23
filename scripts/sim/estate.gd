@@ -16,10 +16,11 @@ const TAX_NAMES := ["None", "Low", "Normal", "High"]
 const TAX_PER_ADULT := [0.0, 0.05, 0.1, 0.2]  # silver per adult per day
 const DRILL_NAMES := ["Guard", "Half", "Drill"]  # share of a soldier's day spent drilling: 0, 0.5, 1
 
-## The small starting village (Ibrahim: minimum villagers, a couple of houses, a small farm).
-const START_PEOPLE := {"children": 6.0, "adults": 11.0, "elders": 2.0}
-const START_JOBS := {"farmer": 4, "spearman": 2}
-const START_STOCK := {"grain": 450.0, "produce": 120.0, "meat": 40.0, "timber": 120.0, "planks": 30.0,
+## The starting village (Ibrahim 25 Dec: start with 50 people).
+const START_PEOPLE := {"children": 16.0, "adults": 29.0, "elders": 5.0}
+const START_JOBS := {"farmer": 8, "spearman": 2}
+## Food to last the first spring (crops come in at the autumn harvest).
+const START_STOCK := {"grain": 1100.0, "produce": 250.0, "meat": 80.0, "timber": 120.0, "planks": 30.0,
 		"stone": 60.0, "iron": 10.0, "tools": 14.0, "clothes": 12.0, "spears": 2.0, "shields": 2.0}
 const START_SILVER := 60.0
 

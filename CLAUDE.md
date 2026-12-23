@@ -65,8 +65,9 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     settlement already, walled, with a small castle"): small castle = the manor as keep inside a curtain wall with
     4 round towers and a gatehouse into the town; the walled town south of it (shares the castle's south wall),
     round corner towers, gatehouse on the old road (south, off the map), west gate to the road to the field;
-    inside 3 cottages + house, well, granary; outside the west gate one 10x8 field. 19 people (6 children,
-    11 adults, 2 elders), Estate.START_*. Save version 5 (old versions copied to user://territory_old_v<N>.json).
+    inside 3 cottages + 4 houses (64 homes), 2 wells, granary; outside the west gate one 16x10 field (8 farmers).
+    50 people (16 children, 29 adults, 5 elders; Ibrahim 25 Dec "start with 50 people"), Estate.START_*; start food
+    1430 to last the first spring. Untouched, it grows to 64 by year 2 and needs more fields/tools by year 3. Save version 5 (old versions copied to user://territory_old_v<N>.json).
   - GATES: the opening is the full width of the gate's squares (Ibrahim: a postern must be at least one square);
     the stone pillars stand just outside, in the wall ends (StructureView._build_gate).
     No fixed population: births, ageing (children 3 game years, adults 14, elders 4), deaths, families of 4 move in

@@ -162,8 +162,9 @@ static func add_deposits(t: Territory) -> void:
 ## - the town south of it, walled in stone, joined to the castle, round towers at the
 ##   corners, a gatehouse where the old road leaves (south, off the map) and a gate in the
 ##   west wall onto the road to the fields,
-## - inside: three cottages and a house along the road, a well, a granary by the west gate,
-## - outside the west gate: one ploughed field.
+## - inside: houses and cottages along the road (64 homes, for the 50 people of Estate.START_PEOPLE
+##   with room to grow), two wells, a granary by the west gate,
+## - outside the west gate: one ploughed field for 8 farmers.
 ## All of it is real, built pieces: it can be demolished, extended and defended.
 static func add_village(t: Territory) -> void:
 	var door := t.manor_door()
@@ -192,10 +193,18 @@ static func add_village(t: Territory) -> void:
 	_place(t, "cottage", 3, door + Vector2i(-4, 11))
 	_place(t, "cottage", 1, door + Vector2i(2, 7))  # door facing the road (west)
 	_place(t, "house", 1, door + Vector2i(2, 11))
+	# South of the crossroads, along the road to the town gate.
+	_place(t, "house", 3, door + Vector2i(-5, 26))  # doors facing the road (east)
+	_place(t, "cottage", 3, door + Vector2i(-4, 30))
+	_place(t, "house", 1, door + Vector2i(2, 26))  # doors facing the road (west)
+	_place(t, "house", 1, door + Vector2i(2, 30))
+	_place(t, "well", 0, door + Vector2i(2, 34))
 	_place(t, "granary", 0, Vector2i(town.position.x + 2, door.y + 18))
+	var field_rect := Rect2i(door.x - 39, door.y + 25, 16, 10)  # 160 squares: 8 farmers
+	_clear(t, field_rect)
 	var field: Array[Vector2i] = []
-	for y in range(door.y + 25, door.y + 33):
-		for x in range(door.x - 33, door.x - 23):
+	for y in range(field_rect.position.y, field_rect.end.y):
+		for x in range(field_rect.position.x, field_rect.end.x):
 			field.append(Vector2i(x, y))
 	_build(t, field, Territory.Plan.FIELD)
 
