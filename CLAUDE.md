@@ -198,13 +198,6 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - Starting village has a small market square (8x7) on the west road. Free villagers (_carrier) carry a far
     workplace's goods 25% of the time, else mostly go to the market and talk (state "chat", Idle_Talking clip,
     15-40 s, facing the middle), or rest at their own house.
-- VOXEL LOOK TRIED AND REJECTED (Ibrahim 25 Dec: "naah that did not work well"; commit reverted).
-- CASTLE WALL KIT (Loafbrr, LoafbrrAssets/ at the project root, NOT in git: no licence; its .tscn/.tres paths were
-  rewritten from res://Assets/LoafbrrAssets to res://LoafbrrAssets and stale uids removed). Its pieces are flat
-  6 x 6 m faces on a 6 m grid, which would break our 2 m walls and smooth joins, so only its BRICK is used: walls,
-  towers and gates (wall.gdshader, triplanar) take its BrickWall albedo + MRAO roughness (green channel) via
-  main._stone_from_kit; global shader params stone_tile (6 m), stone_rough_mask, stone_tint (slightly warmer).
-  Without the kit: the Quaternius uneven brick as before.
 - Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
 - Still procedural: palisade, bridges, zones.
 

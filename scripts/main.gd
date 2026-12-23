@@ -130,16 +130,6 @@ func _update_doors() -> void:
 ## the wall shader gets these textures).
 func _stone_from_kit() -> void:
 	var shader: Shader = load("res://shaders/wall.gdshader")
-	# The Castle Wall Kit's brick (Loafbrr; LoafbrrAssets, not in git) when present: one texture
-	# per 6 m wall face, roughness in the green channel of its MRAO texture.
-	var brick := "res://LoafbrrAssets/CastleWallKit/textures/BrickWall/"
-	if ResourceLoader.exists(brick + "Base Color_BrickWall.png"):
-		shader.set_default_texture_parameter("stone_albedo", load(brick + "Base Color_BrickWall.png"))
-		shader.set_default_texture_parameter("stone_rough", load(brick + "MRAO_BrickWall.exr"))
-		RenderingServer.global_shader_parameter_set("stone_tile", 6.0)
-		RenderingServer.global_shader_parameter_set("stone_rough_mask", Vector4(0, 1, 0, 0))
-		RenderingServer.global_shader_parameter_set("stone_tint", Vector3(1.08, 1.0, 0.86))  # a little warmer than the kit's cold grey
-		return
 	var albedo := "res://assets/quaternius_village/T_UnevenBrick_BaseColor.png"
 	if not ResourceLoader.exists(albedo):
 		return
