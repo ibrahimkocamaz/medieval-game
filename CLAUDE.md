@@ -189,6 +189,15 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   first spring). One farmer feeds ~7 people.
 - START AT WORK (Ibrahim: people shouldn't all walk out from the keep when the game loads): the first people made
   (start or load) are placed where they would go first and begin there (VillagerView._start_at_work).
+- HOMES, ROADS, MARKET (Ibrahim 25 Dec):
+  - Every person belongs to a house: Economy.house_people fills houses nearest the manor first (residents[id],
+    homeless); the details panel shows "Lives here: N of M". VillagerView figures get a house (p.house) with
+    room for them and go home to its door.
+  - BUILDINGS MUST TOUCH A ROAD (or a gate): Territory.touches_road in place_problem ("road" ->
+    "Buildings must touch a road: draw a road to it first"). The starting village's buildings sit against roads.
+  - Starting village has a small market square (8x7) on the west road. Free villagers (_carrier) carry a far
+    workplace's goods 25% of the time, else mostly go to the market and talk (state "chat", Idle_Talking clip,
+    15-40 s, facing the middle), or rest at their own house.
 - Pastures: herds breed in fractions; PastureView shows int(animals) (it used to add/remove one every frame).
 - Still procedural: palisade, bridges, zones.
 

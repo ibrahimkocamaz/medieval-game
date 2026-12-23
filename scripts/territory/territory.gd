@@ -237,6 +237,7 @@ static func blocked_text(reason: String, plan: int) -> String:
 		"built": return "Something is already built there: demolish it first"
 		"occupied": return "Something else is planned there: erase it first"
 		"village": return "The manor is in the way"
+		"road": return "Buildings must touch a road: draw a road to it first"
 	return ""
 
 
@@ -643,7 +644,23 @@ func place_problem(cells: Array[Vector2i], plan: int) -> String:
 			reason = "occupied"
 		if reason != "":
 			return reason
+	if plan == Plan.BUILDING and not touches_road(cells):
+		return "road"
 	return ""
+
+
+## Whether a footprint has a road (planned or built, or a gate in it) on one of its sides
+## (Ibrahim 25 Dec: buildings are built touching a road).
+func touches_road(cells: Array) -> bool:
+	var own := {}
+	for c in cells:
+		own[c] = true
+	for c in cells:
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n: Vector2i = c + d
+			if not own.has(n) and in_bounds(n) and plans[cell_index(n)] in [Plan.ROAD, Plan.GATE]:
+				return true
+	return false
 
 
 ## Turns a placed piece a quarter turn clockwise around its centre, if the new

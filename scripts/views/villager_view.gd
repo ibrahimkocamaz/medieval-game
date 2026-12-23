@@ -136,11 +136,32 @@ func _sync() -> void:
 			n += 1
 
 
+## A house for a new figure: one with fewer figures than residents (every figure belongs to a
+## house, Ibrahim 25 Dec), else any house, else the manor.
+func _pick_house() -> Array:
+	economy.house_people()
+	var living := {}
+	for p in _people:
+		living[p.get("house", 0)] = living.get(p.get("house", 0), 0) + 1
+	var best: Dictionary = {}
+	var room := 0
+	for h in economy.houses:
+		var free: int = economy.residents.get(h.id, 0) - living.get(h.id, 0)
+		if free > room:
+			room = free
+			best = h
+	if best.is_empty() and not economy.houses.is_empty():
+		best = economy.houses[_rng.randi_range(0, economy.houses.size() - 1)]
+	return [best.get("id", 0), best.get("door", territory.manor_door())]
+
+
 func _new_person(job: String) -> Dictionary:
-	var home: Vector2i = _pick(economy.home_cells, territory.manor_door())
+	var house := _pick_house()
+	var home: Vector2i = house[1]
 	var p := {"job": job, "cell": home, "pos": _world(home) + _jitter(0.6), "home": home, "path": [], "step": 0,
 			"goal": home, "state": "idle", "timer": _rng.randf_range(0.0, 2.0), "load": "", "trips": 0,
-			"seed": _rng.randf() * 100.0, "place": _pick_place(job), "offset": Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5))}
+			"seed": _rng.randf() * 100.0, "place": _pick_place(job), "offset": Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5)),
+			"house": house[0]}
 	if _kit:
 		var soldier := Catalog.SOLDIERS.has(job) or job == "levy"
 		var female := _rng.randf() < (0.2 if soldier else 0.5)
@@ -166,6 +187,8 @@ func _anim_for(p: Dictionary) -> String:
 			return WORK_ANIM.get(p.job, WORK_ANIM_DEFAULT)
 		"drill":
 			return "Sword_Attack"
+		"chat":
+			return "Idle_Talking"
 	return "Sword_Idle" if Catalog.SOLDIERS.has(p.job) else "Idle"
 
 
@@ -269,16 +292,22 @@ func _soldier(p: Dictionary) -> void:
 		_go(p, posts[_rng.randi_range(0, posts.size() - 1)], "guard")
 
 
-## Unassigned villagers: carry a sack from a far workplace to the store, or stroll.
+## Unassigned villagers: now and then carry a sack from a far workplace to the store; mostly
+## they meet at the market square and talk (Ibrahim: not walking aimlessly or waiting at
+## home), or go back to their own house for a while.
 func _carrier(p: Dictionary) -> void:
-	if p.load == "" and _rng.randf() < 0.6:
+	if p.load == "" and _rng.randf() < 0.25:
 		var far: Array = economy.workplaces.filter(func(w): return w.dist > 60 and w.dist < WalkGrid.FAR and w.get("workers", 0) > 0)
 		if not far.is_empty():
 			var w: Dictionary = far[_rng.randi_range(0, far.size() - 1)]
 			p.place = w
 			_go(p, w.out, "pickup")
 			return
-	_go(p, _near(p.home, 10), "idle")
+	var market := _zone_cells("market_square")
+	if not market.is_empty() and _rng.randf() < 0.8:
+		_go(p, market[_rng.randi_range(0, market.size() - 1)], "chat")
+		return
+	_go(p, p.home, "home")
 
 
 func _go(p: Dictionary, goal: Vector2i, then: String) -> void:
@@ -344,6 +373,21 @@ func _arrive(p: Dictionary) -> void:
 			p.state = p.then
 			p.timer = _rng.randf_range(3.0, 7.0) if p.then == "work" else _rng.randf_range(6.0, 14.0)
 			p.trips += 1
+		"chat":
+			# Stand and talk a good while, facing the middle of the square (towards the others).
+			p.state = "chat"
+			p.timer = _rng.randf_range(15.0, 40.0)
+			var market := _zone_cells("market_square")
+			if not market.is_empty():
+				var mid := Vector3.ZERO
+				for c in market:
+					mid += _world(c)
+				mid /= market.size()
+				var to: Vector3 = mid - p.pos
+				p.heading = atan2(-to.x, -to.z) + _rng.randf_range(-0.6, 0.6)
+		"home":
+			p.state = "idle"
+			p.timer = _rng.randf_range(8.0, 20.0)
 		_:
 			p.state = "idle"
 			p.timer = _rng.randf_range(1.0, 4.0)

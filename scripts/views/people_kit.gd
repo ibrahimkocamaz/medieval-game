@@ -192,7 +192,7 @@ static func _library() -> AnimationLibrary:
 		var player: AnimationPlayer = src.find_child("AnimationPlayer", true, false)
 		var lib: AnimationLibrary = player.get_animation_library("")
 		for n in lib.get_animation_list():
-			if n.ends_with("_Loop") or n in ["Idle", "Walk", "Sword_Idle", "Push", "Jog_Fwd", "Sprint", "Sword_Attack", "Fixing_Kneeling", "PickUp_Table", "Interact"]:
+			if n.ends_with("_Loop") or n in ["Idle", "Walk", "Sword_Idle", "Push", "Jog_Fwd", "Sprint", "Sword_Attack", "Fixing_Kneeling", "PickUp_Table", "Interact", "Idle_Talking"]:
 				lib.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 		_cache["_library"] = lib
 		src.free()

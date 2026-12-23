@@ -85,6 +85,11 @@ var workplaces: Array = []  # [{"id", "job", "slots", "centre", "out", "dist", "
 var field_cells: Array = []  # every built field square
 var garden_cells: Array = []
 var home_cells: Array = []  # in front of every home's door (and the manor's)
+## Who lives where (Ibrahim 25 Dec: every person belongs to a house): the houses nearest the
+## manor fill first. houses: [{"id", "homes", "door"}]; residents: house id -> people living there.
+var houses: Array = []
+var residents := {}
+var homeless := 0
 var pastures: Array = []  # {"cells", "barns": [{"id", "animal", "centre", "animals", "capacity"}]}
 var sites := {}  # job -> [{"share", "centre", "cells": squares with something to take, nearest first}]
 var cut_off: Array = []  # names of buildings nobody can reach
@@ -163,6 +168,7 @@ func recount() -> void:
 	field_cells.clear()
 	garden_cells.clear()
 	home_cells.clear()
+	houses.clear()
 	cut_off.clear()
 	home_cells.append(t.manor_door())
 	sites.clear()
@@ -197,6 +203,7 @@ func recount() -> void:
 		homes += piece.get("homes", 0)
 		if piece.has("homes") and reachable:
 			home_cells.append(entrance.out)
+			houses.append({"id": id, "homes": piece.homes, "door": entrance.out})
 		for kind in piece.get("storage", {}):
 			if reachable:
 				storage[kind] += piece.storage[kind]
@@ -683,6 +690,24 @@ func _food_before_harvest() -> float:
 # --- Details --------------------------------------------------------------------------
 
 ## What the lord sees about one piece in its details panel (the Select tool), line by line.
+## Fills the houses with the people, nearest the manor first; the rest are homeless.
+func house_people() -> void:
+	var manor := t_manor_door()
+	houses.sort_custom(func(a, b): return a.door.distance_squared_to(manor) < b.door.distance_squared_to(manor) \
+			or (a.door.distance_squared_to(manor) == b.door.distance_squared_to(manor) and a.id < b.id))
+	residents.clear()
+	var left := roundi(estate.population())
+	for h in houses:
+		var n := mini(h.homes, left)
+		residents[h.id] = n
+		left -= n
+	homeless = left
+
+
+func t_manor_door() -> Vector2i:
+	return territory.manor_door()
+
+
 func describe_piece(id: int) -> PackedStringArray:
 	recount_if_needed()
 	var t := territory
@@ -714,7 +739,11 @@ func describe_piece(id: int) -> PackedStringArray:
 			(walk.entrances[id].is_empty() or walk.to_store("goods", walk.entrances[id].out) >= WalkGrid.FAR):
 		out.append("Cut off: nobody can reach it")
 	if piece.has("homes"):
-		out.append("Homes for %d people" % piece.homes)
+		house_people()
+		if residents.has(id):
+			out.append("Lives here: %d of %d" % [residents[id], piece.homes])
+		else:
+			out.append("Homes for %d people" % piece.homes)
 	for kind in piece.get("storage", {}):
 		out.append("Stores up to %d of each %s" % [piece.storage[kind], "food" if kind == "food" else "good" if kind == "goods" else "weapon and armour"])
 	for kind in piece.get("storage_per_square", {}):
