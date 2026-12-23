@@ -52,12 +52,17 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - "Build instantly (testing)" switch, ON by default (Ibrahim: build everything instantly for now):
   orders finish at once, free of cost; undo still works. The timed system stays behind the switch.
 - BIG STEP (Ibrahim 24 Dec "do all, just not the raids"; see docs/GAME_REVIEW.md, all numbers PROPOSED):
-  - STARTING VILLAGE (TerritoryGenerator.add_village): manor, well, 3 cottages + house along the old road (runs from
-    the manor door south off the map), one 10x8 field. 19 people (6 children, 11 adults, 2 elders), Estate.START_*.
+  - STARTING LORDSHIP (TerritoryGenerator.add_village; Ibrahim 24 Dec: "an ongoing lordship, bare minimum, but a small
+    settlement already, walled, with a small castle"): small castle = the manor as keep inside a curtain wall with
+    4 round towers and a gatehouse into the town; the walled town south of it (shares the castle's south wall),
+    round corner towers, gatehouse on the old road (south, off the map), west gate to the road to the field;
+    inside 3 cottages + house, well, granary; outside the west gate one 10x8 field. 19 people (6 children,
+    11 adults, 2 elders), Estate.START_*. Save version 5 (old versions copied to user://territory_old_v<N>.json).
+  - GATES: the opening is the full width of the gate's squares (Ibrahim: a postern must be at least one square);
+    the stone pillars stand just outside, in the wall ends (StructureView._build_gate).
     No fixed population: births, ageing (children 3 game years, adults 14, elders 4), deaths, families of 4 move in
     when satisfaction > 50 and there are homes + food, people leave when unhappy / homeless / starving.
     "New start" button (HUD info panel, confirm dialog) -> main.reset_game() (static start_fresh, reload scene).
-    Saves are version 4; older saves are copied to user://territory_before_village.json and the game starts fresh.
   - DATA IN ONE PLACE: scripts/sim/catalog.gd (GOODS, JOBS, ANIMALS, SOLDIERS, SEASON_FACTORS) and Blueprints
     (pieces with "homes", "work", "storage", "serves", "soldiers", "cost", "door"; LOOKS = building looks + planning
     wash colour, sent to the overlay shader as look_palette). Jobs and goods are saved by KEY.

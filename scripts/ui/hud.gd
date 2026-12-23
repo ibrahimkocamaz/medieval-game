@@ -80,7 +80,7 @@ func setup(m) -> void:
 	root.add_child(info_panel)
 	reset_dialog = ConfirmationDialog.new()
 	reset_dialog.title = "New start"
-	reset_dialog.dialog_text = "Start again from the small village?\nEverything built since will be gone."
+	reset_dialog.dialog_text = "Start again from the starting lordship?\nEverything built since will be gone."
 	reset_dialog.ok_button_text = "Start again"
 	reset_dialog.confirmed.connect(main.reset_game)
 	root.add_child(reset_dialog)
