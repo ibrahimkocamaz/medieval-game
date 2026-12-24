@@ -151,10 +151,10 @@ const CATALOG := {
 			"storage": {"food": 1500, "goods": 400, "arms": 20}, "serves": {"water": 12}, "rows": ["#####", "#####", "#####", "#####"]},
 	# The MODULAR MANOR: the hall comes first (only one); rooms must be built onto the manor
 	# (sharing a side with the hall or another room). "manor": "hall" / "room".
-	"manor_hall": {"name": "Manor hall", "kind": Territory.Plan.BUILDING, "type": 38, "manor": "hall", "homes": 10,
+	"manor_hall": {"name": "Manor hall", "kind": Territory.Plan.BUILDING, "type": 38, "manor": "hall",
 			"storage": {"food": 1000, "goods": 300, "arms": 20}, "serves": {"water": 20}, "rows": ["######", "######", "######", "######"],
 			"cost": {"days": 4.0, "stone": 2.0, "timber": 2.0}},
-	"manor_chamber": {"name": "Lord's chamber", "kind": Territory.Plan.BUILDING, "type": 39, "manor": "room", "homes": 4, "mood": 3.0,
+	"manor_chamber": {"name": "Lord's chamber", "kind": Territory.Plan.BUILDING, "type": 39, "manor": "room", "mood": 3.0,
 			"rows": ["###", "###", "###"], "cost": {"days": 3.0, "stone": 2.0, "timber": 2.0}},
 	"manor_storeroom": {"name": "Storeroom", "kind": Territory.Plan.BUILDING, "type": 39, "manor": "room",
 			"storage": {"food": 1500, "goods": 400}, "rows": ["####", "####", "####"], "cost": {"days": 3.0, "stone": 2.0, "timber": 2.0}},
@@ -196,7 +196,7 @@ const ABOUT := {
 	"half_tower": "A tower jutting out of the wall.",
 	"camp": "Tents and the supply cart: homes and stores at first.",
 	"manor_hall": "The heart of your manor. Build rooms onto it.",
-	"manor_chamber": "Homes for the lord's family; people a bit happier.",
+	"manor_chamber": "The lord's own rooms; people a bit happier.",
 	"manor_storeroom": "More food and goods storage.",
 	"manor_kitchen": "Food spoils more slowly.",
 	"manor_guardroom": "Soldier places and arms storage.",

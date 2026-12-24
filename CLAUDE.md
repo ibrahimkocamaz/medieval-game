@@ -110,9 +110,9 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     homes house everyone and the other stores hold every good in stock. Warnings guide each step. A hall + 80-square
     field + 4 farmers reaches 19 people in year 1. Save version 7 (older saves copied to user://territory_old_v<N>.json).
   - MODULAR MANOR (Ibrahim 25 Dec: "manor needs to be modular", ready-made rooms): Building tool group "Manor".
-    "manor_hall" ("manor": "hall", 6x4, homes 10, storage 1000/300/20, water 20) is placed first and only once; rooms
+    "manor_hall" ("manor": "hall", 6x4, NO homes (Ibrahim 25 Dec: "why are people living in my manor hall"), storage 1000/300/20, water 20) is placed first and only once; rooms
     ("manor": "room") must share a side with the hall or another room (Territory.place_problem with key; reasons
-    manor_first / manor_twice / manor_touch): Lord's chamber (homes 4, +3 mood), Storeroom (food 1500, goods 400),
+    manor_first / manor_twice / manor_touch): Lord's chamber (+3 mood, no homes), Storeroom (food 1500, goods 400),
     Kitchen (food spoils x0.6), Guard room (6 soldier places, arms 30), Manor chapel (faith 25, no priest), Solar
     (+10% tax). Territory.manor_id() = the hall, else the camp (cached, reset on plans_changed); manor_door() /
     manor_centre() follow it (homeless, fallback store, road network seed, guards, camera). Economy.BASE_STORAGE and
