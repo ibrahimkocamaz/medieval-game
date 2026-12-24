@@ -220,9 +220,10 @@ func why_not(c: Vector2i, plan: int) -> String:
 		return "water"  # a road across water becomes a bridge
 	if plan in [Plan.FIELD, Plan.PASTURE, Plan.ZONE] and ground[i] == Ground.ROCK:
 		return "rock"
-	# Fields, pastures, zones and buildings need open land: woodcutters clear forest first.
-	# Walls, palisades, gates, towers and roads may be cut through it (cleared when built).
-	if plan in [Plan.FIELD, Plan.PASTURE, Plan.BUILDING, Plan.ZONE] and ground[i] == Ground.FOREST:
+	# Fields, pastures, zones, buildings and towers need open land: woodcutters clear forest first
+	# (Ibrahim, towers: "I can build towers where forests are, which I don't think I should").
+	# Walls, palisades, gates and roads may be cut through it (cleared when built).
+	if plan in [Plan.FIELD, Plan.PASTURE, Plan.BUILDING, Plan.ZONE, Plan.TOWER] and ground[i] == Ground.FOREST:
 		return "forest"
 	return ""
 

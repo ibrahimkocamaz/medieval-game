@@ -78,16 +78,6 @@ float fence_edge(ivec2 c, vec2 f) {
 	return d;
 }
 
-// Distance to the side of a wall square that faces open ground (where the battlements are).
-float wall_outer_edge(ivec2 c, vec2 f) {
-	float d = 10.0;
-	if (!wallish(plan_at(c + ivec2(-1, 0)))) { d = min(d, f.x); }
-	if (!wallish(plan_at(c + ivec2(1, 0)))) { d = min(d, 1.0 - f.x); }
-	if (!wallish(plan_at(c + ivec2(0, -1)))) { d = min(d, f.y); }
-	if (!wallish(plan_at(c + ivec2(0, 1)))) { d = min(d, 1.0 - f.y); }
-	return d;
-}
-
 bool hovered(ivec2 c) { return inside_map(c) && texelFetch(hover_tex, c, 0).r > 0.5; }
 
 vec4 over(vec4 base, vec3 c, float a) {
@@ -120,6 +110,118 @@ vec4 draw_door(vec4 col, vec2 f, int door, vec3 ink, float lw, float px) {
 	col = over(col, vec3(0.97, 0.94, 0.86), ink_line(min(d.x, d.y), lw * 5.5, px) * 0.95);
 	col = over(col, ink, ink_line(d.x, lw * 3.4, px));
 	return col;
+}
+
+bool roadish(int p) { return p == 2 || p == 5; }
+
+// How many road squares follow from c in direction d (up to 3).
+int road_run(ivec2 c, ivec2 d) {
+	int k = 0;
+	for (int i = 1; i <= 3; i++) {
+		if (!roadish(plan_at(c + d * i))) { break; }
+		k++;
+	}
+	return k;
+}
+
+// On a tower square: does a wall run into the tower from direction d and reach this square?
+// Walls continue under the tower to its middle, so round towers never leave a gap at the wall.
+bool wall_into_tower(ivec2 c, ivec2 d) {
+	int before = 0;  // tower squares between c and the tower's edge, towards d
+	ivec2 q = c + d;
+	for (int i = 0; i < 4; i++) {
+		if (plan_at(q) != 6) { break; }
+		before++;
+		q += d;
+	}
+	if (plan_at(q) != 1 || !built_at(q)) { return false; }
+	int after = 0;  // tower squares on the other side
+	ivec2 r = c - d;
+	for (int i = 0; i < 4; i++) {
+		if (plan_at(r) != 6) { break; }
+		after++;
+		r -= d;
+	}
+	return float(before) <= float(before + after) * 0.5;
+}
+
+// Wall stone seen from above: a walkway of flagstones between parapets with merlons on the
+// open sides. `open` is the distance to the nearest open side, `along` runs along that side.
+vec3 wall_top(vec2 cf, vec2 f, float open, float along, float px) {
+	vec2 b = vec2(cf.x * 1.5 + step(0.5, fract(cf.y * 1.5)) * 0.5, cf.y * 1.5);
+	float joint = 1.0 - smoothstep(0.0, 0.06, min(min(fract(b.x), 1.0 - fract(b.x)), min(fract(b.y), 1.0 - fract(b.y))));
+	vec3 slab = mix(vec3(0.55, 0.53, 0.49), vec3(0.62, 0.6, 0.55), hash21(floor(b))) * (0.95 + 0.1 * vnoise(cf * 9.0));
+	vec3 col = mix(slab, vec3(0.4, 0.39, 0.36), joint * 0.7);
+	if (open < 0.24) {
+		// Parapet: merlons (raised, lit from the north-west) and the gaps between them.
+		float m = fract(along * 1.6);
+		bool merlon = m < 0.56;
+		vec3 stone = vec3(0.66, 0.64, 0.6) * (0.94 + 0.12 * hash21(floor(vec2(along * 1.6, 3.0))));
+		col = merlon ? stone : vec3(0.5, 0.48, 0.45);
+		float block_edge = min(m, 0.56 - m);
+		col *= merlon ? (0.85 + 0.15 * smoothstep(0.0, 0.05, block_edge)) : 1.0;
+		col = mix(col, vec3(0.32, 0.31, 0.29), ink_line(abs(open - 0.24), 0.012, px) * 0.8);  // edge onto the walkway
+		col = mix(col, vec3(0.35, 0.34, 0.32), ink_line(open, 0.015, px) * 0.6);  // outer face
+	} else {
+		// The walkway is a little in shade right under the parapet.
+		col *= 0.86 + 0.14 * smoothstep(0.24, 0.34, open);
+	}
+	return col;
+}
+
+// Packed earth road: ruts along the way, pebbles, grass creeping in at the open sides.
+vec3 road_colour(vec2 cf, ivec2 c, vec2 f, vec3 grass, float px) {
+	float wobble = vnoise(cf * 1.3) * 0.6 + vnoise(cf * 4.0) * 0.4;
+	vec3 dirt = mix(vec3(0.55, 0.45, 0.31), vec3(0.66, 0.56, 0.4), wobble);
+	int l = road_run(c, ivec2(-1, 0)), r = road_run(c, ivec2(1, 0));
+	int u = road_run(c, ivec2(0, -1)), d = road_run(c, ivec2(0, 1));
+	int along_x = l + r, along_y = u + d;
+	// Ruts: along the longer direction, at a third and two thirds of the road's width.
+	if (along_x != along_y && min(along_x, along_y) < 3) {
+		bool horiz = along_x > along_y;
+		float w = horiz ? float(u + d + 1) : float(l + r + 1);
+		float pos = horiz ? (float(u) + f.y) / w : (float(l) + f.x) / w;
+		float t = horiz ? cf.x : cf.y;
+		float off = (vnoise(vec2(t * 0.8, 7.0)) - 0.5) * 0.05;
+		float rut = min(abs(pos - 0.32 - off), abs(pos - 0.68 - off)) * w;
+		dirt = mix(dirt, dirt * 0.72, (1.0 - smoothstep(0.05, 0.12, rut)) * 0.8);
+		dirt = mix(dirt, dirt * 1.12, smoothstep(0.25, 0.0, abs(pos - 0.5)) * 0.5);  // worn crown in the middle
+	}
+	// Pebbles.
+	vec2 g = cf * 5.0;
+	vec2 cell = floor(g);
+	float h = hash21(cell + 17.0);
+	vec2 at = vec2(hash21(cell + 3.0), hash21(cell + 9.0)) * 0.6 + 0.2;
+	float pebble = disc(fract(g) - at, 0.07 + 0.05 * h, px * 5.0) * step(0.72, h);
+	dirt = mix(dirt, h > 0.86 ? dirt * 1.25 : dirt * 0.7, pebble);
+	// Grass at the open edges, ragged.
+	float edge = 10.0;
+	if (l == 0 && !roadish(plan_at(c + ivec2(-1, 0)))) { edge = min(edge, f.x); }
+	if (r == 0 && !roadish(plan_at(c + ivec2(1, 0)))) { edge = min(edge, 1.0 - f.x); }
+	if (u == 0 && !roadish(plan_at(c + ivec2(0, -1)))) { edge = min(edge, f.y); }
+	if (d == 0 && !roadish(plan_at(c + ivec2(0, 1)))) { edge = min(edge, 1.0 - f.y); }
+	float ragged = edge + (vnoise(cf * 7.0) - 0.5) * 0.14;
+	dirt = mix(dirt, grass, 1.0 - smoothstep(0.03, 0.09, ragged));
+	dirt = mix(dirt, dirt * 0.85, (1.0 - smoothstep(0.09, 0.16, ragged)) * 0.6);  // trodden darker by the verge
+	return dirt;
+}
+
+// A wooden bridge deck: planks across the way, beams along the sides over water.
+vec3 bridge_colour(vec2 cf, ivec2 c, vec2 f, float px) {
+	bool horiz = roadish(plan_at(c + ivec2(-1, 0))) || roadish(plan_at(c + ivec2(1, 0)));
+	float t = horiz ? cf.x : cf.y;
+	float across = horiz ? f.y : f.x;
+	float plank = fract(t * 4.0);
+	vec3 wood = mix(vec3(0.46, 0.33, 0.2), vec3(0.55, 0.4, 0.25), hash21(vec2(floor(t * 4.0), 1.0)));
+	wood *= 1.0 - ink_line(min(plank, 1.0 - plank), 0.02, px) * 0.45;
+	bool side_a = horiz ? !roadish(plan_at(c + ivec2(0, -1))) : !roadish(plan_at(c + ivec2(-1, 0)));
+	bool side_b = horiz ? !roadish(plan_at(c + ivec2(0, 1))) : !roadish(plan_at(c + ivec2(1, 0)));
+	float rail = min(side_a ? across : 10.0, side_b ? 1.0 - across : 10.0);
+	wood = mix(wood, vec3(0.3, 0.2, 0.12), 1.0 - smoothstep(0.08, 0.09 + px, rail));
+	// A post at every square along the rails.
+	float post = length(vec2(fract(t) - 0.5, rail - 0.05) * vec2(1.0, 1.0));
+	wood = mix(wood, vec3(0.22, 0.15, 0.09), (1.0 - smoothstep(0.07, 0.07 + px, post)) * step(rail, 0.2));
+	return wood;
 }
 
 // --- the land --------------------------------------------------------------------------
@@ -232,10 +334,7 @@ void fragment() {
 	// Plans on the land.
 	float shadow_from_here = 0.0;
 	if (p == 2 || p == 5) {  // road (or the way through a gate): packed earth
-		vec3 dirt = vec3(0.6, 0.5, 0.36) * (0.85 + 0.25 * vnoise(cf * 3.0));
-		if (ground == 2 && p == 2) {  // across water: a wooden bridge
-			dirt = vec3(0.5, 0.36, 0.22) * (0.85 + 0.2 * step(0.5, fract(cf.y * 3.0)));
-		}
+		vec3 dirt = (ground == 2 && p == 2) ? bridge_colour(cf, c, f, px) : road_colour(cf, c, f, land, px);
 		land = mixc(land, dirt, built > 0.0 ? 1.0 : 0.0);
 	} else if (p == 3) {
 		land = mixc(land, crop_colour(cf, c, f, px), built);
@@ -285,14 +384,14 @@ void fragment() {
 
 	// Walls, gates, palisades.
 	if (p == 1) {
-		float e = wall_outer_edge(c, f);
-		vec2 b = vec2(cf.x * 2.0 + step(0.5, fract(cf.y * 2.0)) * 0.5, cf.y * 2.0);
-		float joint = step(0.9, max(fract(b.x), fract(b.y)));
-		vec3 stone = mix(vec3(0.56, 0.54, 0.5), vec3(0.66, 0.64, 0.6), hash21(floor(b))) * (1.0 - joint * 0.25);
-		// Battlements on the outer side: merlons and gaps.
-		float merlon = step(0.5, fract((cf.x + cf.y) * 1.5));
-		float rim = 1.0 - smoothstep(0.18, 0.2, e);
-		stone = mix(stone, merlon > 0.5 ? stone * 1.18 : stone * 0.62, rim);
+		// The open side nearest to this point decides which way the merlons run.
+		float e = 10.0;
+		float along = 0.0;
+		if (!wallish(plan_at(c + ivec2(-1, 0))) && f.x < e) { e = f.x; along = cf.y; }
+		if (!wallish(plan_at(c + ivec2(1, 0))) && 1.0 - f.x < e) { e = 1.0 - f.x; along = cf.y; }
+		if (!wallish(plan_at(c + ivec2(0, -1))) && f.y < e) { e = f.y; along = cf.x; }
+		if (!wallish(plan_at(c + ivec2(0, 1))) && 1.0 - f.y < e) { e = 1.0 - f.y; along = cf.x; }
+		vec3 stone = wall_top(cf, f, e, along, px);
 		float wall_up = clamp(built * 1.2, 0.0, 1.0);
 		vec3 site = mix(land, vec3(0.6, 0.48, 0.32), 0.6) * (0.9 + 0.2 * hatch(cf.x + cf.y, 2.0, 0.04, px));  // scaffolding
 		land = built > 0.999 ? stone : mix(site, stone, wall_up * 0.6);
@@ -301,24 +400,60 @@ void fragment() {
 		ivec2 axis = horiz ? ivec2(1, 0) : ivec2(0, 1);
 		float a = horiz ? f.x : f.y;
 		float across = horiz ? f.y : f.x;
-		bool pillar = (plan_at(c - axis) != 5 && a < 0.12) || (plan_at(c + axis) != 5 && a > 0.88);
-		vec3 wood = vec3(0.45, 0.3, 0.17) * (0.85 + 0.2 * step(0.5, fract(a * 6.0)));
-		float leaf = 1.0 - smoothstep(0.08, 0.1, abs(across - 0.5));
-		land = mix(land, wood, leaf * step(0.001, built));
-		land = mix(land, vec3(0.5, 0.48, 0.45), pillar ? step(0.001, built) : 0.0);
+		// Stone sides at both ends of the opening, the two wooden doors swung open against
+		// them, and an iron portcullis across the way.
+		bool end_lo = plan_at(c - axis) != 5;
+		bool end_hi = plan_at(c + axis) != 5;
+		float jamb = 0.26;
+		float from_side = min(end_lo ? a : 10.0, end_hi ? 1.0 - a : 10.0);  // distance to a stone side
+		if (built > 0.999) {
+			if (from_side < jamb) {
+				vec3 stone = wall_top(cf, f, 0.5, 0.0, px) * 1.04;
+				stone = mix(stone, vec3(0.3, 0.29, 0.27), ink_line(abs(from_side - jamb), 0.015, px));
+				land = stone;
+			} else {
+				float door = from_side - jamb;
+				vec3 wood = vec3(0.47, 0.32, 0.18) * (0.88 + 0.16 * step(0.5, fract(across * 5.0)));
+				float leaf = (1.0 - smoothstep(0.08, 0.08 + px, door)) * step(0.55, across) * step(across, 0.97);
+				land = mix(land, vec3(0.0), (1.0 - smoothstep(0.08, 0.16, door)) * step(0.55, across) * 0.25);  // shade beside the door
+				land = mix(land, wood, leaf);
+				float bars = step(0.5, fract((horiz ? cf.x : cf.y) * 7.0));
+				land = mix(land, vec3(0.22, 0.22, 0.24), ink_line(abs(across - 0.42), 0.02, px) * (0.6 + 0.4 * bars));
+			}
+		} else if (built > 0.0 && from_side < jamb) {
+			land = mix(land, vec3(0.6, 0.48, 0.32), 0.6);  // footings going in
+		}
 	} else if (p == 9) {
 		vec2 stake = fract(cf * 2.0) - 0.5;
 		float s = disc(stake, 0.22, px * 2.0) * step(0.001, built);
 		land = mix(land, vec3(0.5, 0.35, 0.2) * (0.8 + 0.4 * clamp(-stake.x - stake.y + 0.3, 0.0, 1.0)), s);
 	}
 
-	// Shadows: walls, towers and buildings throw a shadow to the south-east.
-	if (!(p == 1 || p == 6 || p == 7) || built < 0.999) {
-		ivec2 sc = ivec2(floor(cf - vec2(0.55, 0.55)));
-		int sp = plan_at(sc);
-		if ((sp == 1 || sp == 6 || sp == 7 || sp == 9) && built_at(sc)) {
-			land *= 0.68;
+	// Under a tower: walls that run into it continue to its middle (the tower is drawn on top).
+	if (p == 6 && built > 0.999) {
+		bool across_x = wall_into_tower(c, ivec2(-1, 0)) || wall_into_tower(c, ivec2(1, 0));
+		bool across_y = wall_into_tower(c, ivec2(0, -1)) || wall_into_tower(c, ivec2(0, 1));
+		if (across_x || across_y) {
+			land = wall_top(cf, f, 0.5, 0.0, px);
 		}
+	}
+
+	// Shadows: walls, palisades and buildings throw a shadow to the south-east (soft-edged).
+	// Towers are round or D-shaped, so WorldView draws their shadow in their real shape.
+	if (!(p == 1 || p == 7) || built < 0.999) {
+		float shade = 0.0;
+		for (int k = 0; k < 4; k++) {
+			ivec2 sc = ivec2(floor(cf - vec2(0.44 + 0.07 * float(k))));
+			int sp = plan_at(sc);
+			if ((sp == 1 || sp == 7 || sp == 9) && built_at(sc)) {
+				shade += 0.25;
+			}
+			// A bridge throws a short shadow on the water beside it.
+			if (sp == 2 && p != 2 && ground == 2 && ground_at(sc) == 2 && built_at(sc)) {
+				shade += 0.12;
+			}
+		}
+		land *= 1.0 - 0.32 * shade;
 	}
 	// Pasture fences.
 	if (p == 8 && built > 0.0) {

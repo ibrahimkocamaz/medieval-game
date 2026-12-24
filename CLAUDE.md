@@ -52,8 +52,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   Towers are drawn in their real shape (round / square / D) by WorldView, not as squares.
   Ink labels with the piece name are shown on the planning table (LabelLayer, screen space).
 - COLLISION (Ibrahim, 24 Dec): plans never overlap (Territory.why_not gives the reason; erase or demolish first).
-  Fields, pastures and buildings can't go on forest (woodcutters clear it first); walls, gates, towers and roads
-  may cut through forest. Blocked strokes/pieces show a message (Territory.blocked_text).
+  Fields, pastures, buildings and towers can't go on forest (woodcutters clear it first; towers added by Ibrahim
+  24 Dec); walls, gates and roads may cut through forest. Blocked strokes/pieces show a message (Territory.blocked_text).
 - ROAD THROUGH A WALL makes a gate (BuildMode._gates_for_road): the wall squares the road crosses become a gate
   as wide as the road (postern 1, gate 2, large gate 3, wider = side by side), only if the road is on both sides.
 - Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
@@ -144,7 +144,11 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - villager_view.gd / pasture_view.gd: people and animals drawn from above (logic unchanged from 3D).
 - main.tscn: Main (Node2D), CameraRig (Camera2D), MapView, WorldView, PastureView, VillagerView, Labels, BuildMode,
   UI (CanvasLayer 10, hud.gd; paper_grain.gdshader is the HUD's paper).
-- Walls: smooth joins are very important to Ibrahim (no seams, merlons only on outer edges).
+- Walls: smooth joins are very important to Ibrahim (no seams, merlons only on outer edges). map2d wall_top():
+  flagstone walkway between parapets with merlons on open sides; walls continue under a tower to its middle
+  (wall_into_tower) so round towers leave no gap. Towers cast their shadow in their own shape (WorldView), never as
+  squares (Ibrahim: square bases/shadows looked out of place). Roads: road_colour() ruts along the way, pebbles,
+  ragged grass verges; bridges: planks, rails, posts. Gates: stone sides, open doors, portcullis line.
   A gate placed on a thick wall reaches through its whole thickness (BuildMode._piece_cells).
 - Ibrahim rejected lean-to roofs for buildings against walls (removed). Buildings keep pitched roofs.
 - Barracks/buildings next to walls: no special joining for now (Ibrahim tried two versions, removed both).

@@ -226,10 +226,12 @@ func _draw_tower(cells: Array, shape: String, flat: Vector2i, built: bool) -> vo
 ## A stone tower from above: its shadow, the stone, the roof platform and battlements on the rim.
 func _tower_shape(centre: Vector2, radius: float, shape: String, flat: Vector2i, alpha: float, built: bool) -> void:
 	var outline := _tower_outline(centre, radius, shape, flat)
-	var shadow := PackedVector2Array()
-	for p in outline:
-		shadow.append(p + Vector2(0.9, 0.9))
-	draw_colored_polygon(shadow, Color(0, 0, 0, 0.3 * alpha))
+	# Its shadow to the south-east, in its own shape, soft at the edge (towers stand taller than walls).
+	for k in 2:
+		var shadow := PackedVector2Array()
+		for p in outline:
+			shadow.append(p + Vector2.ONE * (1.1 + 0.5 * k))
+		draw_colored_polygon(shadow, Color(0, 0, 0, 0.17 * alpha))
 	draw_colored_polygon(outline, Color(STONE, alpha) if built else Color(0.66, 0.56, 0.4, alpha * 0.8))
 	if not built:
 		draw_polyline(_closed(outline), Color(0.42, 0.28, 0.15, alpha), 0.2)
