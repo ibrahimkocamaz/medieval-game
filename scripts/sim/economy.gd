@@ -409,7 +409,12 @@ func short_text(job: String) -> String:
 			break
 	var text := "Short of %s: %d in store" % [Catalog.good_name(good).to_lower(), int(estate.stock[good])]
 	if good == "iron":
-		return text + " - iron comes from miners (mine) and smelters (bloomery), or buy it from merchants"
+		var ore := int(estate.stock.ore)
+		if ore > 0 and workers.get("smelter", 0) == 0:
+			return text + " - you have %d iron ORE: build a bloomery (smelters turn ore + charcoal into iron) and a charcoal burner" % ore
+		if ore > 0 and estate.stock.charcoal < 1.0:
+			return text + " - the smelters have %d iron ore but no charcoal: charcoal burners make it from timber" % ore
+		return text + " - miners dig iron ore, smelters (bloomery) turn it into iron with charcoal, or buy iron from merchants"
 	return text + (" - made by %s" % maker if maker != "" else "") + ", or buy it from merchants"
 
 
