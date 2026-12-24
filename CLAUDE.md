@@ -134,7 +134,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     ale (tavern), safety (military strength). Satisfaction changes work speed, immigration, leaving. Tax (None/Low/
     Normal/High) brings silver; retinue wages; unpaid soldiers leave. Merchants come 10 days each season to a
     market square reachable from the old road (Trade tab, buy/sell).
-  - MILITARY (military.gd): retinue spearmen/archers/men-at-arms share places (manor 4 + barracks 20); levy =
+  - MILITARY (military.gd): retinue spearmen/archers/men-at-arms share places (barracks 20; the manor has none since 25 Dec); levy =
     villagers who keep their job, drill part time, "Call up" stops their work. Kits from the armoury (spears,
     shields, bows, mail); training 0-80% (levy 40%) on training yard / archery range zones (size = room), drill
     setting Guard/Half/Drill, fades without drill; squads of 10; strength. NO RAIDS YET (Ibrahim: not now).
