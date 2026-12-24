@@ -22,7 +22,7 @@ extends Node2D
 ## head and hair, a tool swinging at work, the load they carry, spears and bows for soldiers.
 
 const MAX_FIGURES := 400
-const WALK_SPEED := 1.3  # metres per second at 1x speed, on open ground (a calm walk)
+const WALK_SPEED := 3.25  # metres per second at 1x speed, on open ground (brisk; was 1.3, Ibrahim 25 Dec: about 100 m a game day)
 const PATHS_PER_FRAME := 12  # path searches allowed each frame; the others wait their turn
 const STROLL := "stroll"  # "job" of unassigned villagers
 ## Everyday clothes, picked per person; soldiers wear their colours.

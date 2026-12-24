@@ -93,7 +93,9 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   as wide as the road (postern 1, gate 2, large gate 3, wider = side by side), only if the road is on both sides.
 - Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
   highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).
-- Time: Pause/1x/3x/10x (Space pauses).
+- Time: Pause/1x/3x/10x (Space pauses). PACE (Ibrahim 25 Dec, chose "both, balanced"): a game day is 30 s at 1x
+  (Estate.SECONDS_PER_DAY, was 12) and people walk 3.25 m/s (VillagerView.WALK_SPEED, was 1.3), about 100 m of walking
+  a game day; before, carrying across town took weeks (a spear order took 33 days, now about 6). A year = 1 h at 1x.
 - "Build instantly (testing)" switch, ON by default (Ibrahim: build everything instantly for now):
   orders finish at once, free of cost; undo still works. The timed system stays behind the switch.
 - BIG STEP (Ibrahim 24 Dec "do all, just not the raids"; see docs/GAME_REVIEW.md, all numbers PROPOSED):

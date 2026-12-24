@@ -7,7 +7,7 @@ extends RefCounted
 ## die, families move in when the town is good to live in, and people leave when it isn't.
 ## All numbers here are PROPOSED placeholders for experimenting.
 
-const SECONDS_PER_DAY := 12.0  # real seconds per game day at 1x speed
+const SECONDS_PER_DAY := 30.0  # real seconds per game day at 1x speed (Ibrahim 25 Dec: was 12, walks took weeks)
 const DAYS_PER_SEASON := 30
 const DAYS_PER_YEAR := DAYS_PER_SEASON * 4
 const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
