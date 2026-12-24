@@ -217,6 +217,10 @@ Ibrahim: walking as the lord is one of the LAST things. Before that:
 5. DONE 24 Dec: the big step above (village start, walking, chains, seasons, people, military, zones, map items).
    Not done yet: raids (Ibrahim: later), manual guard posts, horses/cavalry, beehives/chickens, hay for winter,
    saplings shown before they grow, disease.
+ARMS ORDERS (Ibrahim 25 Dec, "before I forget"; PROPOSED, not built): no soldier without his kit (now a missing kit
+only weakens him); click the armoury and ORDER arms (e.g. 20 spears, 10 bows); the arms workshops work only on open
+orders: weaponsmith spears/swords (iron + timber), bowyer bows (+ arrows, maybe a fletcher), carpenter shields,
+armourer mail; the smithy keeps making tools. Waits for Ibrahim's go.
 NEXT BIG STEP after the 2D city building is set up (Ibrahim 24 Dec, "just notice down"; docs/DESIGN_ROADMAP.txt
 "CHANGES SINCE 1.0"): the lord has LOST HIS HOME and starts with a few trusted followers on a HUGE generated world
 map (like Songs of Syx): locations, connections, trade routes, neighbour cities and towns. He picks a territory
