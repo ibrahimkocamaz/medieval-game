@@ -147,6 +147,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - MAP: road across water = wooden bridge (map2d, BRIDGE_COST); palisade = cheap timber wall (map2d stakes),
     road across a palisade or wall across a road makes a (wooden) gate; clay deposits by the river; soil
     fertility (field tool shows it; farms yield x fertility).
+  - TOP BAR PEOPLE (Ibrahim 25 Dec: "People 66" read as 66 workers): "People N (homes H)" and "Workers A (F free)" =
+    adults (only they work) and those without a job; tooltips explain children grow up (~1/3 a year) and elders rest.
   - HUD (cleaned up 24 Dec, Ibrahim: "ui cleanup"): slim top bar = date + season work, speed, key numbers with
     tooltips (people, happy, silver, food), Stores (G) / Planning / Help (H) / Menu. Stores panel lists EVERY good
     by group, also those at 0 (faded), with change per day (Ibrahim: see exactly what I have, under a menu).

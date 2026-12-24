@@ -317,7 +317,7 @@ func _build_top_bar(root: Control) -> void:
 		row.add_child(b)
 		speed_buttons.append(b)
 	row.add_child(_spacer(18))
-	for key in ["people", "mood", "silver", "food"]:
+	for key in ["people", "workers", "mood", "silver", "food"]:
 		var chip := Label.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_STOP  # so hovering shows its tooltip
 		chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -729,7 +729,8 @@ func _update_labour() -> void:
 				inputs.append(Catalog.good_name(good).to_lower())
 			text += "  needs " + ", ".join(inputs)
 		row.status.text = text
-	other_label.text = "Unassigned (carrying goods): %d of %d adults" % [eco.unassigned, e.adults()]
+	other_label.text = "Workers: %d adults, %d with a job, %d free (they carry goods).  Children (%d) and elders (%d) don't work." % [
+			e.adults(), e.adults() - eco.unassigned, eco.unassigned, roundi(e.children), roundi(e.elders)]
 
 
 # --- People tab -----------------------------------------------------------------------
@@ -843,8 +844,8 @@ func _update_people() -> void:
 		_update_folk_list()
 	var eco: Economy = main.economy
 	var e: Estate = main.estate
-	population_label.text = "People %d: %d children, %d adults, %d elders.  Homes %d." % [
-			e.people(), int(e.children), e.adults(), int(e.elders), eco.homes]
+	population_label.text = "People %d: %d children, %d adults (the only ones who work), %d elders.  Homes %d.\nChildren grow up into adults, about a third of them each year; adults grow old after about 14 years." % [
+			e.people(), roundi(e.children), e.adults(), roundi(e.elders), eco.homes]
 	var arriving := "  A family is on its way (%d%%)." % roundi(e.arrivals / Economy.FAMILY * 100.0) if e.arrivals > 0.05 else ""
 	mood_label.text = "Satisfaction %d%% (heading to %d%%). Above 50%% families move in, below 35%% people leave.%s" % [
 			roundi(e.satisfaction), roundi(eco.mood), arriving]
@@ -1182,8 +1183,14 @@ func _update_top_bar() -> void:
 			food_rate += eco.rates[good]
 			if e.stock[good] >= 0.5:
 				food_parts.append("%s %d %s" % [Catalog.GOODS[good].name, e.stock[good], _rate_text(eco.rates[good])])
-	chips.people.text = "People %d / %d" % [e.people(), eco.homes]
-	chips.people.tooltip_text = "%d children, %d adults, %d elders\n%d homes" % [int(e.children), e.adults(), int(e.elders), eco.homes]
+	# Ibrahim 25 Dec: "People 66" read as 66 workers. Two chips: everyone (and homes), and the adults who can work.
+	chips.people.text = "People %d (homes %d)" % [e.people(), eco.homes]
+	chips.people.tooltip_text = "Everyone: %d children, %d adults, %d elders.\nHomes for %d.\nChildren grow up into adults (about a third of them each year)." % [
+			roundi(e.children), e.adults(), roundi(e.elders), eco.homes]
+	chips.workers.text = "Workers %d (%d free)" % [e.adults(), eco.unassigned]
+	chips.workers.tooltip_text = "Only adults work: %d adults, %d with a job, %d free.\nFree adults carry goods; give them a job on a building (click it) or the Jobs page (J).\n%d children and %d elders don't work." % [
+			e.adults(), e.adults() - eco.unassigned, eco.unassigned, roundi(e.children), roundi(e.elders)]
+	chips.workers.add_theme_color_override("font_color", INK)
 	chips.mood.text = "Happy %d%%" % roundi(e.satisfaction)
 	chips.mood.tooltip_text = "Satisfaction, heading to %d%%.\nAbove 50%% families move in, below 35%% people leave.\nSee People (P)." % roundi(eco.mood)
 	chips.mood.add_theme_color_override("font_color", INK if e.satisfaction >= 35.0 else RED_INK)
