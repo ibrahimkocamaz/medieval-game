@@ -397,7 +397,7 @@ func kits_for() -> Dictionary:
 	return out
 
 
-## Why a job makes less than it could: "Short of iron: 0 in store (iron comes from a mine + iron smelter)".
+## Why a job makes less than it could: "Short of iron: 0 in store (iron comes from a mine + smelter)".
 func short_text(job: String) -> String:
 	var good: String = short_of.get(job, "")
 	if good == "":
@@ -411,10 +411,10 @@ func short_text(job: String) -> String:
 	if good == "iron":
 		var ore := int(estate.stock.ore)
 		if ore > 0 and workers.get("smelter", 0) == 0:
-			return text + " - you have %d iron ORE: build an iron smelter (it turns ore + charcoal into iron) and a charcoal burner" % ore
+			return text + " - you have %d iron ORE: build a smelter (it turns ore + charcoal into iron) and a charcoal burner" % ore
 		if ore > 0 and estate.stock.charcoal < 1.0:
 			return text + " - the smelters have %d iron ore but no charcoal: charcoal burners make it from timber" % ore
-		return text + " - miners dig iron ore, the iron smelter turns it into iron with charcoal, or buy iron from merchants"
+		return text + " - miners dig iron ore, the smelter turns it into iron with charcoal, or buy iron from merchants"
 	return text + (" - made by %s" % maker if maker != "" else "") + ", or buy it from merchants"
 
 
