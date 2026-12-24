@@ -284,7 +284,7 @@ func paint(cells: Array[Vector2i], plan: int, project_id: int = 0, building_id: 
 			continue
 		var i := cell_index(c)
 		var new_id := project_id if plan != Plan.NONE else 0
-		var new_building := building_id if plan in PIECE_PLANS else 0
+		var new_building := building_id if plan in PIECE_PLANS or plan == Plan.PASTURE else 0  # pasture: its barn
 		if plans[i] == plan and project_of(i) == new_id and building_of(i) == new_building:
 			continue
 		changed[i] = [plans[i], project_of(i), progress[i], 0.0, demolish[i], building_of(i)]
@@ -758,6 +758,11 @@ func is_barn(id: int) -> bool:
 	return pieces.has(id) and Blueprints.CATALOG.get(pieces[id].preset, {}).has("animal")
 
 
+## The animals a barn keeps ("" if it isn't a barn).
+func animal_of(id: int) -> String:
+	return str(Blueprints.CATALOG.get(pieces[id].preset, {}).get("animal", "")) if pieces.has(id) else ""
+
+
 func is_pasture(c: Vector2i, built_only := false) -> bool:
 	if not in_bounds(c):
 		return false
@@ -765,10 +770,18 @@ func is_pasture(c: Vector2i, built_only := false) -> bool:
 	return plans[i] == Plan.PASTURE and (not built_only or is_built(i))
 
 
+## The barn a pasture square belongs to (0 = none). Touching pastures of different barns stay apart.
+func pasture_owner(c: Vector2i) -> int:
+	return building_of(cell_index(c)) if is_pasture(c) else 0
+
+
 ## The pasture that square c belongs to: {"cells": [squares], "barns": [piece ids]}, or {} if c is not pasture.
+## Only touching squares of the same barn count, so a cow pasture beside a sheep pasture is its own pasture.
 func pasture_at(c: Vector2i, built_only := false) -> Dictionary:
 	if not is_pasture(c, built_only):
 		return {}
+	var owner := pasture_owner(c)
+	var animal := animal_of(owner)
 	var cells: Array[Vector2i] = []
 	var barns := {}
 	var seen := {c: true}
@@ -782,10 +795,23 @@ func pasture_at(c: Vector2i, built_only := false) -> Dictionary:
 				continue
 			seen[n] = true
 			if is_pasture(n, built_only):
-				stack.append(n)
-			elif is_barn(building_at(n)):
+				if pasture_owner(n) == owner:
+					stack.append(n)
+			elif is_barn(building_at(n)) and (owner == 0 or animal_of(building_at(n)) == animal):
 				barns[building_at(n)] = true
 	return {"cells": cells, "barns": barns.keys()}
+
+
+## Pastures from before squares knew their barn: each touching group takes its first barn.
+func _tag_old_pastures() -> void:
+	for i in plans.size():
+		if plans[i] != Plan.PASTURE or building_of(i) != 0:
+			continue
+		var p := pasture_at(cell_of(i))
+		if p.barns.is_empty():
+			continue
+		for c in p.cells:
+			_set_building_of(cell_index(c), p.barns[0])
 
 
 ## Every pasture on the land (see pasture_at).
@@ -860,6 +886,7 @@ func load_data(data: Dictionary) -> bool:
 				pieces[int(key)]["animals"] = float(r.animals)  # the herd in a barn
 		for i in plans.size():
 			_set_building_of(i, building_of(i))
+		_tag_old_pastures()
 	next_project_id = int(data.next_project_id)
 	for key in data.name_counters:
 		name_counters[int(key)] = int(data.name_counters[key])

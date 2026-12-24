@@ -61,20 +61,28 @@ float building_edge_open(ivec2 c, vec2 f, int b, int door) {
 	return d;
 }
 
-// The side of a pasture with a fence: towards anything that isn't pasture or its barn.
-bool fenced_from(ivec2 n) {
+// The side of a pasture with a fence: towards anything that isn't the same pasture or its own barn.
+// Pasture squares keep their barn's id in building_tex, so pastures of different barns get a fence between them.
+int owner_at(ivec2 c) {
+	if (!inside_map(c)) { return -1; }
+	vec2 rg = texelFetch(building_tex, c, 0).rg;
+	return int(rg.r * 255.0 + 0.5) + int(rg.g * 255.0 + 0.5) * 256;
+}
+
+bool fenced_from(ivec2 n, int own) {
 	int p = plan_at(n);
-	if (p == 8) { return false; }
-	if (p == 7 && look_at(n) == 11) { return false; }
+	if (p == 8) { return owner_at(n) != own; }
+	if (p == 7 && look_at(n) == 11) { return false; }  // no fence against a barn wall
 	return true;
 }
 
 float fence_edge(ivec2 c, vec2 f) {
 	float d = 10.0;
-	if (fenced_from(c + ivec2(-1, 0))) { d = min(d, f.x); }
-	if (fenced_from(c + ivec2(1, 0))) { d = min(d, 1.0 - f.x); }
-	if (fenced_from(c + ivec2(0, -1))) { d = min(d, f.y); }
-	if (fenced_from(c + ivec2(0, 1))) { d = min(d, 1.0 - f.y); }
+	int own = owner_at(c);
+	if (fenced_from(c + ivec2(-1, 0), own)) { d = min(d, f.x); }
+	if (fenced_from(c + ivec2(1, 0), own)) { d = min(d, 1.0 - f.x); }
+	if (fenced_from(c + ivec2(0, -1), own)) { d = min(d, f.y); }
+	if (fenced_from(c + ivec2(0, 1), own)) { d = min(d, 1.0 - f.y); }
 	return d;
 }
 

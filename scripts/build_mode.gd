@@ -524,39 +524,44 @@ func _groups(cells: Dictionary) -> Array:
 
 
 # --- Pastures -------------------------------------------------------------------------
-# One drag = one pasture rectangle with its barn on the side facing the village. The fence
-# is drawn around touching pasture squares, so rectangles that touch become one pasture.
+# One drag = one pasture rectangle with its barn on the side facing the village. A rectangle
+# touching a pasture of the picked animal extends it (any size; a barn only if it is big
+# enough for one). Touching a pasture of another animal, it is a new pasture of its own with
+# its own barn and fence (pasture squares remember their barn: Territory.pasture_owner).
 
-## Why a pasture can't go here ("" if it can), the barn it brings, and where the barn stands.
+## Why a pasture can't go here ("" if it can), the barn it brings (maybe none), and the barn
+## whose pasture it extends (owner, 0 for a new pasture).
 func _pasture_plan(r: Rect2i) -> Dictionary:
+	var key := current_blueprint()
+	var owner := _joined_barn(r, key)
 	var n := Economy.MIN_PASTURE
-	if r.size.x < n or r.size.y < n:
-		return {"problem": "A pasture must be at least %d x %d squares" % [n, n]}
+	var big := r.size.x >= n and r.size.y >= n
+	if owner == 0 and not big:
+		return {"problem": "A new pasture must be at least %d x %d squares (or touch a %s pasture to make it bigger)" % [n, n, Blueprints.CATALOG[key].animal]}
 	for c in _rect_cells(r):
 		if territory.is_pasture(c):
-			continue  # overlapping the pasture it joins is fine
+			if owner != 0 and territory.pasture_owner(c) == owner:
+				continue  # overlapping the pasture it extends is fine
+			return {"problem": "That is another pasture (erase it first)"}
 		var text := Territory.blocked_text(territory.why_not(c, Territory.Plan.PASTURE), Territory.Plan.PASTURE)
 		if text != "":
 			return {"problem": text}
-	var key := _joined_barn(r)
-	var barn := _barn_spot(r, key)
-	if barn.is_empty():
-		return {"problem": "No room for the %s here" % Blueprints.CATALOG[key].name.to_lower()}
-	return {"problem": "", "key": key, "barn": barn, "joins": _touches_pasture(r)}
+	var barn: Array[Vector2i] = []
+	if big:
+		barn = _barn_spot(r, key)
+		if barn.is_empty() and owner == 0:
+			return {"problem": "No room for the %s here" % Blueprints.CATALOG[key].name.to_lower()}
+	return {"problem": "", "key": key, "barn": barn, "owner": owner, "joins": owner != 0}
 
 
-## A rectangle that touches a pasture joins it, and keeps the same animals as that pasture.
-func _joined_barn(r: Rect2i) -> String:
-	var seen := {}
+## The barn of a touching pasture with the same animals as the picked barn, or 0.
+func _joined_barn(r: Rect2i, key: String) -> int:
+	var animal: String = Blueprints.CATALOG[key].get("animal", "")
 	for c in _touching(r):
-		if seen.has(c) or not territory.is_pasture(c):
-			continue
-		var p := territory.pasture_at(c)
-		for k in p.cells:
-			seen[k] = true
-		for id in p.barns:
-			return territory.pieces[id].preset
-	return current_blueprint()
+		var id := territory.pasture_owner(c)
+		if id != 0 and territory.pieces.has(id) and Blueprints.CATALOG.get(territory.pieces[id].preset, {}).get("animal", "") == animal:
+			return id
+	return 0
 
 
 func _touches_pasture(r: Rect2i) -> bool:
@@ -609,11 +614,16 @@ func _place_pasture(r: Rect2i) -> void:
 		message.emit(plan.problem)
 		return
 	var barn: Array[Vector2i] = plan.barn
-	var rot := 0 if _bounds(barn).size.x >= _bounds(barn).size.y else 1
-	var id := territory.create_piece(plan.key, rot)
-	var barn_order := territory.create_project(Territory.Plan.BUILDING)
-	territory.get_project(barn_order).name = Blueprints.CATALOG[plan.key].name
-	var changes := territory.paint(barn, Territory.Plan.BUILDING, barn_order, id)
+	var changes := {}
+	var owner: int = plan.owner
+	if not barn.is_empty():
+		var rot := 0 if _bounds(barn).size.x >= _bounds(barn).size.y else 1
+		var id := territory.create_piece(plan.key, rot)
+		var barn_order := territory.create_project(Territory.Plan.BUILDING)
+		territory.get_project(barn_order).name = Blueprints.CATALOG[plan.key].name
+		changes = territory.paint(barn, Territory.Plan.BUILDING, barn_order, id)
+		if owner == 0:
+			owner = id
 	var taken := {}
 	for c in barn:
 		taken[c] = true
@@ -621,7 +631,7 @@ func _place_pasture(r: Rect2i) -> void:
 	for c in _rect_cells(r):
 		if not taken.has(c):
 			grass.append(c)
-	changes.merge(territory.paint(grass, Territory.Plan.PASTURE, _stroke_project))
+	changes.merge(territory.paint(grass, Territory.Plan.PASTURE, _stroke_project, owner))
 	for i in changes:
 		if not _stroke_changes.has(i):
 			_stroke_changes[i] = changes[i]
@@ -867,7 +877,13 @@ func _pasture_preview(r: Rect2i) -> void:
 	var animal: String = Blueprints.CATALOG[key].animal
 	var info: Dictionary = Catalog.ANIMALS[animal]
 	var grass: int = r.get_area() - plan.barn.size()
-	hover_info += "  -  %s, %s" % ["joins the %s pasture" % animal if plan.joins else "%s pasture" % animal.capitalize(),
-			Blueprints.CATALOG[key].name.to_lower()]
-	hover_info += "  -  room for %d %s" % [mini(info.capacity, grass / info.squares), animal]
+	if plan.joins:
+		hover_info += "  -  makes the %s pasture bigger (+%d squares%s)" % [animal, grass,
+				", another %s" % Blueprints.CATALOG[key].name.to_lower() if not plan.barn.is_empty() else ""]
+	else:
+		hover_info += "  -  new %s pasture, %s" % [animal, Blueprints.CATALOG[key].name.to_lower()]
+		hover_info += "  -  room for %d %s" % [mini(info.capacity, grass / info.squares), animal]
+	if plan.barn.is_empty():
+		structure_view.clear_ghost()
+		return
 	structure_view.show_ghost(plan.barn, "square", Vector2i.ZERO, Color(0.45, 0.28, 0.12))
