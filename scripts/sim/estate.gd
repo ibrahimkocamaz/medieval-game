@@ -18,7 +18,7 @@ const DRILL_NAMES := ["Guard", "Half", "Drill"]  # share of a soldier's day spen
 
 ## The starting village (Ibrahim 25 Dec: start with 50 people).
 const START_PEOPLE := {"children": 16.0, "adults": 29.0, "elders": 5.0}
-const START_JOBS := {"farmer": 8, "spearman": 2}
+const START_JOBS := {"farmer": 8}  # no soldiers without barracks and a training ground (Ibrahim 25 Dec)
 ## Food to last the first spring (crops come in at the autumn harvest).
 const START_STOCK := {"grain": 1100.0, "produce": 250.0, "meat": 80.0, "timber": 120.0, "planks": 30.0,
 		"stone": 60.0, "iron": 10.0, "tools": 14.0, "clothes": 12.0, "spears": 2.0, "shields": 2.0}
@@ -42,6 +42,8 @@ var levy_called := false  # called up: they stop work and drill full time
 var drill := {"spearman": 1, "archer": 1, "man_at_arms": 1, "levy": 1}  # index into DRILL_NAMES
 var training := {"spearman": 0.0, "archer": 0.0, "man_at_arms": 0.0, "levy": 0.0}  # 0..1
 var experience := {"spearman": 0.0, "archer": 0.0, "man_at_arms": 0.0, "levy": 0.0}  # from real fights (later)
+var serving := {"spearman": 0, "archer": 0, "man_at_arms": 0}  # retinue soldiers who finished their training
+var recruits := {"spearman": [], "archer": [], "man_at_arms": []}  # days each recruit has trained so far
 var arrivals := 0.0  # immigrants on their way; a family moves in when it reaches 4
 
 
@@ -74,6 +76,9 @@ func reset() -> void:
 		training[k] = 0.0
 		experience[k] = 0.0
 		drill[k] = 1
+	for k in serving:
+		serving[k] = 0
+		recruits[k] = []
 	arrivals = 0.0
 
 
@@ -148,7 +153,8 @@ func date_text() -> String:
 func save_data() -> Dictionary:
 	return {"day": day, "children": children, "adults": adults_f, "elders": elders, "jobs": jobs, "stock": stock,
 			"silver": silver, "tax": tax, "satisfaction": satisfaction, "levy": levy, "levy_called": levy_called,
-			"drill": drill, "training": training, "experience": experience, "arrivals": arrivals, "orders": orders}
+			"drill": drill, "training": training, "experience": experience, "arrivals": arrivals, "orders": orders,
+			"serving": serving, "recruits": recruits}
 
 
 func load_data(data: Dictionary) -> void:
@@ -177,3 +183,6 @@ func load_data(data: Dictionary) -> void:
 			if own.has(key):
 				own[key] = int(saved[key]) if table == "drill" else float(saved[key])
 	arrivals = float(data.get("arrivals", 0.0))
+	for k in serving:  # older saves: the soldiers they had were already serving
+		serving[k] = int(data.get("serving", {}).get(k, jobs.get(k, 0)))
+		recruits[k] = Array(data.get("recruits", {}).get(k, [])).map(func(v): return float(v))

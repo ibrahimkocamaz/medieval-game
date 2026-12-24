@@ -33,7 +33,7 @@ const RESERVE_STONE := 40.0  # per rock square
 const RESERVE_IRON := 15.0  # per iron square
 const NEARBY := 12  # squares searched around a workplace for forest, rock, iron, water or clay
 const FOR_FULL := {"forest": 120, "rock": 30, "iron": 20, "water": 15, "clay": 8}
-const MANOR_SOLDIERS := 4  # the lord's household guard
+const MANOR_SOLDIERS := 0  # soldier places come from barracks only (Ibrahim 25 Dec)
 const MANOR_WATER := 20  # the manor's own well
 const BASE_STORAGE := {"food": 3000.0, "goods": 600.0, "arms": 20.0}  # the manor's cellars and stores
 ## People.
@@ -352,6 +352,8 @@ func assign(builder_demand: int) -> void:
 		var places: int = slots[job]
 		if Catalog.is_soldier(job):
 			places = mini(soldier_room, kits.get(job, 0))
+			if zone_squares.get(Catalog.SOLDIERS[job].trains_at, 0) == 0:
+				places = mini(places, estate.serving[job])  # no training ground: no new recruits
 		var n := mini(mini(estate.jobs[job], places), free)
 		workers[job] = n
 		free -= n

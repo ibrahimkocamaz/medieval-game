@@ -250,7 +250,9 @@ func _next(p: Dictionary) -> void:
 func _soldier(p: Dictionary) -> void:
 	var type: String = p.job
 	var zone: String = Catalog.SOLDIERS[type].trains_at
-	var drilling := _rng.randf() < economy.military.drill_share(type)
+	var m: Military = economy.military
+	var learning := float(m.in_training(type)) / maxf(economy.workers.get(type, 0), 1.0)  # recruits always train
+	var drilling := _rng.randf() < learning + (1.0 - learning) * m.drill_share(type)
 	if drilling:
 		var cells := _zone_cells(zone)
 		if not cells.is_empty():

@@ -901,8 +901,23 @@ func _update_army() -> void:
 		for good in Catalog.SOLDIERS[type].kit:
 			kit.append(Catalog.good_name(good).to_lower())
 		var text := "%d serving, %d with %s, trained %d%%" % [n, m.equipped[type], " + ".join(kit), roundi(e.training[type] * 100.0)]
-		if type != "levy" and e.jobs[type] > n:
-			text += " - %d waiting for their kit (Orders, O)" % (e.jobs[type] - n)
+		if type != "levy":
+			var zone: String = Catalog.SOLDIERS[type].trains_at
+			var learning := m.in_training(type)
+			if learning > 0:
+				var days := m.days_to_next(type)
+				text += " - %d recruit%s training (%s)" % [learning, "" if learning == 1 else "s",
+						"next in %d days" % ceili(days) if days < INF else "the %s is full" % Blueprints.CATALOG[zone].name.to_lower()]
+			var short: int = e.jobs[type] - eco.workers[type]
+			if short > 0:
+				if eco.soldier_slots == 0:
+					text += " - build barracks first"
+				elif eco.zone_squares.get(zone, 0) == 0:
+					text += " - needs a %s to recruit" % Blueprints.CATALOG[zone].name.to_lower()
+				elif eco.kits_for().get(type, 0) < e.jobs[type]:
+					text += " - %d waiting for their kit (Orders, O)" % short
+				else:
+					text += " - %d wanted, no room" % short
 		if m.squads(type) > 0:
 			text += ", %d squad%s" % [m.squads(type), "" if m.squads(type) == 1 else "s"]
 		row.status.text = text
@@ -914,8 +929,8 @@ func _update_army() -> void:
 		used += eco.workers[t]
 	var yard: int = eco.zone_squares.get("training_yard", 0) / int(Blueprints.CATALOG.training_yard.per)
 	var range_room: int = eco.zone_squares.get("archery_range", 0) / int(Blueprints.CATALOG.archery_range.per)
-	army_label.text = "Places %d of %d.  Wages %.1f silver a day.  Strength %.0f (safe for %d people).\nTraining yard: room for %d.  Archery range: room for %d.  Drill = time on the yard; guards stand at gates and towers." % [
-			used, eco.soldier_slots, m.wages(eco), m.strength, int(m.strength * Economy.PEOPLE_PER_SOLDIER), yard, range_room]
+	army_label.text = "Barracks places %d of %d. New soldiers train %d days on their ground before they serve.\n" % [used, eco.soldier_slots, int(Military.RECRUIT_DAYS)] + "Wages %.1f silver a day.  Strength %.0f (safe for %d people).\nTraining yard: room for %d.  Archery range: room for %d.  Drill = time on the yard; guards stand at gates and towers." % [
+			m.wages(eco), m.strength, int(m.strength * Economy.PEOPLE_PER_SOLDIER), yard, range_room]
 
 
 # --- Orders tab: arms for the whole town (Ibrahim 25 Dec: one shared screen, not per armoury) ---
