@@ -23,6 +23,7 @@ const FAR := 1 << 29  # not reachable
 
 var territory: Territory
 var astar := AStarGrid2D.new()
+var road_astar := AStarGrid2D.new()  # carts: only built roads, gates and bridges
 var cost := PackedByteArray()
 var version := 0  # goes up with every rebuild
 var entrances := {}  # piece id -> Territory.entrance_of result ({} = cut off)
@@ -42,6 +43,13 @@ func _init(t: Territory) -> void:
 	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	astar.update()
+	road_astar.region = Rect2i(0, 0, n, n)
+	road_astar.cell_size = Vector2.ONE
+	road_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	road_astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	road_astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	road_astar.update()
+	road_astar.fill_solid_region(road_astar.region, true)
 	cost.resize(n * n)
 	cost.fill(255)  # so the first rebuild sets every square
 	t.plans_changed.connect(mark_dirty)
@@ -70,6 +78,7 @@ func rebuild() -> void:
 		if k != cost[i]:
 			cost[i] = k
 			astar.set_point_solid(c, k == 0)
+			road_astar.set_point_solid(c, k != COST_ROAD)
 			if k > 0:
 				astar.set_point_weight_scale(c, float(k) / COST_OPEN)
 	entrances.clear()
@@ -184,6 +193,46 @@ func nearest_store(kind: String, c: Vector2i) -> Vector2i:
 		if d < best_d:
 			best_d = d
 			best = s
+	return best
+
+
+## A cart's path along roads between two road squares (empty if there is none).
+func road_path(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	if not is_road(from) or not is_road(to):
+		return []
+	return road_astar.get_id_path(from, to)
+
+
+func is_road(c: Vector2i) -> bool:
+	return road_astar.is_in_boundsv(c) and not road_astar.is_point_solid(c)
+
+
+## c if it is a road square, else a road square next to it, else (-1, -1).
+func road_next_to(c: Vector2i) -> Vector2i:
+	if is_road(c):
+		return c
+	for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+		if is_road(c + d):
+			return c + d
+	return Vector2i(-1, -1)
+
+
+## The road square beside a piece nearest its door, where a cart stops ((-1, -1) = no road).
+func cart_stop(id: int) -> Vector2i:
+	var door: Dictionary = entrances.get(id, {})
+	var near: Vector2i = door.get("out", Vector2i(-1, -1))
+	var best := road_next_to(near) if near.x >= 0 else Vector2i(-1, -1)
+	if best.x >= 0:
+		return best
+	var best_d := INF
+	for c in territory.piece_cells(id):
+		for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var n: Vector2i = c + d
+			if is_road(n):
+				var dist := Vector2(n).distance_squared_to(Vector2(near if near.x >= 0 else c))
+				if dist < best_d:
+					best_d = dist
+					best = n
 	return best
 
 

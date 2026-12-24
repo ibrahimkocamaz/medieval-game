@@ -165,7 +165,12 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - Land view is colourful (grass, forest crowns, river with ripples/foam/ice, stone walls with merlons and SE
   shadows, gable roofs, market stalls, people and animals from above). The 2D look is still open to change.
 - Water: the SphereX 3D water addon was removed (3D only); "just keep water" now means the 2D water in map2d.
-- Pasture barns are exempt from the "buildings must touch a road" rule (Territory.can_place(..., needs_road = false)).
+- ROADS (Ibrahim 25 Dec): buildings may be placed WITHOUT a road (the old "must touch a road" rule is gone). Off the
+  roads a load is carried at x0.65 pace (VillagerView.LOADED_OFF_ROAD; roads are also quicker to walk). CARTS KEEP TO
+  BUILT ROADS (WalkGrid.road_astar / road_path / cart_stop): carters only load at piles with a road beside the building
+  (or the fields) and unload at stores with a road (VillagerView._carter, _cart_stop, _cart_store, _cart_path).
+  HOMES without a built road beside them: need "roads" (Economy.road_homes_share, weight 1) = share of housed people
+  living on a road; warning + card line. Workplaces/stores without a road: card "No road: carts can't reach it".
 
 ## Architecture
 - scripts/territory/territory.gd: land + plans + build progress + orders + placed pieces. The ONLY world data.

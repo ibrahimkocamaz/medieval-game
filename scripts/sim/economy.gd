@@ -46,9 +46,10 @@ const HOMELESS_LEAVING := 0.03  # share of the people without a home leaving per
 const FAMILY := 4  # immigrants arrive as a family: 2 adults, 2 children
 ## Needs: weight in satisfaction.
 const NEEDS := {"food": 3.0, "homes": 2.0, "warmth": 2.0, "water": 1.5, "variety": 1.0, "clothes": 1.0,
-		"faith": 1.0, "drink": 0.5, "safety": 1.0}
+		"faith": 1.0, "drink": 0.5, "safety": 1.0, "roads": 1.0}
 const NEED_NAMES := {"food": "Food", "homes": "Homes", "warmth": "Warmth (firewood)", "water": "Water (wells)",
-		"variety": "Food variety", "clothes": "Clothes", "faith": "Faith (chapel)", "drink": "Ale (tavern)", "safety": "Safety (soldiers)"}
+		"variety": "Food variety", "clothes": "Clothes", "faith": "Faith (chapel)", "drink": "Ale (tavern)", "safety": "Safety (soldiers)",
+		"roads": "Roads to homes"}
 const TAX_MOOD := [8.0, 0.0, -6.0, -15.0]  # satisfaction from the tax level
 const FIREWOOD := [0.0, 0.0, 0.015, 0.04]  # timber per person per day, by season
 const CLOTHES_PER_DAY := 1.0 / 240.0  # clothes last two years
@@ -207,7 +208,7 @@ func recount() -> void:
 		homes += piece.get("homes", 0)
 		if piece.has("homes") and reachable:
 			home_cells.append(entrance.out)
-			houses.append({"id": id, "homes": piece.homes, "door": entrance.out})
+			houses.append({"id": id, "homes": piece.homes, "door": entrance.out, "road": t.touches_road(cells, true)})
 		for kind in piece.get("storage", {}):
 			if reachable:
 				storage[kind] += piece.storage[kind]
@@ -402,6 +403,19 @@ func order_wanted(good: String) -> float:
 	return maxf(o.make, 0.0) + maxf(o.keep - have, 0.0)
 
 
+## Share of the housed people whose home has a road at its side (Ibrahim 25 Dec: homes may
+## stand away from roads, but their people are unhappy about it).
+func road_homes_share() -> float:
+	var housed := 0.0
+	var on_road := 0.0
+	for h in houses:
+		var n: float = float(folk.residents(h.id).size()) if folk else float(h.homes)
+		housed += n
+		if h.get("road", true):
+			on_road += n
+	return on_road / housed if housed > 0.0 else 1.0
+
+
 func working_people() -> int:
 	var n := 0
 	for job in workers:
@@ -508,6 +522,7 @@ func tick(dt_days: float, builder_demand: int) -> void:
 	needs.water = clampf(serves.water / maxf(pop, 1.0), 0.0, 1.0)
 	needs.faith = clampf(_staffed("faith") / maxf(pop, 1.0), 0.0, 1.0)
 	needs.homes = clampf(homes / maxf(pop, 1.0), 0.0, 1.0)
+	needs.roads = road_homes_share()
 
 	# Soldiers: equipment, drill, strength; their safety; their wages.
 	military.update(self, dt_days)
@@ -850,6 +865,8 @@ func describe_piece(id: int) -> PackedStringArray:
 		house_people()
 		if residents.has(id):
 			out.append("Lives here: %d of %d" % [residents[id], piece.homes])
+			if not territory.touches_road(territory.piece_cells(id), true):
+				out.append("No road to it: the people living here are unhappy")
 			if folk != null:
 				out.append_array(folk.name_lines(folk.residents(id)))
 		else:
@@ -910,6 +927,9 @@ func describe_piece(id: int) -> PackedStringArray:
 					made.append("%.1f %s" % [per_day * info.out[good], Catalog.good_name(good).to_lower()])
 				if per_day > 0.0:
 					out.append("Now: about %s a day" % ", ".join(made))
+	if piece.kind == Territory.Plan.BUILDING and Blueprints.has_door(key) and not territory.touches_road(territory.piece_cells(id), true) \
+			and (piece.has("work") or piece.has("storage")):
+		out.append("No road: carts can't reach it, carrying is slower")
 	out.append_array(haulage.describe(id))
 	for kind in piece.get("serves", {}):
 		var what: String = {"faith": "Church services", "water": "Water", "drink": "Ale"}.get(kind, kind)
@@ -1028,6 +1048,10 @@ func warnings() -> PackedStringArray:
 			if b.capacity < Catalog.ANIMALS[b.animal].capacity * 0.99:
 				out.append("A pasture is too small for its %s: make it bigger." % b.animal)
 				break
+	var off_road := houses.filter(func(h): return not h.get("road", true))
+	if not off_road.is_empty():
+		out.append("%d home%s without a road: the people there are unhappy. Draw a road to %s." % [off_road.size(),
+				"" if off_road.size() == 1 else "s", "it" if off_road.size() == 1 else "them"])
 	if estate.population() > homes + 0.5:
 		out.append("Not enough homes: people are leaving. Build houses.")
 	if estate.silver <= 0.0 and military.wages(self) > 0.0:

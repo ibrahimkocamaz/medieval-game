@@ -33,7 +33,8 @@ const SKIN := [Color(0.93, 0.78, 0.62), Color(0.85, 0.66, 0.5), Color(0.7, 0.5, 
 const HAIR := [Color(0.25, 0.17, 0.1), Color(0.12, 0.1, 0.08), Color(0.6, 0.45, 0.25), Color(0.5, 0.25, 0.12), Color(0.6, 0.6, 0.58)]
 const TOOLS := {"woodcutter": "axe", "quarryman": "pick", "miner": "pick", "builder": "hammer", "smith": "hammer",
 		"carpenter": "hammer", "farmer": "spade", "gardener": "spade", "forester": "spade"}
-const CART_PACE := 1.5  # carters with their cart are this much quicker
+const CART_PACE := 1.5  # carters with their cart are this much quicker (they keep to the roads)
+const LOADED_OFF_ROAD := 0.65  # a load is much slower to carry off the roads (Ibrahim 25 Dec)
 const FIGURE := 0.36  # metres: body radius (a little larger than life, to be seen)
 
 var rig  # for the paper look (figures fade a little on the planning table)
@@ -49,6 +50,8 @@ var _people: Array[Dictionary] = []
 var _waiting: Array[Dictionary] = []  # people who need a path
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.0
+var _stops := {}  # pile source -> the road square where a cart can load there ((-1, -1) = no road)
+var _stops_version := -1
 var _started := false  # the first people (at the start or after loading) begin at their work
 
 
@@ -285,26 +288,68 @@ func _carrier(p: Dictionary) -> void:
 	_go_home(p)
 
 
-## Carters: to the fullest pile (one cart per pile at a time), load the cart, to the store;
-## when nothing waits, back to the cart shed.
+## Carters keep to the roads (Ibrahim 25 Dec: carts can't reach places without roads): to the
+## fullest pile that has a road beside it (one cart per pile), load the cart there, along the
+## roads to a store with a road; when nothing waits, back into the cart shed.
 func _carter(p: Dictionary) -> void:
 	var busy := {}
 	for q in _people:
 		if q.get("then", "") == "pickup" and (q.state == "walk" or q.state == "wait"):
 			busy[q.fetch] = busy.get(q.fetch, 0) + (3 if q.job == "carter" else 1)
+	for source in economy.haulage.piles:
+		if _cart_stop(source).x < 0 or _cart_store(economy.haulage.main_kind(source), p.cell).is_empty():
+			busy[source] = 1000  # no road there, or no store with a road for it
 	var pick := economy.haulage.fullest(busy, 30.0)
 	if not pick.is_empty():
 		p.fetch = pick[0]
 		p.fetch_kind = pick[1]
-		if pick[0] == Haulage.FIELDS:
-			_go(p, _pick(economy.field_cells, p.home), "pickup")
-		else:
-			_go_in(p, pick[0], ["store", "work"], "pickup")
+		_go(p, _cart_stop(pick[0]), "pickup")
 		return
 	if p.place.get("id", 0) != 0:
 		_go_in(p, p.place.id, ["store", "sit"], "idle")
 	else:
 		_go(p, p.home, "idle")
+
+
+## Where a cart loads at a pile: the road beside the workplace, or beside the fields.
+func _cart_stop(source: int) -> Vector2i:
+	if _stops_version != walk.version:
+		_stops.clear()
+		_stops_version = walk.version
+	if not _stops.has(source):
+		var stop := Vector2i(-1, -1)
+		if source == Haulage.FIELDS:
+			for c in economy.field_cells:
+				var r := walk.road_next_to(c)
+				if r.x >= 0:
+					stop = r
+					break
+		elif source > 0:
+			stop = walk.cart_stop(source)
+		_stops[source] = stop
+	return _stops[source]
+
+
+## The nearest store of this kind a cart can reach: {"stop", "name"} ({} if none has a road).
+func _cart_store(kind: String, from: Vector2i) -> Dictionary:
+	if kind == "":
+		return {}
+	var best := {}
+	var best_d := INF
+	var manor := walk.road_next_to(territory.manor_door())
+	if manor.x >= 0:
+		best = {"stop": manor, "name": "the manor"}
+		best_d = Vector2(manor).distance_squared_to(Vector2(from))
+	for id in walk.entrances:
+		if walk.entrances[id].is_empty() or not territory.is_piece_built(id):
+			continue
+		if not Blueprints.CATALOG.get(territory.preset_of(id), {}).get("storage", {}).has(kind):
+			continue
+		var stop := _cart_stop(id)
+		if stop.x >= 0 and Vector2(stop).distance_squared_to(Vector2(from)) < best_d:
+			best_d = Vector2(stop).distance_squared_to(Vector2(from))
+			best = {"stop": stop, "name": territory.piece_name(id)}
+	return best
 
 
 ## Children play near their home, and sometimes run to the market square.
@@ -381,7 +426,12 @@ func _pick_up(p: Dictionary, source: int, kind: String) -> bool:
 			most = got.cargo[good]
 			main = good
 	p.load = {"timber": "log", "planks": "log", "stone": "stone", "clay": "stone", "bricks": "stone", "ore": "ore", "iron": "ore"}.get(main, "sack")
-	_go_store(p, kind)
+	var store := _cart_store(kind, p.cell) if p.job == "carter" else {}
+	if not store.is_empty():
+		_go(p, store.stop, "deliver")  # the cart unloads at the store's road
+		p.dest = store.name
+	else:
+		_go_store(p, kind)
 	return true
 
 
@@ -422,6 +472,27 @@ func _go_store(p: Dictionary, kind: String) -> void:
 	p.dest = "the manor" if square == territory.manor_door() else "the store"
 
 
+## A cart's way: onto the road next to where it is, along the roads, off at the road next to
+## the goal. Empty if the goal has no road beside it.
+func _cart_path(start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
+	var on := walk.road_next_to(start)
+	var off := walk.road_next_to(goal)
+	if off.x < 0:
+		return []
+	if on.x < 0:
+		return _straighten(walk.path(start, goal))  # stranded off the road: push the cart back by hand
+	var road := walk.road_path(on, off)
+	if road.is_empty():
+		return []
+	var out: Array[Vector2i] = []
+	if start != on:
+		out.append(start)
+	out.append_array(_straighten(road))
+	if goal != off:
+		out.append(goal)
+	return out
+
+
 ## The building with an inside that this point is in (0 = outside).
 func _inside_at(pos: Vector3) -> int:
 	var c := territory.cell_at(pos)
@@ -446,10 +517,13 @@ func _route(p: Dictionary) -> Array:
 			way.reverse()
 			route.append_array(way.slice(1))  # from here to the square in front of the door
 			start = walk.entrances.get(inside, {}).get("out", start)
-	var path := walk.path(start, p.goal)
+	var path: Array[Vector2i] = []
+	if p.job == "carter":
+		path = _cart_path(start, p.goal)
+	else:
+		path = _straighten(walk.path(start, p.goal))
 	if path.is_empty():
 		return []
-	path = _straighten(path)
 	for k in path.size():
 		if k == 0 and not route.is_empty():
 			continue  # already in front of the door
@@ -563,6 +637,8 @@ func _update(p: Dictionary, dt: float) -> void:
 				var cost: int = walk.cost[territory.cell_index(c)] if territory.in_bounds(c) and walk.cost[territory.cell_index(c)] > 0 else WalkGrid.COST_OPEN
 				p.pace = WALK_SPEED * float(WalkGrid.COST_OPEN) / cost  # quicker on roads, slower in fields
 				p.pace *= 0.7 if p.job == "elder" else 1.15 if p.job == "child" else CART_PACE if p.job == "carter" else 1.0
+				if p.load != "" and cost != WalkGrid.COST_ROAD and p.job != "carter":
+					p.pace *= LOADED_OFF_ROAD
 				var step: float = p.pace * dt
 				if to.length() <= step:
 					p.pos = Vector3(target.x, 0, target.z)

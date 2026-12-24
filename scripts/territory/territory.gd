@@ -660,21 +660,22 @@ func place_problem(cells: Array[Vector2i], plan: int, needs_road := true) -> Str
 			reason = "occupied"
 		if reason != "":
 			return reason
-	if plan == Plan.BUILDING and needs_road and not touches_road(cells):
-		return "road"
+	# Buildings may stand away from roads (Ibrahim 25 Dec): carrying is slower there, carts can't
+	# reach them, and homes without a road make their people unhappy (Economy).
 	return ""
 
 
-## Whether a footprint has a road (planned or built, or a gate in it) on one of its sides
-## (Ibrahim 25 Dec: buildings are built touching a road).
-func touches_road(cells: Array) -> bool:
+## Whether a footprint has a road (planned or built, or a gate in it) on one of its sides;
+## built_only: only a finished road counts (for road access: carts, homes).
+func touches_road(cells: Array, built_only := false) -> bool:
 	var own := {}
 	for c in cells:
 		own[c] = true
 	for c in cells:
 		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var n: Vector2i = c + d
-			if not own.has(n) and in_bounds(n) and plans[cell_index(n)] in [Plan.ROAD, Plan.GATE]:
+			if not own.has(n) and in_bounds(n) and plans[cell_index(n)] in [Plan.ROAD, Plan.GATE] \
+					and (not built_only or is_built(cell_index(n))):
 				return true
 	return false
 
