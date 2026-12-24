@@ -253,7 +253,9 @@ func _soldier(p: Dictionary) -> void:
 ## home), or go back to their own house for a while.
 func _carrier(p: Dictionary) -> void:
 	if p.load == "" and _rng.randf() < 0.25:
-		var far: Array = economy.workplaces.filter(func(w): return w.dist > 60 and w.dist < WalkGrid.FAR and w.get("workers", 0) > 0)
+		# Only places that make goods (not a church, tavern or barracks: nothing to carry from there).
+		var far: Array = economy.workplaces.filter(func(w): return w.dist > 60 and w.dist < WalkGrid.FAR and w.get("workers", 0) > 0 \
+				and not Catalog.JOBS.get(w.job, {}).get("out", {}).is_empty())
 		if not far.is_empty():
 			var w: Dictionary = far[_rng.randi_range(0, far.size() - 1)]
 			p.place = w
