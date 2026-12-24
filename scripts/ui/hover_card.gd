@@ -82,7 +82,10 @@ func _process(delta: float) -> void:
 		return
 	var ok := _may_show()
 	var person := _hovered_person() if ok else 0
+	if person != 0 and person == main.ui.person_panel.person:
+		person = -1  # already pinned on the left: no card, and no building card under them either
 	var id := _hovered_piece() if ok and person == 0 else 0
+	person = maxi(person, 0)
 	main.hover_view.person = person
 	main.hover_view.piece = id if not main.rig.planning else 0  # the planning table outlines it itself
 	if id == 0 and person == 0:

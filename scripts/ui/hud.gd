@@ -82,6 +82,7 @@ var trade_label: Label
 var _trade_rows := {}  # good -> Label
 var reset_dialog: ConfirmationDialog
 var details_panel: PanelContainer
+var person_panel: PersonPanel  # the villager clicked on the land view
 var details_title: Label
 var details_body: Label
 var _root: Control
@@ -247,6 +248,11 @@ func setup(m) -> void:
 	root.add_child(details_panel)
 	details_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	main.build_mode.inspected.connect(func(_id): _update_details())
+
+	person_panel = PersonPanel.new()
+	root.add_child(person_panel)
+	person_panel.setup(main)
+	person_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 
 	var card := HoverCard.new()
 	root.add_child(card)
@@ -416,7 +422,7 @@ func _build_drop_panels(root: Control) -> void:
 ## onto a second line on a narrow window) and the warnings centred.
 func _position_drop_panels() -> void:
 	bar_bottom = top_bar.get_rect().end.y
-	for panel in [help_panel, menu_panel, orders_panel, details_panel]:
+	for panel in [help_panel, menu_panel, orders_panel, details_panel, person_panel]:
 		panel.offset_top = bar_bottom + 10.0
 	stores_panel.reset_size()
 	stores_panel.position = Vector2(clampf(stores_button.get_global_rect().position.x - 12.0, 16.0, _root.size.x - stores_panel.size.x - 16.0), bar_bottom + 6.0)
@@ -786,6 +792,8 @@ func _go_to_person(id: int) -> void:
 		main.toggle_planning()
 	main.rig.target = at
 	main.rig.view_height = 30.0
+	open_page(_page)  # close the page so the person is in view
+	person_panel.open(id)
 
 
 func _update_people() -> void:

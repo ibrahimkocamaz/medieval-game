@@ -69,6 +69,9 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   VillagerView.activity(pid) says what they do now. Hover a villager on the land view: gold ring + card (name,
   role and age, Now: activity, family, household, home, work, levy). House cards list residents by household,
   workplaces their workers by name. People page (P): townsfolk list by household, click a name to go to them.
+  CLICK a villager (Ibrahim: they walk away from the mouse) -> PersonPanel (scripts/ui/person_panel.gd) pinned top
+  left, live "Now:", ring stays on them; Follow (F) keeps the camera on them until the view is dragged/moved
+  (CameraRig.panned); click open ground / Esc / Tab closes; clicking another villager switches.
 - COLLISION (Ibrahim, 24 Dec): plans never overlap (Territory.why_not gives the reason; erase or demolish first).
   Fields, pastures, buildings and towers can't go on forest (woodcutters clear it first; towers added by Ibrahim
   24 Dec); walls, gates and roads may cut through forest. Blocked strokes/pieces show a message (Territory.blocked_text).

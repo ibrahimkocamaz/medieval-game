@@ -5,6 +5,7 @@ extends Camera2D
 ## paper look (`eased` drives the global shader parameter paper_mix).
 
 signal mode_changed(planning: bool)
+signal panned  # the player moved the view by hand (drag or keys): stops following a villager
 
 const BLEND_TIME := 0.35
 const MIN_VIEW := 12.0  # metres of land visible top to bottom, zoomed in
@@ -57,6 +58,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		if event.button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT):
 			target -= event.relative / zoom.x  # drag the map like a sheet of paper
+			panned.emit()
 
 
 ## Zooms; towards the mouse when `at_mouse` (the point under it stays put).
@@ -81,6 +83,8 @@ func _move(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
 		dir.x -= 1
 	target += dir * view_height * (1.6 if Input.is_key_pressed(KEY_SHIFT) else 0.7) * delta
+	if dir != Vector2.ZERO:
+		panned.emit()
 	if Input.is_physical_key_pressed(KEY_EQUAL) or Input.is_physical_key_pressed(KEY_KP_ADD):
 		_zoom(pow(0.25, delta))
 	if Input.is_physical_key_pressed(KEY_MINUS) or Input.is_physical_key_pressed(KEY_KP_SUBTRACT):

@@ -16,6 +16,11 @@ var person := 0:
 		if v != person:
 			person = v
 			queue_redraw()
+var pinned := 0:  # the villager whose panel is open (PersonPanel): ringed while it is open
+	set(v):
+		if v != pinned:
+			pinned = v
+			queue_redraw()
 var _zoom := 1.0
 var piece := 0:
 	set(v):
@@ -25,7 +30,7 @@ var piece := 0:
 
 
 func _process(_delta: float) -> void:
-	if person != 0:
+	if person != 0 or pinned != 0:
 		queue_redraw()  # they move
 	var z := get_viewport().get_canvas_transform().get_scale().x
 	if piece != 0 and absf(z - _zoom) > _zoom * 0.05:
@@ -37,12 +42,15 @@ func _draw() -> void:
 	_zoom = get_viewport().get_canvas_transform().get_scale().x
 	var px := 1.0 / maxf(_zoom, 0.001)  # one screen pixel in metres
 	var w := maxf(0.25, 3.0 * px)
-	if person != 0 and villager_view:
-		var at = villager_view.position_of(person)
+	for who in [pinned, person]:
+		if who == 0 or villager_view == null:
+			continue
+		var at = villager_view.position_of(who)
 		if at != null:
 			var r := maxf(0.75, 10.0 * px)
 			draw_arc(at, r, 0.0, TAU, 32, DARK, w * 0.6 + 2.0 * px)
-			draw_arc(at, r, 0.0, TAU, 32, LINE, w * 0.6)
+			draw_arc(at, r, 0.0, TAU, 32, LINE if who == pinned else Color(LINE, 0.7), w * 0.6)
+	if person != 0:
 		return
 	if territory == null or piece == 0:
 		return
