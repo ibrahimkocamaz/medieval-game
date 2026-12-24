@@ -452,10 +452,9 @@ func tick(dt_days: float, builder_demand: int) -> void:
 		change[good] = 0.0
 	var pop := estate.population()
 
-	# How well people work: tools, satisfaction, hunger, levy drill.
+	# How well people work: tools, satisfaction, hunger.
 	var hunger: float = lerpf(0.5, 1.0, needs.food)
-	var levy_drill := 0.0 if estate.levy_called else Military.levy_work_lost(estate) * estate.levy / maxf(estate.adults(), 1.0)
-	work_factor = tools_factor() * (0.85 + 0.3 * estate.satisfaction / 100.0) * hunger * (1.0 - levy_drill)
+	work_factor = tools_factor() * (0.85 + 0.3 * estate.satisfaction / 100.0) * hunger
 	# Workplaces whose pile is full wait for carriers. How much a pile holds follows what its
 	# workers make (PILE_DAYS of it).
 	for w in workplaces:
@@ -542,7 +541,7 @@ func tick(dt_days: float, builder_demand: int) -> void:
 	needs.homes = clampf(homes / maxf(pop, 1.0), 0.0, 1.0)
 	needs.roads = road_homes_share()
 
-	# Soldiers: equipment, drill, strength; their safety; their wages.
+	# Soldiers: recruits, equipment, strength; their safety; their wages.
 	military.update(self, dt_days)
 	needs.safety = clampf(military.strength * PEOPLE_PER_SOLDIER / maxf(pop, 1.0), 0.0, 1.0)
 	var income: float = estate.adults() * Estate.TAX_PER_ADULT[estate.tax] * (1.1 if has_hall else 1.0)
@@ -899,7 +898,7 @@ func describe_piece(id: int) -> PackedStringArray:
 	if piece.get("hall", false):
 		out.append("Feasts: +5 satisfaction, +10% tax")
 	if piece.has("trains"):
-		out.append("Room for %d to drill at once" % (cells.size() / int(piece.per)))
+		out.append("Room for %d recruits to train at once" % (cells.size() / int(piece.per)))
 	if piece.get("market", false):
 		out.append("Merchants come here %d days each season" % MERCHANT_DAYS + ("" if market_ok else " (no way to the road off the map yet)"))
 	# Work done here.

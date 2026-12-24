@@ -10,7 +10,7 @@ extends Node2D
 ## - craftsmen, priests and innkeepers work INSIDE, at their workstation (Interiors),
 ## - builders work at building sites, carters drive their carts between the fullest piles and
 ##   the stores (big loads, quicker), waiting at the cart shed when nothing needs carrying,
-## - soldiers drill on the training yard or archery range, or stand guard at gates and towers,
+## - recruits train on the training yard or archery range, soldiers stand guard at gates and towers,
 ## and after some work they carry what they made to the nearest store; unassigned
 ## villagers carry from the fullest piles. The loads are REAL (Haulage): taken off the
 ## workplace's pile at pickup, into stock only when the figure reaches the store.
@@ -245,14 +245,14 @@ func _next(p: Dictionary) -> void:
 				_carrier(p)
 
 
-## Soldiers drill on their yard or range when it is their drill time, otherwise stand guard
+## Recruits train on their yard or range; serving soldiers stand guard
 ## at a gate or tower (or patrol near the manor).
 func _soldier(p: Dictionary) -> void:
 	var type: String = p.job
 	var zone: String = Catalog.SOLDIERS[type].trains_at
 	var m: Military = economy.military
 	var learning := float(m.in_training(type)) / maxf(economy.workers.get(type, 0), 1.0)  # recruits always train
-	var drilling := _rng.randf() < learning + (1.0 - learning) * m.drill_share(type)
+	var drilling := _rng.randf() < learning
 	if drilling:
 		var cells := _zone_cells(zone)
 		if not cells.is_empty():
@@ -920,7 +920,7 @@ func _doing(p: Dictionary) -> String:
 					return GOING[p.job]
 				return "Walking to %s" % _the(place_name) if place_name != "" else "Going to work"
 			"drill":
-				return "Going to the archery range" if p.job == "archer" else "Going to drill on the training yard"
+				return "Going to train at the archery range" if p.job == "archer" else "Going to train on the training yard"
 			"guard":
 				return "Going to stand guard"
 			"chat":

@@ -659,7 +659,7 @@ func _zone_info(r: Rect2i) -> String:
 	var piece: Dictionary = Blueprints.CATALOG[current_blueprint()]
 	var area := r.get_area()
 	if piece.has("trains"):
-		return "room for %d %s to drill" % [area / int(piece.per), "archers" if piece.trains == "archery_range" else "soldiers"]
+		return "room for %d %s to train at once" % [area / int(piece.per), "archer recruits" if piece.trains == "archery_range" else "recruits"]
 	if piece.has("per"):
 		return "work for %d gardeners" % (area / int(piece.per))
 	if piece.has("storage_per_square"):

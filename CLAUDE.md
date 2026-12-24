@@ -136,9 +136,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     Normal/High) brings silver; retinue wages; unpaid soldiers leave. Merchants come 10 days each season to a
     market square reachable from the old road (Trade tab, buy/sell).
   - MILITARY (military.gd): retinue spearmen/archers/men-at-arms share places (barracks 20; the manor has none since 25 Dec); levy =
-    villagers who keep their job, drill part time, "Call up" stops their work. Kits from the armoury (spears,
-    shields, bows, mail); training 0-80% (levy 40%) on training yard / archery range zones (size = room), drill
-    setting Guard/Half/Drill, fades without drill; squads of 10; strength. NO RAIDS YET (Ibrahim: not now).
+    villagers who keep their job, "Call up" stops their work. Kits from the armoury (spears, shields, bows, mail);
+    squads of 10; strength = soldiers x power x kit. NO training level and NO Guard/Half/Drill setting (Ibrahim 25 Dec:
+    "drill should be only to train new soldiers. lets not complicate"): only recruits train (see SOLDIERS NEED
+    BARRACKS AND TRAINING), serving soldiers stand guard. NO RAIDS YET (Ibrahim: not now).
   - ZONES (Zone tool 9, Plan.ZONE pieces dragged as rectangles): training yard, archery range, market square,
     stockyard (goods storage per square), vegetable garden (gardeners). WorldView props, map2d ground.
   - MAP: road across water = wooden bridge (map2d, BRIDGE_COST); palisade = cheap timber wall (map2d stakes),
@@ -243,7 +244,8 @@ Ibrahim: walking as the lord is one of the LAST things. Before that:
 - SOLDIERS NEED BARRACKS AND TRAINING (Ibrahim 25 Dec): soldier places come only from barracks (Economy.MANOR_SOLDIERS
   0; the start has no soldiers); no recruits of a type without its ground (training yard; archers: archery range).
   New retinue soldiers are RECRUITS (Estate.recruits, days trained each) for Military.RECRUIT_DAYS (10) on their ground
-  (sharing its room) before they serve (Estate.serving: counts, guards, strength). Army page shows recruits / why short.
+  (sharing its room) before they serve as full soldiers (Estate.serving: counts, guards, strength). Army page shows
+  recruits / why short.
 - CARTS (Ibrahim 25 Dec): Cart shed (Town, 5x3, 3 carter places) -> job carter (kind "carry"): carters only carry,
   load 300 (Haulage.CART_LOAD) vs 100, x1.5 pace, push a handcart (VillagerView._draw_cart), go to the fullest pile
   (one cart per pile, piles of 15+). When no pile a cart can reach waits, carters leave the cart and carry BY HAND

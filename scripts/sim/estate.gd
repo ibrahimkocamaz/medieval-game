@@ -2,7 +2,7 @@ class_name Estate
 extends RefCounted
 ## The lord's household and people: the calendar and seasons, the villagers by age, how
 ## many the lord has put in each job, the stores and the silver, the tax, the levy and
-## the soldiers' drill. Economy does the work; Military trains and equips.
+## the soldiers. Economy does the work; Military trains recruits and equips.
 ## There is no fixed number of people (Ibrahim): people are born, grow up, grow old and
 ## die, families move in when the town is good to live in, and people leave when it isn't.
 ## All numbers here are PROPOSED placeholders for experimenting.
@@ -14,7 +14,6 @@ const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
 const SPEEDS := [0, 1, 3, 10]  # paused, 1x, 3x, 10x
 const TAX_NAMES := ["None", "Low", "Normal", "High"]
 const TAX_PER_ADULT := [0.0, 0.05, 0.1, 0.2]  # silver per adult per day
-const DRILL_NAMES := ["Guard", "Half", "Drill"]  # share of a soldier's day spent drilling: 0, 0.5, 1
 
 ## The starting village (Ibrahim 25 Dec: start with 50 people).
 const START_PEOPLE := {"children": 16.0, "adults": 29.0, "elders": 5.0}
@@ -38,10 +37,7 @@ var silver := 0.0
 var tax := 2
 var satisfaction := 60.0  # 0-100, moves slowly towards what the needs say
 var levy := 0  # villagers who keep their job but train and fight when called
-var levy_called := false  # called up: they stop work and drill full time
-var drill := {"spearman": 1, "archer": 1, "man_at_arms": 1, "levy": 1}  # index into DRILL_NAMES
-var training := {"spearman": 0.0, "archer": 0.0, "man_at_arms": 0.0, "levy": 0.0}  # 0..1
-var experience := {"spearman": 0.0, "archer": 0.0, "man_at_arms": 0.0, "levy": 0.0}  # from real fights (later)
+var levy_called := false  # called up: they stop work and stand guard
 var serving := {"spearman": 0, "archer": 0, "man_at_arms": 0}  # retinue soldiers who finished their training
 var recruits := {"spearman": [], "archer": [], "man_at_arms": []}  # days each recruit has trained so far
 var arrivals := 0.0  # immigrants on their way; a family moves in when it reaches 4
@@ -72,10 +68,6 @@ func reset() -> void:
 	satisfaction = 60.0
 	levy = 0
 	levy_called = false
-	for k in training:
-		training[k] = 0.0
-		experience[k] = 0.0
-		drill[k] = 1
 	for k in serving:
 		serving[k] = 0
 		recruits[k] = []
@@ -153,7 +145,7 @@ func date_text() -> String:
 func save_data() -> Dictionary:
 	return {"day": day, "children": children, "adults": adults_f, "elders": elders, "jobs": jobs, "stock": stock,
 			"silver": silver, "tax": tax, "satisfaction": satisfaction, "levy": levy, "levy_called": levy_called,
-			"drill": drill, "training": training, "experience": experience, "arrivals": arrivals, "orders": orders,
+			"arrivals": arrivals, "orders": orders,
 			"serving": serving, "recruits": recruits}
 
 
@@ -176,12 +168,6 @@ func load_data(data: Dictionary) -> void:
 	satisfaction = float(data.get("satisfaction", satisfaction))
 	levy = int(data.get("levy", 0))
 	levy_called = bool(data.get("levy_called", false))
-	for table in ["drill", "training", "experience"]:
-		var saved: Dictionary = data.get(table, {})
-		var own: Dictionary = get(table)
-		for key in saved:
-			if own.has(key):
-				own[key] = int(saved[key]) if table == "drill" else float(saved[key])
 	arrivals = float(data.get("arrivals", 0.0))
 	for k in serving:  # older saves: the soldiers they had were already serving
 		serving[k] = int(data.get("serving", {}).get(k, jobs.get(k, 0)))

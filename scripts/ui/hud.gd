@@ -74,7 +74,7 @@ var population_label: Label
 var mood_label: Label
 var tax_buttons: Array[Button] = []
 var army_box: VBoxContainer
-var _army_rows := {}  # soldier type -> {"count", "status", "drill": [Button]}
+var _army_rows := {}  # soldier type -> {"count", "status"}
 var army_label: Label
 var call_button: Button
 var trade_box: VBoxContainer
@@ -831,7 +831,7 @@ func _build_army_tab() -> void:
 	army_box = VBoxContainer.new()
 	pages["Army"] = army_box
 	var note := Label.new()
-	note.text = "Retinue: full-time, paid soldiers (places: manor %d + barracks). Levy: villagers who keep their job and fight when called." % Economy.MANOR_SOLDIERS
+	note.text = "Retinue: full-time, paid soldiers. They need places in barracks, their kit, and a training ground (training yard; archers: archery range) where new recruits train %d days before they serve. Levy: villagers who keep their job and fight when called." % int(Military.RECRUIT_DAYS)
 	note.add_theme_font_size_override("font_size", 12)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.custom_minimum_size = Vector2(600, 0)
@@ -848,20 +848,11 @@ func _build_army_tab() -> void:
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(count)
 		row.add_child(_small_button("+", _change_soldiers.bind(type, 1)))
-		var group := ButtonGroup.new()
-		var drill_buttons: Array[Button] = []
-		for k in Estate.DRILL_NAMES.size():
-			var b := _small_button(Estate.DRILL_NAMES[k], func(): main.estate.drill[type] = k)
-			b.toggle_mode = true
-			b.button_group = group
-			b.add_theme_font_size_override("font_size", 12)
-			row.add_child(b)
-			drill_buttons.append(b)
 		var status := Label.new()
 		status.add_theme_font_size_override("font_size", 13)
 		row.add_child(status)
 		army_box.add_child(row)
-		_army_rows[type] = {"count": count, "status": status, "drill": drill_buttons}
+		_army_rows[type] = {"count": count, "status": status}
 	call_button = _small_button("Call up the levy", func(): main.estate.levy_called = not main.estate.levy_called)
 	call_button.toggle_mode = true
 	call_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -900,7 +891,7 @@ func _update_army() -> void:
 		var kit := PackedStringArray()
 		for good in Catalog.SOLDIERS[type].kit:
 			kit.append(Catalog.good_name(good).to_lower())
-		var text := "%d serving, %d with %s, trained %d%%" % [n, m.equipped[type], " + ".join(kit), roundi(e.training[type] * 100.0)]
+		var text := "%d serving, %d with %s" % [n, m.equipped[type], " + ".join(kit)]
 		if type != "levy":
 			var zone: String = Catalog.SOLDIERS[type].trains_at
 			var learning := m.in_training(type)
@@ -921,15 +912,14 @@ func _update_army() -> void:
 		if m.squads(type) > 0:
 			text += ", %d squad%s" % [m.squads(type), "" if m.squads(type) == 1 else "s"]
 		row.status.text = text
-		row.drill[e.drill[type]].set_pressed_no_signal(true)
 	call_button.set_pressed_no_signal(e.levy_called)
-	call_button.text = "Send the levy home" if e.levy_called else "Call up the levy (they stop work and drill)"
+	call_button.text = "Send the levy home" if e.levy_called else "Call up the levy (they stop work and stand guard)"
 	var used := 0
 	for t in ["spearman", "archer", "man_at_arms"]:
 		used += eco.workers[t]
 	var yard: int = eco.zone_squares.get("training_yard", 0) / int(Blueprints.CATALOG.training_yard.per)
 	var range_room: int = eco.zone_squares.get("archery_range", 0) / int(Blueprints.CATALOG.archery_range.per)
-	army_label.text = "Barracks places %d of %d. New soldiers train %d days on their ground before they serve.\n" % [used, eco.soldier_slots, int(Military.RECRUIT_DAYS)] + "Wages %.1f silver a day.  Strength %.0f (safe for %d people).\nTraining yard: room for %d.  Archery range: room for %d.  Drill = time on the yard; guards stand at gates and towers." % [
+	army_label.text = "Barracks places %d of %d. New soldiers train %d days on their ground before they serve.\n" % [used, eco.soldier_slots, int(Military.RECRUIT_DAYS)] + "Wages %.1f silver a day.  Strength %.0f (safe for %d people).\nRecruits training at once: training yard %d, archery range %d. Serving soldiers stand guard at gates and towers." % [
 			m.wages(eco), m.strength, int(m.strength * Economy.PEOPLE_PER_SOLDIER), yard, range_room]
 
 
