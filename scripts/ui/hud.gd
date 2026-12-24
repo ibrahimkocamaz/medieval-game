@@ -66,6 +66,8 @@ var _labour_rows := {}  # job -> {"count": Label, "status": Label}
 var _shown_jobs: Array = []
 var other_label: Label
 var people_tab: VBoxContainer
+var folk_list: VBoxContainer  # the townsfolk by name (People page)
+var _folk_ids := []
 var _need_rows := {}  # need -> {"bar", "label"}
 var population_label: Label
 var mood_label: Label
@@ -718,9 +720,77 @@ func _build_people_tab() -> void:
 		tax_row.add_child(b)
 		tax_buttons.append(b)
 	people_tab.add_child(tax_row)
+	# Everyone by name, family by family; click a name to go to them.
+	var head := Label.new()
+	head.text = "Townsfolk (click a name to go to them)"
+	head.add_theme_font_size_override("font_size", 13)
+	head.add_theme_color_override("font_color", Color(0.45, 0.34, 0.22))
+	people_tab.add_child(head)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(640, 320)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	folk_list = VBoxContainer.new()
+	folk_list.add_theme_constant_override("separation", 0)
+	folk_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(folk_list)
+	people_tab.add_child(scroll)
+
+
+## The townsfolk list on the People page: rows rebuilt when people come or go, text refreshed.
+func _update_folk_list() -> void:
+	var folk: Folk = main.folk
+	var ids := folk.people.keys()
+	ids.sort_custom(func(a, b):
+		var pa: Dictionary = folk.people[a]
+		var pb: Dictionary = folk.people[b]
+		return pa.household < pb.household or (pa.household == pb.household and pa.age > pb.age))
+	if ids != _folk_ids:
+		_folk_ids = ids
+		for child in folk_list.get_children():
+			child.queue_free()
+		for id in ids:
+			var b := Button.new()
+			b.flat = true
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.focus_mode = Control.FOCUS_NONE
+			b.add_theme_font_size_override("font_size", 14)
+			var slim := StyleBoxEmpty.new()
+			slim.content_margin_left = 6
+			slim.content_margin_top = 2
+			slim.content_margin_bottom = 2
+			var slim_hover := StyleBoxFlat.new()
+			slim_hover.bg_color = Color(0.89, 0.84, 0.72)
+			slim_hover.content_margin_left = 6
+			slim_hover.content_margin_top = 2
+			slim_hover.content_margin_bottom = 2
+			b.add_theme_stylebox_override("normal", slim)
+			b.add_theme_stylebox_override("hover", slim_hover)
+			b.add_theme_stylebox_override("pressed", slim_hover)
+			b.pressed.connect(_go_to_person.bind(id))
+			folk_list.add_child(b)
+	var rows := folk_list.get_children()
+	for k in mini(rows.size(), ids.size()):
+		var id: int = ids[k]
+		var p: Dictionary = folk.people[id]
+		var doing: String = main.villager_view.activity(id)
+		rows[k].text = "%s  -  %s, %d%s" % [folk.full_name(id), folk.role(id), int(p.age), ("  -  " + doing) if doing != "" else ""]
+
+
+## Centres the land view on a person (from the townsfolk list).
+func _go_to_person(id: int) -> void:
+	var at = main.villager_view.position_of(id)
+	if at == null:
+		toast("%s is not out and about" % main.folk.full_name(id))
+		return
+	if main.rig.planning:
+		main.toggle_planning()
+	main.rig.target = at
+	main.rig.view_height = 30.0
 
 
 func _update_people() -> void:
+	if people_tab.is_visible_in_tree():
+		_update_folk_list()
 	var eco: Economy = main.economy
 	var e: Estate = main.estate
 	population_label.text = "People %d: %d children, %d adults, %d elders.  Homes %d." % [

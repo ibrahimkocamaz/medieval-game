@@ -1,7 +1,8 @@
 class_name HoverView
 extends Node2D
 ## Outlines the piece under the mouse on the land view (HoverCard says what it is):
-## a light wash over its squares and a gold line around its outer edge.
+## a light wash over its squares and a gold line around its outer edge; or a gold ring round
+## the person under the mouse, following them as they walk.
 
 const LINE := Color(1.0, 0.84, 0.35, 0.95)
 const DARK := Color(0.25, 0.16, 0.05, 0.6)
@@ -9,6 +10,12 @@ const WASH := Color(1.0, 0.9, 0.55, 0.16)
 
 var territory: Territory
 var world_view  # gives the real outline of round pieces (towers, the well)
+var villager_view  # where the hovered person is
+var person := 0:
+	set(v):
+		if v != person:
+			person = v
+			queue_redraw()
 var _zoom := 1.0
 var piece := 0:
 	set(v):
@@ -18,6 +25,8 @@ var piece := 0:
 
 
 func _process(_delta: float) -> void:
+	if person != 0:
+		queue_redraw()  # they move
 	var z := get_viewport().get_canvas_transform().get_scale().x
 	if piece != 0 and absf(z - _zoom) > _zoom * 0.05:
 		_zoom = z
@@ -25,11 +34,18 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	if territory == null or piece == 0:
-		return
 	_zoom = get_viewport().get_canvas_transform().get_scale().x
 	var px := 1.0 / maxf(_zoom, 0.001)  # one screen pixel in metres
 	var w := maxf(0.25, 3.0 * px)
+	if person != 0 and villager_view:
+		var at = villager_view.position_of(person)
+		if at != null:
+			var r := maxf(0.75, 10.0 * px)
+			draw_arc(at, r, 0.0, TAU, 32, DARK, w * 0.6 + 2.0 * px)
+			draw_arc(at, r, 0.0, TAU, 32, LINE, w * 0.6)
+		return
+	if territory == null or piece == 0:
+		return
 	# Round and D-shaped pieces are outlined in their own shape, never as squares.
 	var shape: PackedVector2Array = world_view.piece_outline(piece) if world_view else PackedVector2Array()
 	if not shape.is_empty():

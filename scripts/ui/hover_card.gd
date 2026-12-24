@@ -4,6 +4,8 @@ extends PanelContainer
 ## there, who works there, what it makes (Economy.describe_piece). Shown on the land view and
 ## with the Select tool, never while placing or painting (Ibrahim: from above every building
 ## looks alike, so pointing at one should tell what it is). The piece is outlined by HoverView.
+## Pointing at a villager shows who they are (Folk): name, age, what they are, family, home,
+## work, and what they are doing right now (VillagerView.activity).
 
 const OFFSET := Vector2(22, 22)
 const REFRESH := 0.5  # seconds between updates of the numbers while hovering the same piece
@@ -13,6 +15,7 @@ var _title: Label
 var _kind: Label
 var _body: Label
 var _id := 0
+var _person := 0
 var _timer := 0.0
 
 
@@ -47,16 +50,28 @@ func setup(m) -> void:
 	add_theme_stylebox_override("panel", sb)
 
 
-## The piece under the mouse, or 0 when the card shouldn't show.
-func _hovered_piece() -> int:
+## Whether the card may show at all: not while placing or painting, mid-blend or over the UI.
+func _may_show() -> bool:
 	var bm = main.build_mode
 	if main.rig.planning and bm.tool != bm.Tool.SELECT:
-		return 0  # placing or painting: the tools show their own preview
+		return false  # placing or painting: the tools show their own preview
 	if main.rig.planning != main.rig.is_flat():
-		return 0  # still blending between the views
-	var over := get_viewport().gui_get_hovered_control()
-	if over != null:
-		return 0  # the mouse is over the interface
+		return false  # still blending between the views
+	return get_viewport().gui_get_hovered_control() == null  # not over the interface
+
+
+## The villager under the mouse (people stand on top of buildings, so they come first).
+func _hovered_person() -> int:
+	if main.rig.planning:
+		return 0
+	var zoom: float = main.get_viewport().get_canvas_transform().get_scale().x
+	var radius := maxf(0.6, 9.0 / maxf(zoom, 0.001))
+	return main.villager_view.person_at(main.rig.mouse_world(), radius)
+
+
+## The piece under the mouse, or 0.
+func _hovered_piece() -> int:
+	var bm = main.build_mode
 	var t: Territory = main.territory
 	var id := t.building_at(bm.mouse_cell())
 	return id if not t.piece_cells(id).is_empty() else 0
@@ -65,17 +80,25 @@ func _hovered_piece() -> int:
 func _process(delta: float) -> void:
 	if main == null:
 		return
-	var id := _hovered_piece()
+	var ok := _may_show()
+	var person := _hovered_person() if ok else 0
+	var id := _hovered_piece() if ok and person == 0 else 0
+	main.hover_view.person = person
 	main.hover_view.piece = id if not main.rig.planning else 0  # the planning table outlines it itself
-	if id == 0:
+	if id == 0 and person == 0:
 		visible = false
 		_id = 0
+		_person = 0
 		return
 	_timer -= delta
-	if id != _id or _timer <= 0.0:
+	if id != _id or person != _person or _timer <= 0.0:
 		_id = id
+		_person = person
 		_timer = REFRESH
-		_fill(id)
+		if person != 0:
+			_fill_person(person)
+		else:
+			_fill(id)
 	visible = true
 	# Beside the mouse, kept on screen.
 	var screen := get_viewport().get_visible_rect().size
@@ -85,6 +108,23 @@ func _process(delta: float) -> void:
 	if at.y + size.y > screen.y - 8:
 		at.y = screen.y - 8 - size.y
 	global_position = at
+
+
+func _fill_person(pid: int) -> void:
+	var folk: Folk = main.folk
+	var p: Dictionary = folk.people.get(pid, {})
+	if p.is_empty():
+		return
+	_title.text = folk.full_name(pid)
+	_kind.text = "%s, %s %d" % [folk.role(pid), "aged", int(p.age)]
+	_kind.visible = true
+	var lines := folk.describe(pid, main.territory)
+	var doing: String = main.villager_view.activity(pid)
+	if doing != "":
+		lines.insert(0, "Now: " + doing)
+	_body.text = "\n".join(lines)
+	_body.visible = true
+	reset_size()
 
 
 func _fill(id: int) -> void:

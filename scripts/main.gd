@@ -15,6 +15,8 @@ var saving_enabled := not OS.get_cmdline_user_args().has("--no-save")
 static var start_fresh := false
 var territory := Territory.new()
 var estate := Estate.new()
+var folk := Folk.new(estate)  # every villager as a person: name, family, home, job
+var _folk_loaded := false
 var construction: Construction
 var economy: Economy
 var walk: WalkGrid
@@ -51,6 +53,11 @@ func _ready() -> void:
 	walk.rebuild()
 	economy = Economy.new(territory, estate, walk)
 	construction.economy = economy
+	if not _folk_loaded:
+		folk.generate()  # a new start, or a save from before people had names
+	economy.folk = folk
+	economy.assign(construction.builder_demand())
+	_update_folk()
 
 	_make_texture("plan_tex", territory.plans, Image.FORMAT_R8)
 	_make_texture("progress_tex", territory.progress_bytes, Image.FORMAT_R8)
@@ -74,10 +81,12 @@ func _ready() -> void:
 	hover_view.name = "HoverView"
 	hover_view.territory = territory
 	hover_view.world_view = world_view
+	hover_view.villager_view = villager_view
 	add_child(hover_view)
 	move_child(hover_view, world_view.get_index() + 1)  # above roofs, under people and animals
 	villager_view.setup(territory, economy, estate, construction)
 	villager_view.rig = rig
+	villager_view.folk = folk
 	pasture_view.setup(territory, economy, estate, construction)
 	pasture_view.rig = rig
 	label_layer.world_view = world_view
@@ -93,6 +102,7 @@ func _ready() -> void:
 	territory.land_changed.connect(_on_land_changed)
 	construction.project_finished.connect(func(order_name): ui.toast("%s is finished" % order_name))
 	economy.news.connect(func(text): ui.toast(text))
+	folk.news.connect(func(text): ui.toast(text))
 	walk.rebuilt.connect(_update_doors)
 	_update_doors()
 	ui.setup(self)
@@ -144,8 +154,11 @@ func _process(delta: float) -> void:
 		estate.day += dt_days
 		economy.tick(dt_days, construction.builder_demand())
 		construction.tick(dt_days)
+		folk.update(dt_days)
 	else:
 		economy.assign(construction.builder_demand())  # keep job numbers current while paused
+	if Engine.get_process_frames() % 20 == 0:
+		_update_folk()
 	_refresh_land()
 	if territory.progress_dirty:
 		territory.progress_dirty = false
@@ -259,6 +272,12 @@ func _season_look() -> Vector2:
 
 ## Back to the starting village (Ibrahim: a button to reset to the starting position).
 ## The scene reloads with a freshly generated map; the new start is saved over the old.
+## People follow the economy's houses and worker numbers (a few times a second is plenty).
+func _update_folk() -> void:
+	economy.house_people()
+	folk.assign_jobs(economy.workers, economy.workplaces, estate.levy)
+
+
 func reset_game() -> void:
 	start_fresh = true
 	get_tree().reload_current_scene()
@@ -280,7 +299,7 @@ func save_game() -> void:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"territory": territory.save_data(), "estate": estate.save_data()}))
+		f.store_string(JSON.stringify({"territory": territory.save_data(), "estate": estate.save_data(), "folk": folk.save_data()}))
 
 
 func _load_game() -> void:
@@ -291,6 +310,7 @@ func _load_game() -> void:
 		return
 	if data.has("territory") and territory.load_data(data.territory):
 		estate.load_data(data.get("estate", {}))
+		_folk_loaded = folk.load_data(data.get("folk", {}))
 	else:
 		# A save from before the current starting settlement: keep a copy, start fresh.
 		var version := int(data.get("territory", data).get("version", 1)) if data is Dictionary else 0

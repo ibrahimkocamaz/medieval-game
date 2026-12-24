@@ -88,6 +88,7 @@ var home_cells: Array = []  # in front of every home's door (and the manor's)
 ## Who lives where (Ibrahim 25 Dec: every person belongs to a house): the houses nearest the
 ## manor fill first. houses: [{"id", "homes", "door"}]; residents: house id -> people living there.
 var houses: Array = []
+var folk: Folk  # the villagers by name; when set, it decides who lives where
 var residents := {}
 var homeless := 0
 var pastures: Array = []  # {"cells", "barns": [{"id", "animal", "centre", "animals", "capacity"}]}
@@ -696,6 +697,15 @@ func house_people() -> void:
 	houses.sort_custom(func(a, b): return a.door.distance_squared_to(manor) < b.door.distance_squared_to(manor) \
 			or (a.door.distance_squared_to(manor) == b.door.distance_squared_to(manor) and a.id < b.id))
 	residents.clear()
+	if folk != null:
+		folk.house(houses)
+		for h in houses:
+			residents[h.id] = 0
+		for p in folk.people.values():
+			if p.home != 0:
+				residents[p.home] = residents.get(p.home, 0) + 1
+		homeless = folk.homeless()
+		return
 	var left := roundi(estate.population())
 	for h in houses:
 		var n := mini(h.homes, left)
@@ -773,6 +783,8 @@ func describe_piece(id: int) -> PackedStringArray:
 		house_people()
 		if residents.has(id):
 			out.append("Lives here: %d of %d" % [residents[id], piece.homes])
+			if folk != null:
+				out.append_array(folk.name_lines(folk.residents(id)))
 		else:
 			out.append("Homes for %d people" % piece.homes)
 	for kind in piece.get("storage", {}):
@@ -798,6 +810,10 @@ func describe_piece(id: int) -> PackedStringArray:
 		var info: Dictionary = Catalog.JOBS[job]
 		var places: int = w.get("slots", piece.work.get("slots", 0))
 		out.append("%s: %d of %d places working" % [info.name, w.get("workers", 0), places])
+		if folk != null:
+			var here: Array = folk.people.values().filter(func(q): return q.work == id and q.job == job)
+			if not here.is_empty():
+				out.append("   " + ", ".join(PackedStringArray(here.map(func(q): return folk.full_name(q.id)))))
 		var recipe := ""
 		if info.has("in"):
 			recipe = " + ".join(PackedStringArray(info["in"].keys().map(Catalog.good_name))) + "  ->  "

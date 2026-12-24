@@ -1,6 +1,8 @@
 extends Node2D
-## The villagers as figures in the world: one for each working adult (up to a limit), plus
-## unassigned villagers carrying goods or strolling. They walk real paths (WalkGrid): round
+## The villagers as figures in the world: one for each person of Folk (up to a limit; workers
+## first, then villagers without work, children, elders), so every figure is somebody with a
+## name. Unassigned villagers carry goods or meet at the market, children play near home,
+## elders sit at home or talk at the market. They walk real paths (WalkGrid): round
 ## walls and buildings, through gates and over bridges, quicker on roads. Each does its job:
 ## - farmers and gardeners work the fields and beds, herders walk among their animals,
 ## - woodcutters, quarrymen and miners work the next square the economy takes from,
@@ -14,8 +16,7 @@ extends Node2D
 ## Drawn on the 2D map as small top-down figures (Ibrahim 24 Dec: 2D, drawn in code): clothes,
 ## head and hair, a tool swinging at work, the load they carry, spears and bows for soldiers.
 
-const MAX_FIGURES := 300
-const MAX_STROLLERS := 25  # unassigned villagers shown
+const MAX_FIGURES := 400
 const WALK_SPEED := 1.3  # metres per second at 1x speed, on open ground (a calm walk)
 const PATHS_PER_FRAME := 12  # path searches allowed each frame; the others wait their turn
 const STROLL := "stroll"  # "job" of unassigned villagers
@@ -32,6 +33,7 @@ const FIGURE := 0.36  # metres: body radius (a little larger than life, to be se
 var rig  # for the paper look (figures fade a little on the planning table)
 var territory: Territory
 var economy: Economy
+var folk: Folk
 var estate: Estate
 var construction: Construction
 var walk: WalkGrid
@@ -54,64 +56,72 @@ func setup(t: Territory, eco: Economy, e: Estate, c: Construction) -> void:
 
 # --- Who is out there --------------------------------------------------------------
 
-## Adds or removes figures so each job has as many as the economy has working.
+## What a person's figure does: their job, "levy" when called up, STROLL for an adult without
+## work, "child" or "elder".
+func _figure_job(person: Dictionary) -> String:
+	if person.stage != "adult":
+		return person.stage
+	if person.levy and estate.levy_called:
+		return "levy"
+	return person.job if person.job != "" else STROLL
+
+
+## Keeps one figure per person: new people get a figure, those gone lose theirs, and a figure
+## whose person changed job or home starts over from there.
 func _sync() -> void:
-	var want := {}
-	for job in Catalog.JOB_ORDER:
-		want[job] = economy.workers[job]
-	want["levy"] = mini(estate.levy, estate.adults()) if estate.levy_called else 0
-	want[STROLL] = mini(economy.unassigned, MAX_STROLLERS)
+	if folk == null:
+		return
+	var order: Array = folk.people.values()
+	var rank := func(q): return 0 if q.stage == "adult" and q.job != "" else 1 if q.stage == "adult" else 2 if q.stage == "child" else 3
+	order.sort_custom(func(a, b): return rank.call(a) < rank.call(b) or (rank.call(a) == rank.call(b) and a.id < b.id))
+	var wanted := {}
+	for k in mini(order.size(), MAX_FIGURES):
+		wanted[order[k].id] = order[k]
+	for k in range(_people.size() - 1, -1, -1):
+		if not wanted.has(_people[k].pid):
+			_waiting.erase(_people[k])
+			_people.remove_at(k)
 	var have := {}
 	for p in _people:
-		have[p.job] = have.get(p.job, 0) + 1
-	var total := 0
-	for job in want:
-		total += want[job]
-	var scale := minf(1.0, float(MAX_FIGURES) / maxf(total, 1.0))
-	for job in want:
-		var target := int(want[job] * scale)
-		var n: int = have.get(job, 0)
-		while n > target:
-			for k in range(_people.size() - 1, -1, -1):
-				if _people[k].job == job:
-					_waiting.erase(_people[k])
-					_people.remove_at(k)
-					break
-			n -= 1
-		while n < target:
-			var p := _new_person(job)
+		have[p.pid] = p
+		var person: Dictionary = wanted[p.pid]
+		var job := _figure_job(person)
+		if job != p.job or person.work != p.get("work_id", 0):
+			p.job = job
+			p.work_id = person.work
+			p.place = _pick_place(job, person.work)
+			p.load = ""
+			p.trips = 0
+			if p.state == "wait":
+				_waiting.erase(p)
+			p.state = "idle"
+			p.timer = _rng.randf_range(0.2, 1.5)
+		if person.home != p.house:
+			p.house = person.home
+			p.home = _door_of(person.home)
+	for id in wanted:
+		if not have.has(id):
+			var p := _new_person(wanted[id])
 			_people.append(p)
 			if not _started:
 				_start_at_work(p)
-			n += 1
 
 
-## A house for a new figure: one with fewer figures than residents (every figure belongs to a
-## house, Ibrahim 25 Dec), else any house, else the manor.
-func _pick_house() -> Array:
-	economy.house_people()
-	var living := {}
-	for p in _people:
-		living[p.get("house", 0)] = living.get(p.get("house", 0), 0) + 1
-	var best: Dictionary = {}
-	var room := 0
+## The door of a house, or the manor's for the homeless.
+func _door_of(house_id: int) -> Vector2i:
 	for h in economy.houses:
-		var free: int = economy.residents.get(h.id, 0) - living.get(h.id, 0)
-		if free > room:
-			room = free
-			best = h
-	if best.is_empty() and not economy.houses.is_empty():
-		best = economy.houses[_rng.randi_range(0, economy.houses.size() - 1)]
-	return [best.get("id", 0), best.get("door", territory.manor_door())]
+		if h.id == house_id:
+			return h.door
+	return territory.manor_door()
 
 
-func _new_person(job: String) -> Dictionary:
-	var house := _pick_house()
-	var home: Vector2i = house[1]
-	var p := {"job": job, "cell": home, "pos": _world(home) + _jitter(0.6), "home": home, "path": [], "step": 0,
+func _new_person(person: Dictionary) -> Dictionary:
+	var home := _door_of(person.home)
+	var job := _figure_job(person)
+	var p := {"pid": person.id, "job": job, "cell": home, "pos": _world(home) + _jitter(0.6), "home": home, "path": [], "step": 0,
 			"goal": home, "state": "idle", "timer": _rng.randf_range(0.0, 2.0), "load": "", "trips": 0,
-			"seed": _rng.randf() * 100.0, "place": _pick_place(job), "offset": Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5)),
-			"house": house[0]}
+			"seed": _rng.randf() * 100.0, "place": _pick_place(job, person.work), "work_id": person.work,
+			"offset": Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5)), "house": person.home}
 	return p
 
 
@@ -130,8 +140,13 @@ func _start_at_work(p: Dictionary) -> void:
 	_arrive(p)
 
 
-## A workplace of this job, chosen in proportion to the workers it has.
-func _pick_place(job: String) -> Dictionary:
+## The person's own workplace (Folk gave them one), else one of this job, chosen in
+## proportion to the workers it has.
+func _pick_place(job: String, work_id := 0) -> Dictionary:
+	if work_id != 0:
+		for w in economy.workplaces:
+			if w.id == work_id and w.job == job:
+				return w
 	var total := 0
 	for w in economy.workplaces:
 		if w.job == job:
@@ -154,7 +169,7 @@ func _next(p: Dictionary) -> void:
 	var job: String = p.job
 	var kind: String = Catalog.JOBS.get(job, {}).get("kind", "soldier" if job == "levy" else "stroll")
 	if p.place.is_empty() or not economy.workplaces.has(p.place):
-		p.place = _pick_place(job)
+		p.place = _pick_place(job, p.get("work_id", 0))
 	var place: Dictionary = p.place
 	var at: Vector2i = place.get("out", p.home)
 	# After a few rounds of work, carry the goods to the store.
@@ -194,7 +209,12 @@ func _next(p: Dictionary) -> void:
 		"soldier":
 			_soldier(p)
 		_:
-			_carrier(p)
+			if job == "child":
+				_child(p)
+			elif job == "elder":
+				_elder(p)
+			else:
+				_carrier(p)
 
 
 ## Soldiers drill on their yard or range when it is their drill time, otherwise stand guard
@@ -231,6 +251,24 @@ func _carrier(p: Dictionary) -> void:
 		_go(p, market[_rng.randi_range(0, market.size() - 1)], "chat")
 		return
 	_go(p, p.home, "home")
+
+
+## Children play near their home, and sometimes run to the market square.
+func _child(p: Dictionary) -> void:
+	var market := _zone_cells("market_square")
+	if not market.is_empty() and _rng.randf() < 0.25:
+		_go(p, market[_rng.randi_range(0, market.size() - 1)], "play")
+	else:
+		_go(p, _near(p.home, 4), "play")
+
+
+## Elders rest at home, or go and talk at the market square.
+func _elder(p: Dictionary) -> void:
+	var market := _zone_cells("market_square")
+	if not market.is_empty() and _rng.randf() < 0.45:
+		_go(p, market[_rng.randi_range(0, market.size() - 1)], "chat")
+	else:
+		_go(p, p.home, "home")
 
 
 func _go(p: Dictionary, goal: Vector2i, then: String) -> void:
@@ -309,8 +347,11 @@ func _arrive(p: Dictionary) -> void:
 				var to: Vector3 = mid - p.pos
 				p.heading = atan2(-to.x, -to.z) + _rng.randf_range(-0.6, 0.6)
 		"home":
-			p.state = "idle"
-			p.timer = _rng.randf_range(8.0, 20.0)
+			p.state = "home"
+			p.timer = _rng.randf_range(8.0, 20.0) * (2.0 if p.job == "elder" else 1.0)
+		"play":
+			p.state = "play"
+			p.timer = _rng.randf_range(4.0, 12.0)
 		_:
 			p.state = "idle"
 			p.timer = _rng.randf_range(1.0, 4.0)
@@ -333,6 +374,7 @@ func _update(p: Dictionary, dt: float) -> void:
 				var c := territory.cell_at(p.pos)
 				var cost: int = walk.cost[territory.cell_index(c)] if territory.in_bounds(c) and walk.cost[territory.cell_index(c)] > 0 else WalkGrid.COST_OPEN
 				p.pace = WALK_SPEED * float(WalkGrid.COST_OPEN) / cost  # quicker on roads, slower in fields
+				p.pace *= 0.7 if p.job == "elder" else 1.15 if p.job == "child" else 1.0
 				var step: float = p.pace * dt
 				if to.length() <= step:
 					p.pos = Vector3(target.x, 0, target.z)
@@ -387,6 +429,7 @@ func _draw() -> void:
 ## One person from above, facing their heading (0 = north, -z): shadow, body in their clothes,
 ## arms swinging or working, the load, the head with hair.
 func _draw_person(p: Dictionary, alpha: float) -> void:
+	var fig := FIGURE * (0.68 if p.job == "child" else 1.0)  # children are smaller
 	var h: float = p.get("heading", p.seed)
 	var fwd := Vector2(-sin(h), -cos(h))  # the territory's z is the map's y
 	var side := Vector2(-fwd.y, fwd.x)
@@ -397,16 +440,16 @@ func _draw_person(p: Dictionary, alpha: float) -> void:
 	var soldier: bool = SOLDIER_CLOTHES.has(p.job)
 	var clothes: Color = SOLDIER_CLOTHES[p.job] if soldier else CLOTHES[k % CLOTHES.size()]
 	var sway := sin(_clock * 9.0 + p.seed) if walking else 0.0
-	draw_circle(at + Vector2(0.12, 0.14), FIGURE * 1.05, Color(0, 0, 0, 0.28 * alpha))
+	draw_circle(at + Vector2(0.12, 0.14), fig * 1.05, Color(0, 0, 0, 0.28 * alpha))
 	# Arms and hands.
-	var hand_r := at + side * FIGURE * 0.95 + fwd * FIGURE * (0.35 * sway)
-	var hand_l := at - side * FIGURE * 0.95 - fwd * FIGURE * (0.35 * sway)
+	var hand_r := at + side * fig * 0.95 + fwd * fig * (0.35 * sway)
+	var hand_l := at - side * fig * 0.95 - fwd * fig * (0.35 * sway)
 	var skin: Color = SKIN[k % SKIN.size()]
 	if working:
 		var swing := 0.5 + 0.5 * sin(_clock * 7.0 + p.seed)
-		hand_r = at + (side * 0.4 + fwd * (0.6 + 0.5 * swing)).normalized() * FIGURE * 1.3
-	draw_circle(hand_r, FIGURE * 0.28, Color(skin, alpha))
-	draw_circle(hand_l, FIGURE * 0.28, Color(skin, alpha))
+		hand_r = at + (side * 0.4 + fwd * (0.6 + 0.5 * swing)).normalized() * fig * 1.3
+	draw_circle(hand_r, fig * 0.28, Color(skin, alpha))
+	draw_circle(hand_l, fig * 0.28, Color(skin, alpha))
 	# Tools and weapons in the right hand.
 	if p.job == "archer":
 		var bow := PackedVector2Array()
@@ -422,19 +465,21 @@ func _draw_person(p: Dictionary, alpha: float) -> void:
 		draw_line(hand_r, tip, Color(0.45, 0.32, 0.18, alpha), 0.08)
 		draw_circle(tip, 0.1, Color(0.6, 0.6, 0.62, alpha) if TOOLS[p.job] != "spade" else Color(0.5, 0.5, 0.48, alpha))
 	# Body, then the load on the back or shoulders.
-	draw_circle(at, FIGURE, Color(clothes, alpha))
-	draw_arc(at, FIGURE, 0.0, TAU, 12, Color(clothes.darkened(0.4), alpha), 0.06)
+	draw_circle(at, fig, Color(clothes, alpha))
+	draw_arc(at, fig, 0.0, TAU, 12, Color(clothes.darkened(0.4), alpha), 0.06)
 	if p.load == "log":
 		draw_line(at - side * 0.7 - fwd * 0.1, at + side * 0.7 - fwd * 0.1, Color(0.45, 0.3, 0.17, alpha), 0.26)
 	elif p.load == "sack":
-		draw_circle(at - fwd * FIGURE * 0.75, FIGURE * 0.6, Color(0.8, 0.7, 0.5, alpha))
+		draw_circle(at - fwd * fig * 0.75, fig * 0.6, Color(0.8, 0.7, 0.5, alpha))
 	elif p.load != "":
-		draw_rect(Rect2(at - fwd * FIGURE * 0.8 - Vector2(0.2, 0.2), Vector2(0.4, 0.4)), Color(0.6, 0.58, 0.55, alpha) if p.load == "stone" else Color(0.5, 0.28, 0.18, alpha))
+		draw_rect(Rect2(at - fwd * fig * 0.8 - Vector2(0.2, 0.2), Vector2(0.4, 0.4)), Color(0.6, 0.58, 0.55, alpha) if p.load == "stone" else Color(0.5, 0.28, 0.18, alpha))
 	# Head and hair (a helmet for soldiers).
-	var head := at + fwd * FIGURE * 0.12
-	draw_circle(head, FIGURE * 0.55, Color(skin, alpha))
+	var head := at + fwd * fig * 0.12
+	draw_circle(head, fig * 0.55, Color(skin, alpha))
 	var hair: Color = Color(0.62, 0.63, 0.66) if soldier and p.job != "archer" else HAIR[(k / 7) % HAIR.size()]
-	draw_circle(head - fwd * FIGURE * 0.12, FIGURE * 0.48, Color(hair, alpha))
+	if p.job == "elder":
+		hair = Color(0.82, 0.82, 0.8)  # grey with age
+	draw_circle(head - fwd * fig * 0.12, fig * 0.48, Color(hair, alpha))
 
 
 # --- Helpers -----------------------------------------------------------------------
@@ -442,6 +487,98 @@ func _draw_person(p: Dictionary, alpha: float) -> void:
 ## The path with its grid staircase taken out: from each point, straight on to the farthest of
 ## the next few points that can be reached in a straight line over walkable squares no harder
 ## to cross than the path's own (so nobody leaves a road to cut a corner).
+# --- Who is this, and what are they doing -----------------------------------------------
+
+const DOING := {"farmer": "Tending the fields", "gardener": "Tending the vegetable beds", "herder": "Watching the herd",
+		"forager": "Gathering in the forest", "fisher": "Fishing", "hunter": "Hunting in the forest",
+		"woodcutter": "Felling trees", "forester": "Planting young trees", "quarryman": "Cutting stone",
+		"miner": "Digging iron ore", "clay_digger": "Digging clay", "builder": "Building"}
+const LOADS := {"log": "timber", "stone": "stone", "ore": "ore", "clay": "clay"}
+
+
+## The person (Folk id) whose figure is nearest `at` (metres), within `radius`, or 0.
+func person_at(at: Vector2, radius: float) -> int:
+	var best := 0
+	var best_d := radius * radius
+	for p in _people:
+		var d := Vector2(p.pos.x, p.pos.z).distance_squared_to(at)
+		if d < best_d:
+			best_d = d
+			best = p.pid
+	return best
+
+
+## Where the person's figure is (metres), or null when they have no figure.
+func position_of(pid: int):
+	for p in _people:
+		if p.pid == pid:
+			return Vector2(p.pos.x, p.pos.z)
+	return null
+
+
+## What the person is doing right now, in words ("Carrying grain to the store").
+func activity(pid: int) -> String:
+	var p: Dictionary = {}
+	for q in _people:
+		if q.pid == pid:
+			p = q
+			break
+	if p.is_empty():
+		return ""
+	var place_name := ""
+	if not p.place.is_empty() and p.place.get("id", 0) != 0:
+		place_name = territory.piece_name(p.place.id)
+	var then: String = p.get("then", "")
+	var moving: bool = p.state == "walk" or p.state == "wait"
+	if moving:
+		match then:
+			"deliver":
+				return "Carrying %s to the store" % _load_name(p)
+			"pickup":
+				return "Going to fetch goods%s" % (" from the " + place_name if place_name != "" else "")
+			"work":
+				if DOING.has(p.job):
+					return "On the way to work (%s)" % DOING[p.job].to_lower()
+				return "Going to work%s" % (" at the " + place_name if place_name != "" else "")
+			"drill":
+				return "Going to drill"
+			"guard":
+				return "Going to stand guard"
+			"chat":
+				return "Going to the market square"
+			"home":
+				return "Going home"
+			"play":
+				return "Running off to play"
+		return "Walking"
+	match p.state:
+		"work":
+			if DOING.has(p.job):
+				return DOING[p.job]
+			return "Working at the %s" % place_name if place_name != "" else "Working"
+		"drill":
+			return "Practising at the archery range" if p.job == "archer" else "Drilling on the training yard"
+		"guard":
+			var at := territory.building_at(p.cell)
+			return "Standing guard%s" % (" at the " + territory.piece_name(at).to_lower() if at != 0 else "")
+		"chat":
+			return "Talking with neighbours at the market"
+		"home":
+			return "Resting at home" if p.job == "elder" else "At home"
+		"play":
+			return "Playing"
+	return "Taking a short rest"
+
+
+func _load_name(p: Dictionary) -> String:
+	if LOADS.has(p.load):
+		return LOADS[p.load]
+	var out: Dictionary = Catalog.JOBS.get(p.job, {}).get("out", {})
+	if p.load == "sack" and not out.is_empty():
+		return Catalog.good_name(out.keys()[0]).to_lower()
+	return "goods"
+
+
 func _straighten(path: Array[Vector2i]) -> Array[Vector2i]:
 	if path.size() < 3:
 		return path

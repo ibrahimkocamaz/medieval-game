@@ -57,6 +57,18 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   Economy.describe_piece lines without cost. STORES show how full they are (Ibrahim): stock is one pool per kind,
   each store holds its share (its room / room of all such stores), e.g. "Holds 947 food - fullest: grain 12%" plus
   EVERY good it holds "Grain: 729 of 6000 (12%)" (Ibrahim: no "and N more") (Economy._store_lines). Hidden while placing/painting, over the UI, or mid-blend.
+- PEOPLE BY NAME (Ibrahim 24 Dec: "each person to have real name, info, what they are, what are they doing"):
+  scripts/sim/folk.gd (Folk, main.folk, saved as "folk"; old saves generate people from the counts). Each person:
+  first + family name (medieval English lists), sex, age (human years: child 0-13, adult 14-55, elder 56+, aged
+  at the stage's pace and held at the edge until the numbers move them), household, home (house id), job,
+  workplace id, levy, spouse/father/mother. Estate/Economy still own the NUMBERS; Folk.update follows them (oldest
+  child grows up, oldest adult grows old, oldest elder dies (toast), baby to a couple, family of 4 arrives,
+  homeless/jobless leave first). Economy.house_people asks Folk (families kept together); main._update_folk
+  gives jobs from Economy.workers + workplaces (retinue takes men first). VillagerView: one figure per person
+  (max 400: workers, unassigned, children (smaller, play near home/market), elders (grey, slower, home/market)),
+  VillagerView.activity(pid) says what they do now. Hover a villager on the land view: gold ring + card (name,
+  role and age, Now: activity, family, household, home, work, levy). House cards list residents by household,
+  workplaces their workers by name. People page (P): townsfolk list by household, click a name to go to them.
 - COLLISION (Ibrahim, 24 Dec): plans never overlap (Territory.why_not gives the reason; erase or demolish first).
   Fields, pastures, buildings and towers can't go on forest (woodcutters clear it first; towers added by Ibrahim
   24 Dec); walls, gates and roads may cut through forest. Blocked strokes/pieces show a message (Territory.blocked_text).
@@ -148,7 +160,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     labels are cached until plans change). Redraws on plans_changed, wall sites, paper changes.
   - hover_view.gd: outline of the piece under the mouse (land view).
   - label_layer.gd: piece names on the planning table, in screen space (CanvasLayer "Labels").
-  - villager_view.gd / pasture_view.gd: people and animals drawn from above (logic unchanged from 3D).
+  - villager_view.gd / pasture_view.gd: people (one figure per Folk person) and animals drawn from above.
 - main.tscn: Main (Node2D), CameraRig (Camera2D), MapView, WorldView, PastureView, VillagerView, Labels, BuildMode,
   UI (CanvasLayer 10, hud.gd; paper_grain.gdshader is the HUD's paper).
 - Walls: smooth joins are very important to Ibrahim (no seams, merlons only on outer edges). map2d wall_top():
