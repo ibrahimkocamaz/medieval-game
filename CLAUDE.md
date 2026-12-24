@@ -158,10 +158,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - MAP: road across water = wooden bridge (map2d, BRIDGE_COST); palisade = cheap timber wall (map2d stakes),
     road across a palisade or wall across a road makes a (wooden) gate; clay deposits by the river; soil
     fertility (field tool shows it; farms yield x fertility).
-  - BUILDING LIST INFO (Ibrahim 25 Dec: "show what they are for at the build menu, also how much they cost"): under
-    the piece buttons, HUD._show_piece_info for the piece pointed at (else chosen): name, size, Blueprints.ABOUT
-    sentence, what it does (_piece_tooltip: homes, jobs + recipe, storage, rooms' effects), cost (Blueprints.build_cost;
-    zones per square; camp free), "short of" materials, and a note while Build instantly is on.
+  - BUILDING CARD (Ibrahim 25 Dec: what each is for and its cost; "floating info not under the menu", "short info
+    dont write a book"): pointing at a piece button shows HUD.piece_card above the piece panel: name + size, the
+    Blueprints.ABOUT line (keep these short), "Cost: ... days" (Blueprints.build_cost; zones per square; camp free)
+    and "(need N more stone)" when short.
   - TOP BAR PEOPLE (Ibrahim 25 Dec: "People 66" read as 66 workers): "People N (homes H)" and "Workers A (F free)" =
     adults (only they work) and those without a job; tooltips explain children grow up (~1/3 a year) and elders rest.
   - HUD (cleaned up 24 Dec, Ibrahim: "ui cleanup"): slim top bar = date + season work, speed, key numbers with

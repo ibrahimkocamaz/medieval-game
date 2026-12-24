@@ -28,6 +28,7 @@ var brush_label: Label
 var toast_label: Label
 var piece_panel: PanelContainer  # choose which gate / tower / building to place
 var piece_col: VBoxContainer
+var piece_card: PanelContainer  # floats above the building button pointed at: what it is for, its cost
 var piece_info: Label
 var _piece_hover := ""
 var piece_row: HFlowContainer
@@ -208,16 +209,20 @@ func setup(m) -> void:
 	category_row = HBoxContainer.new()
 	category_row.add_theme_constant_override("separation", 4)
 	piece_col.add_child(category_row)
-	piece_info = Label.new()  # what the pointed-at / chosen piece is for, and what it costs
-	piece_info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	piece_info.custom_minimum_size = Vector2(900, 0)
+	piece_card = PanelContainer.new()  # Ibrahim 25 Dec: floating and short, not under the menu
+	piece_card.top_level = true
+	piece_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	piece_card.visible = false
+	piece_info = Label.new()
 	piece_info.add_theme_font_size_override("font_size", 14)
+	piece_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	piece_card.add_child(piece_info)
 	piece_row = HFlowContainer.new()
 	piece_row.custom_minimum_size = Vector2(900, 0)
 	piece_row.add_theme_constant_override("h_separation", 6)
 	piece_row.add_theme_constant_override("v_separation", 6)
 	piece_col.add_child(piece_row)
-	piece_col.add_child(piece_info)
+	root.add_child(piece_card)
 	piece_panel.add_child(piece_col)
 	piece_panel.visible = false
 	root.add_child(piece_panel)
@@ -522,12 +527,14 @@ func _refresh_pieces() -> void:
 	var bm = main.build_mode
 	piece_panel.visible = main.rig.planning and bm.picks_piece()
 	if not piece_panel.visible:
+		piece_card.visible = false
 		return
 	var plan: int = bm.TOOL_PLANS[bm.tool]
 	var category := _category_of(bm.current_blueprint()) if plan == Territory.Plan.BUILDING else ""
 	if _piece_tool != bm.tool or _piece_category != category:
 		_piece_tool = bm.tool
 		_piece_category = category
+		piece_card.visible = false
 		for child in category_row.get_children() + piece_row.get_children():
 			child.queue_free()
 		category_row.visible = plan == Territory.Plan.BUILDING
@@ -563,60 +570,54 @@ func _refresh_pieces() -> void:
 			b.toggle_mode = true
 			b.button_group = group
 			b.set_meta("key", key)
-			b.tooltip_text = _piece_tooltip(key)
-			b.mouse_entered.connect(_hover_piece.bind(key))
-			b.mouse_exited.connect(_hover_piece.bind(""))
+			b.mouse_entered.connect(_hover_piece.bind(key, b))
+			b.mouse_exited.connect(_hover_piece.bind("", null))
 			piece_row.add_child(b)
 	for b in piece_row.get_children():
 		if b.has_meta("key"):
 			b.set_pressed_no_signal(b.get_meta("key") == bm.current_blueprint())
-	_show_piece_info()
 	piece_panel.reset_size()
 	piece_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 112)
 
 
-func _hover_piece(key: String) -> void:
+func _hover_piece(key: String, button: Control) -> void:
 	_piece_hover = key
-	_show_piece_info()
-
-
-## The info line under the building list: the piece pointed at (else the one chosen): what it is
-## for, what it does, its size and what it costs.
-func _show_piece_info() -> void:
-	var key: String = _piece_hover if _piece_hover != "" else main.build_mode.current_blueprint()
-	if not Blueprints.CATALOG.has(key):
-		piece_info.text = ""
+	piece_card.visible = key != "" and Blueprints.CATALOG.has(key)
+	if not piece_card.visible:
 		return
+	piece_info.text = _piece_card_text(key)
+	piece_card.reset_size()
+	var r := button.get_global_rect()
+	piece_card.global_position = Vector2(clampf(r.position.x, 8.0, get_viewport().get_visible_rect().size.x - piece_card.size.x - 8.0),
+			piece_panel.get_global_rect().position.y - piece_card.size.y - 6.0)  # above the whole panel, not over its rows
+
+
+## Three short lines: name and size, what it is for, what it costs.
+func _piece_card_text(key: String) -> String:
 	var piece: Dictionary = Blueprints.CATALOG[key]
-	var lines := PackedStringArray()
 	var s := Blueprints.size(key, 0)
-	var head: String = "%s (%dx%d squares, %dx%d m)" % [piece.name, s.x, s.y, s.x * 2, s.y * 2] if piece.kind != Territory.Plan.ZONE else piece.name
-	lines.append(head + ": " + Blueprints.ABOUT.get(key, ""))
-	var does := _piece_tooltip(key).replace("\n", "  |  ")
-	if does != "":
-		lines.append(does)
+	var lines := PackedStringArray()
+	lines.append(piece.name + ("  %dx%d" % [s.x, s.y] if piece.kind != Territory.Plan.ZONE else ""))
+	lines.append(Blueprints.ABOUT.get(key, ""))
 	var cost := Blueprints.build_cost(key)
-	var parts := PackedStringArray()
-	for m in cost:
-		if m != "days" and cost[m] > 0.0:
-			parts.append(("%d %s" if cost[m] >= 10.0 or is_equal_approx(cost[m], roundf(cost[m])) else "%.1f %s") % [cost[m], m])
-	var per := " per square" if piece.kind == Territory.Plan.ZONE else ""
 	if cost.is_empty():
-		lines.append("Cost: free, put up at once")
-	else:
-		var text: String = "Cost%s: %s%s worker-days" % [per, ", ".join(parts) + ", " if not parts.is_empty() else "", "%.1f" % cost.days if cost.get("days", 0.0) < 10.0 else str(roundi(cost.days))]
-		if piece.has("animal"):
-			text += " (plus the pasture's fence: %s per square)" % ", ".join(PackedStringArray(Construction.COST[Territory.Plan.PASTURE].keys().filter(func(m): return m != "days").map(func(m): return "%s %s" % [Construction.COST[Territory.Plan.PASTURE][m], m])))
-		var have := PackedStringArray()
-		for m in cost:
-			if m != "days" and main.estate.stock.get(m, 0.0) < cost[m]:
-				have.append("%s (have %d)" % [m, int(main.estate.stock.get(m, 0.0))])
-		if not have.is_empty():
-			text += "  -  short of " + ", ".join(have)
-		if main.construction.instant:
-			text += "  -  free now: Build instantly (testing) is on"
-		lines.append(text)
-	piece_info.text = "\n".join(lines)
+		lines.append("Free, put up at once")
+		return "\n".join(lines)
+	var parts := PackedStringArray()
+	var short := PackedStringArray()
+	for m in cost:
+		if m == "days" or cost[m] <= 0.0:
+			continue
+		parts.append(("%d %s" if cost[m] >= 10.0 or is_equal_approx(cost[m], roundf(cost[m])) else "%.1f %s") % [cost[m], m])
+		var have: float = main.estate.stock.get(m, 0.0)
+		if have < cost[m]:
+			short.append("%d %s" % [ceili(cost[m] - have), m])
+	parts.append("%s days" % ("%.1f" % cost.days if cost.get("days", 0.0) < 10.0 else str(roundi(cost.days))))
+	var line := "Cost: " + ", ".join(parts) + (" per square" if piece.kind == Territory.Plan.ZONE else "")
+	if not short.is_empty() and piece.kind != Territory.Plan.ZONE:
+		line += "  (need %s more)" % ", ".join(short)
+	lines.append(line)
+	return "\n".join(lines)
 
 
 ## What a piece does, for its button's tooltip.
