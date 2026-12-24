@@ -733,11 +733,9 @@ func _store_lines(kind: String, room: float, in_use: bool) -> PackedStringArray:
 		return out
 	var fullest: float = held[0][0] / room
 	out.append("Holds %d %s - fullest: %s %d%%" % [roundi(total), what, Catalog.good_name(held[0][1]).to_lower(), roundi(fullest * 100.0)])
-	for i in mini(held.size(), 5):
-		var amount: float = held[i][0]
-		out.append("   %s: %d of %d (%d%%)" % [Catalog.good_name(held[i][1]), roundi(amount), roundi(room), roundi(amount / room * 100.0)])
-	if held.size() > 5:
-		out.append("   and %d more" % (held.size() - 5))
+	for h in held:  # every good it holds (Ibrahim: no "and N more")
+		var amount: float = h[0]
+		out.append("   %s: %d of %d (%d%%)" % [Catalog.good_name(h[1]), roundi(amount), roundi(room), roundi(amount / room * 100.0)])
 	return out
 
 
