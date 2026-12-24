@@ -7,11 +7,14 @@ extends Node2D
 ## - farmers and gardeners work the fields and beds, herders walk among their animals,
 ## - woodcutters, quarrymen and miners work the next square the economy takes from,
 ## - foragers and hunters roam the forest, fishers stand on the bank, foresters plant,
-## - craftsmen work at their workshop's door, priests and innkeepers at theirs,
+## - craftsmen, priests and innkeepers work INSIDE, at their workstation (Interiors),
 ## - builders work at building sites,
 ## - soldiers drill on the training yard or archery range, or stand guard at gates and towers,
 ## and after some work they carry what they made to the nearest store; unassigned
 ## villagers carry goods from far workplaces (the carriers of Economy).
+## People go in through the door (Ibrahim 25 Dec: nobody waits outside houses or workplaces):
+## home means a bed, a bench or the hearth inside their house, goods go into the store's stacks.
+## Inside a building they are hidden under the roof, and seen when the roofs are lifted (I).
 ## The figures show the work; the goods themselves are counted by Economy.
 ## Drawn on the 2D map as small top-down figures (Ibrahim 24 Dec: 2D, drawn in code): clothes,
 ## head and hair, a tool swinging at work, the load they carry, spears and bows for soldiers.
@@ -37,6 +40,8 @@ var folk: Folk
 var estate: Estate
 var construction: Construction
 var walk: WalkGrid
+var interiors: Interiors
+var interior_view: InteriorView
 var _people: Array[Dictionary] = []
 var _waiting: Array[Dictionary] = []  # people who need a path
 var _rng := RandomNumberGenerator.new()
@@ -121,7 +126,8 @@ func _new_person(person: Dictionary) -> Dictionary:
 	var p := {"pid": person.id, "job": job, "cell": home, "pos": _world(home) + _jitter(0.6), "home": home, "path": [], "step": 0,
 			"goal": home, "state": "idle", "timer": _rng.randf_range(0.0, 2.0), "load": "", "trips": 0,
 			"seed": _rng.randf() * 100.0, "place": _pick_place(job, person.work), "work_id": person.work,
-			"offset": Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5)), "house": person.home}
+			"offset": Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5)), "house": person.home,
+			"route": [], "into": 0, "post": []}
 	return p
 
 
@@ -133,9 +139,13 @@ func _start_at_work(p: Dictionary) -> void:
 		return
 	_waiting.erase(p)
 	p.cell = p.goal
-	p.pos = _world(p.goal) + Vector3(p.offset.x, 0, p.offset.y)
+	if not p.post.is_empty():
+		var spot: Vector2 = p.post[p.post.size() - 1]
+		p.pos = Vector3(spot.x, 0, spot.y)
+	else:
+		p.pos = _world(p.goal) + Vector3(p.offset.x, 0, p.offset.y)
 	p.pos.y = territory.height_at(p.pos.x, p.pos.z)
-	p.path = []
+	p.route = []
 	p.step = 0
 	_arrive(p)
 
@@ -181,7 +191,7 @@ func _next(p: Dictionary) -> void:
 		for good in Catalog.JOBS[job].get("out", {}):
 			if Catalog.GOODS[good].store == "food":
 				kind_of_store = "food"
-		_go(p, walk.nearest_store(kind_of_store, p.cell), "deliver")
+		_go_store(p, kind_of_store)
 		return
 	match kind:
 		"field":
@@ -199,7 +209,10 @@ func _next(p: Dictionary) -> void:
 		"forest":
 			_go(p, _near(at, 10), "work")
 		"craft", "service":
-			_go(p, at, "work")
+			if place.get("id", 0) != 0:
+				_go_in(p, place.id, ["work"], "work", p.pid)
+			else:
+				_go(p, at, "work")
 		"build":
 			if construction.active_sites.is_empty():
 				_go(p, _near(p.home, 5), "idle")
@@ -250,7 +263,7 @@ func _carrier(p: Dictionary) -> void:
 	if not market.is_empty() and _rng.randf() < 0.8:
 		_go(p, market[_rng.randi_range(0, market.size() - 1)], "chat")
 		return
-	_go(p, p.home, "home")
+	_go_home(p)
 
 
 ## Children play near their home, and sometimes run to the market square.
@@ -268,14 +281,92 @@ func _elder(p: Dictionary) -> void:
 	if not market.is_empty() and _rng.randf() < 0.45:
 		_go(p, market[_rng.randi_range(0, market.size() - 1)], "chat")
 	else:
-		_go(p, p.home, "home")
+		_go_home(p)
 
 
 func _go(p: Dictionary, goal: Vector2i, then: String) -> void:
 	p.goal = walk.nearest_walkable(goal)
 	p.then = then
 	p.state = "wait"
+	p.into = 0
+	p.post = []
 	_waiting.append(p)
+
+
+## Goes into a building, to one of its spots for these uses (`pick` chooses a fixed one, e.g.
+## each worker their own workstation; else a random one). Outside its door if it has none.
+func _go_in(p: Dictionary, id: int, uses: Array, then: String, pick := -1) -> void:
+	var door: Dictionary = walk.entrances.get(id, {})
+	var spots: Array = interiors.spots(id, uses) if interiors and interiors.has_inside(id) else []
+	if door.is_empty() or spots.is_empty():
+		_go(p, door.get("out", p.home), then)
+		return
+	var spot: Vector2 = spots[pick % spots.size()] if pick >= 0 else spots[_rng.randi_range(0, spots.size() - 1)]
+	var way := interiors.path_in(id, spot)
+	_go(p, door.out, then)
+	if not way.is_empty():
+		p.into = id
+		p.post = way
+
+
+## Home: a bed, a bench or the hearth inside their own house (the homeless wait by the manor).
+func _go_home(p: Dictionary) -> void:
+	if p.house != 0 and walk.entrances.has(p.house):
+		_go_in(p, p.house, ["sleep", "sit"], "home")
+	else:
+		_go(p, p.home, "home")
+
+
+## Carries the load into the nearest store of this kind (to its stacks), or to the manor door.
+func _go_store(p: Dictionary, kind: String) -> void:
+	var square := walk.nearest_store(kind, p.cell)
+	for id in walk.entrances:
+		var door: Dictionary = walk.entrances[id]
+		if not door.is_empty() and door.out == square and Blueprints.CATALOG.get(territory.preset_of(id), {}).get("storage", {}).has(kind):
+			_go_in(p, id, ["store"], "deliver")
+			return
+	_go(p, square, "deliver")
+
+
+## The building with an inside that this point is in (0 = outside).
+func _inside_at(pos: Vector3) -> int:
+	var c := territory.cell_at(pos)
+	if not territory.in_bounds(c) or territory.plans[territory.cell_index(c)] != Territory.Plan.BUILDING:
+		return 0
+	var id := territory.building_at(c)
+	return id if interiors and interiors.has_inside(id) else 0
+
+
+## The way from where the person is to their goal: out of the building they are in (through its
+## door), along the path, and into the building they are going to (to their spot). [] = no way.
+func _route(p: Dictionary) -> Array:
+	var route := []
+	var here := Vector2(p.pos.x, p.pos.z)
+	var start := walk.nearest_walkable(territory.cell_at(p.pos))
+	var inside := _inside_at(p.pos)
+	if inside != 0:
+		if inside == p.into and not p.post.is_empty():
+			return [p.post[p.post.size() - 1]]  # another spot in the same building
+		var way := interiors.path_in(inside, here)
+		if not way.is_empty():
+			way.reverse()
+			route.append_array(way.slice(1))  # from here to the square in front of the door
+			start = walk.entrances.get(inside, {}).get("out", start)
+	var path := walk.path(start, p.goal)
+	if path.is_empty():
+		return []
+	path = _straighten(path)
+	for k in path.size():
+		if k == 0 and not route.is_empty():
+			continue  # already in front of the door
+		var at := _world(path[k])
+		if p.into != 0 and k == path.size() - 1:
+			route.append(Vector2(at.x, at.z))
+		else:
+			route.append(Vector2(at.x + p.offset.x, at.z + p.offset.y))
+	if p.into != 0:
+		route.append_array(p.post.slice(1))
+	return route
 
 
 func _site_cells(job: String, place: Dictionary) -> Array:
@@ -329,7 +420,7 @@ func _arrive(p: Dictionary) -> void:
 			for good in Catalog.JOBS[p.place.job].get("out", {}):
 				if Catalog.GOODS[good].store == "food":
 					kind = "food"
-			_go(p, walk.nearest_store(kind, p.cell), "deliver")
+			_go_store(p, kind)
 		"work", "drill", "guard":
 			p.state = p.then
 			p.timer = _rng.randf_range(3.0, 7.0) if p.then == "work" else _rng.randf_range(6.0, 14.0)
@@ -360,12 +451,12 @@ func _arrive(p: Dictionary) -> void:
 func _update(p: Dictionary, dt: float) -> void:
 	match p.state:
 		"walk":
-			var path: Array = p.path
-			if p.step >= path.size():
+			var route: Array = p.route
+			if p.step >= route.size():
 				p.cell = p.goal
 				_arrive(p)
 			else:
-				var target := _world(path[p.step]) + Vector3(p.offset.x, 0, p.offset.y)
+				var target := Vector3(route[p.step].x, 0, route[p.step].y)
 				var to: Vector3 = target - p.pos
 				to.y = 0.0
 				if to.length() > 0.05:
@@ -378,7 +469,6 @@ func _update(p: Dictionary, dt: float) -> void:
 				var step: float = p.pace * dt
 				if to.length() <= step:
 					p.pos = Vector3(target.x, 0, target.z)
-					p.cell = path[p.step]
 					p.step += 1
 				else:
 					p.pos += to.normalized() * step
@@ -403,13 +493,12 @@ func _process(delta: float) -> void:
 	while budget > 0 and not _waiting.is_empty():
 		var p: Dictionary = _waiting.pop_front()
 		budget -= 1
-		var start := walk.nearest_walkable(p.cell)
-		var path := walk.path(start, p.goal)
-		if path.is_empty():
+		var route := _route(p)
+		if route.is_empty():
 			p.state = "idle"  # nowhere to go from here: try something else soon
 			p.timer = _rng.randf_range(1.0, 3.0)
 		else:
-			p.path = _straighten(path)
+			p.route = route
 			p.step = 0
 			p.state = "walk"
 	if dt > 0.0:
@@ -422,8 +511,12 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var alpha: float = 1.0 - 0.4 * (rig.eased if rig else 0.0)
+	var insides: float = interior_view.amount() if interior_view else 0.0
 	for p in _people:
-		_draw_person(p, alpha)
+		if _inside_at(p.pos) == 0:
+			_draw_person(p, alpha)
+		elif insides > 0.01:
+			_draw_person(p, alpha * insides)  # under the roof: seen only when the roofs are lifted
 
 
 ## One person from above, facing their heading (0 = north, -z): shadow, body in their clothes,
@@ -500,7 +593,10 @@ const LOADS := {"log": "timber", "stone": "stone", "ore": "ore", "clay": "clay"}
 func person_at(at: Vector2, radius: float) -> int:
 	var best := 0
 	var best_d := radius * radius
+	var insides: float = interior_view.amount() if interior_view else 0.0
 	for p in _people:
+		if insides < 0.5 and _inside_at(p.pos) != 0:
+			continue  # hidden under a roof
 		var d := Vector2(p.pos.x, p.pos.z).distance_squared_to(at)
 		if d < best_d:
 			best_d = d

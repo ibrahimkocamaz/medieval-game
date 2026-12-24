@@ -37,6 +37,7 @@ var chips := {}  # key number in the top bar -> Label
 var top_bar: PanelContainer
 var goods_labels := {}  # good -> [name, amount, change] Labels in the stores panel
 var stores_button: Button
+var interiors_button: Button  # lifts the roofs to show the insides (I)
 var stores_panel: PanelContainer
 var stores_note: Label
 var bar_bottom := 100.0  # where panels below the top bar start
@@ -306,6 +307,11 @@ func _build_top_bar(root: Control) -> void:
 	stores_button = _small_button("Stores (G)", toggle_stores)
 	stores_button.toggle_mode = true
 	row.add_child(stores_button)
+	interiors_button = _small_button("Interiors (I)", func(): main.interior_view.toggle())
+	interiors_button.toggle_mode = true
+	interiors_button.tooltip_text = "Lift the roofs to see inside every building, and the people in there"
+	main.interior_view.toggled.connect(func(on): interiors_button.set_pressed_no_signal(on))
+	row.add_child(interiors_button)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -462,6 +468,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_help()
 	elif event.physical_keycode == KEY_G:
 		toggle_stores()
+	elif event.physical_keycode == KEY_I and not main.rig.planning:
+		main.interior_view.toggle()
 	elif event.physical_keycode == KEY_ESCAPE:
 		help_panel.visible = false
 		menu_panel.visible = false
@@ -987,8 +995,8 @@ func refresh() -> void:
 		lines.append("Middle drag / WASD: move map    Scroll, pinch or - +: zoom")
 		lines.append("[ ]: brush size    R: rotate    Ctrl+Z: undo")
 	else:
-		lines.append("WASD: move    Q/E or right drag: rotate")
-		lines.append("Scroll, pinch or - +: zoom    R/F: tilt")
+		lines.append("WASD or middle/right drag: move    Scroll, pinch or - +: zoom")
+		lines.append("I: lift the roofs to see inside buildings    Click a villager: who they are")
 		lines.append("J: jobs    P: people    K: army    T: trade")
 	lines.append("Space: pause / resume    Ctrl+S: save    Ctrl+R: restart with new code")
 	lines.append("Tab: %s    H: this help    Esc: close panels" % ("back to the land" if planning else "the planning table"))

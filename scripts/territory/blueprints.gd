@@ -10,6 +10,8 @@ extends RefCounted
 ##   "serves": {"faith"/"water"/"drink": people}, staffed by its "work" job if it has one
 ##   "cost": building cost per square instead of the usual (Construction)
 ##   "door": side of the door at rotation 0 ("S" when not given; "none" = no door, e.g. a well)
+##   "door_cell": the square of the door at rotation 0 (else the one nearest the middle on the door side)
+## Every building has an inside (scripts/territory/interiors.gd), so sizes are life-size: a square is 2 m.
 ## Zones (kind ZONE) are rectangles the lord drags out, like pastures; "per" = squares per place.
 
 ## Looks: planning-table wash colour, and in 3D: walls, roof, wall height, timber framing /
@@ -77,70 +79,70 @@ const CATALOG := {
 	"square_tower": {"name": "Square tower", "kind": Territory.Plan.TOWER, "shape": "square", "rows": ["###", "###", "###"]},
 	"half_tower": {"name": "Half-round tower", "kind": Territory.Plan.TOWER, "shape": "half", "rows": ["###", "###"]},
 	# Homes.
-	"cottage": {"name": "Cottage", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 6, "rows": ["##", "##", "##"]},
-	"house": {"name": "House", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 10, "rows": ["###", "###", "###", "###"]},
-	"longhouse": {"name": "Longhouse", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 16, "rows": ["#######", "#######", "#######"]},
-	"townhouse": {"name": "Townhouse", "kind": Territory.Plan.BUILDING, "type": 28, "homes": 14, "rows": ["###", "###", "###", "###"],
+	"cottage": {"name": "Cottage", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 6, "rows": ["####", "####", "####"]},
+	"house": {"name": "House", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 8, "rows": ["#####", "#####", "#####", "#####"]},
+	"longhouse": {"name": "Longhouse", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 14, "rows": ["#########", "#########", "#########", "#########"]},
+	"townhouse": {"name": "Townhouse", "kind": Territory.Plan.BUILDING, "type": 28, "homes": 12, "rows": ["####", "####", "####", "####", "####"],
 			"cost": {"days": 4.0, "stone": 2.0, "timber": 2.0, "planks": 3.0}},
 	# Food.
-	"granary": {"name": "Granary", "kind": Territory.Plan.BUILDING, "type": 10, "storage": {"food": 6000}, "rows": ["####", "####", "####"]},
+	"granary": {"name": "Granary", "kind": Territory.Plan.BUILDING, "type": 10, "storage": {"food": 6000}, "rows": ["#####", "#####", "#####", "#####"]},
 	"windmill": {"name": "Windmill", "kind": Territory.Plan.BUILDING, "type": 12, "work": {"job": "miller", "slots": 2}, "rows": ["###", "###", "###"],
 			"cost": {"days": 4.0, "stone": 1.0, "timber": 3.0, "planks": 3.0}},
 	"watermill": {"name": "Watermill", "kind": Territory.Plan.BUILDING, "type": 12, "work": {"job": "miller", "slots": 3}, "near": "water",
-			"rows": ["####", "####", "####"], "cost": {"days": 4.0, "stone": 2.0, "timber": 3.0, "planks": 3.0}},
-	"bakery": {"name": "Bakery", "kind": Territory.Plan.BUILDING, "type": 13, "work": {"job": "baker", "slots": 2}, "rows": ["###", "###", "###"],
+			"rows": ["#####", "#####", "#####", "#####"], "cost": {"days": 4.0, "stone": 2.0, "timber": 3.0, "planks": 3.0}},
+	"bakery": {"name": "Bakery", "kind": Territory.Plan.BUILDING, "type": 13, "work": {"job": "baker", "slots": 2}, "rows": ["####", "####", "####"],
 			"cost": {"days": 3.0, "stone": 1.0, "timber": 2.0, "bricks": 2.0}},
-	"brewery": {"name": "Brewery", "kind": Territory.Plan.BUILDING, "type": 14, "work": {"job": "brewer", "slots": 2}, "rows": ["####", "####", "####"]},
-	"forager_hut": {"name": "Forager's hut", "kind": Territory.Plan.BUILDING, "type": 6, "work": {"job": "forager", "slots": 3}, "rows": ["##", "##"]},
-	"fisher_hut": {"name": "Fisher's hut", "kind": Territory.Plan.BUILDING, "type": 29, "work": {"job": "fisher", "slots": 2}, "rows": ["##", "##"]},
-	"hunter": {"name": "Hunter's lodge", "kind": Territory.Plan.BUILDING, "type": 30, "work": {"job": "hunter", "slots": 2}, "rows": ["###", "###"]},
+	"brewery": {"name": "Brewery", "kind": Territory.Plan.BUILDING, "type": 14, "work": {"job": "brewer", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},
+	"forager_hut": {"name": "Forager's hut", "kind": Territory.Plan.BUILDING, "type": 6, "work": {"job": "forager", "slots": 3}, "rows": ["###", "###", "###"]},
+	"fisher_hut": {"name": "Fisher's hut", "kind": Territory.Plan.BUILDING, "type": 29, "work": {"job": "fisher", "slots": 2}, "rows": ["###", "###", "###"]},
+	"hunter": {"name": "Hunter's lodge", "kind": Territory.Plan.BUILDING, "type": 30, "work": {"job": "hunter", "slots": 2}, "rows": ["####", "####", "####"]},
 	# Land.
-	"woodcutter": {"name": "Woodcutter's lodge", "kind": Territory.Plan.BUILDING, "type": 7, "work": {"job": "woodcutter", "slots": 4}, "rows": ["###", "###"]},
-	"forester": {"name": "Forester's hut", "kind": Territory.Plan.BUILDING, "type": 24, "work": {"job": "forester", "slots": 2}, "rows": ["##", "##"]},
-	"quarry": {"name": "Quarry", "kind": Territory.Plan.BUILDING, "type": 8, "work": {"job": "quarryman", "slots": 6}, "rows": ["####", "####", "####"]},
-	"mine": {"name": "Mine", "kind": Territory.Plan.BUILDING, "type": 9, "work": {"job": "miner", "slots": 4}, "rows": ["###", "###", "###"]},
-	"clay_pit": {"name": "Clay pit", "kind": Territory.Plan.BUILDING, "type": 22, "work": {"job": "clay_digger", "slots": 3}, "rows": ["####", "####", "####"]},
+	"woodcutter": {"name": "Woodcutter's lodge", "kind": Territory.Plan.BUILDING, "type": 7, "work": {"job": "woodcutter", "slots": 4}, "rows": ["####", "####", "####"]},
+	"forester": {"name": "Forester's hut", "kind": Territory.Plan.BUILDING, "type": 24, "work": {"job": "forester", "slots": 2}, "rows": ["###", "###", "###"]},
+	"quarry": {"name": "Quarry", "kind": Territory.Plan.BUILDING, "type": 8, "work": {"job": "quarryman", "slots": 6}, "rows": ["#####", "#####", "#####", "#####"]},
+	"mine": {"name": "Mine", "kind": Territory.Plan.BUILDING, "type": 9, "work": {"job": "miner", "slots": 4}, "rows": ["####", "####", "####"]},
+	"clay_pit": {"name": "Clay pit", "kind": Territory.Plan.BUILDING, "type": 22, "work": {"job": "clay_digger", "slots": 3}, "rows": ["#####", "#####", "#####", "#####"]},
 	# Materials.
-	"storehouse": {"name": "Storehouse", "kind": Territory.Plan.BUILDING, "type": 2, "storage": {"goods": 1000}, "rows": ["######", "######", "######", "######"]},
-	"sawpit": {"name": "Sawpit", "kind": Territory.Plan.BUILDING, "type": 16, "work": {"job": "sawyer", "slots": 2}, "rows": ["###", "###"]},
-	"charcoal": {"name": "Charcoal burner", "kind": Territory.Plan.BUILDING, "type": 17, "work": {"job": "charcoal_burner", "slots": 2}, "rows": ["###", "###", "###"]},
-	"bloomery": {"name": "Bloomery", "kind": Territory.Plan.BUILDING, "type": 18, "work": {"job": "smelter", "slots": 2}, "rows": ["###", "###", "###"],
+	"storehouse": {"name": "Storehouse", "kind": Territory.Plan.BUILDING, "type": 2, "storage": {"goods": 1000}, "rows": ["########", "########", "########", "########", "########"]},
+	"sawpit": {"name": "Sawpit", "kind": Territory.Plan.BUILDING, "type": 16, "work": {"job": "sawyer", "slots": 2}, "rows": ["#####", "#####", "#####"]},
+	"charcoal": {"name": "Charcoal burner", "kind": Territory.Plan.BUILDING, "type": 17, "work": {"job": "charcoal_burner", "slots": 2}, "rows": ["####", "####", "####", "####"]},
+	"bloomery": {"name": "Bloomery", "kind": Territory.Plan.BUILDING, "type": 18, "work": {"job": "smelter", "slots": 2}, "rows": ["####", "####", "####"],
 			"cost": {"days": 3.0, "stone": 4.0, "timber": 1.0}},
-	"brick_kiln": {"name": "Brick kiln", "kind": Territory.Plan.BUILDING, "type": 23, "work": {"job": "brickmaker", "slots": 2}, "rows": ["###", "###", "###"],
+	"brick_kiln": {"name": "Brick kiln", "kind": Territory.Plan.BUILDING, "type": 23, "work": {"job": "brickmaker", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"],
 			"cost": {"days": 3.0, "stone": 3.0, "timber": 1.0}},
 	# Crafts.
-	"workshop": {"name": "Smithy", "kind": Territory.Plan.BUILDING, "type": 3, "work": {"job": "smith", "slots": 3}, "rows": ["####", "####", "####", "####"]},
-	"tannery": {"name": "Tannery", "kind": Territory.Plan.BUILDING, "type": 21, "work": {"job": "tanner", "slots": 2}, "rows": ["####", "####", "####"]},
-	"weaver": {"name": "Weaver", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "weaver", "slots": 2}, "rows": ["###", "###", "###"]},
-	"tailor": {"name": "Tailor", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "tailor", "slots": 2}, "rows": ["###", "###"]},
+	"workshop": {"name": "Smithy", "kind": Territory.Plan.BUILDING, "type": 3, "work": {"job": "smith", "slots": 3}, "rows": ["#####", "#####", "#####", "#####"]},
+	"tannery": {"name": "Tannery", "kind": Territory.Plan.BUILDING, "type": 21, "work": {"job": "tanner", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},
+	"weaver": {"name": "Weaver", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "weaver", "slots": 2}, "rows": ["####", "####", "####", "####"]},
+	"tailor": {"name": "Tailor", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "tailor", "slots": 2}, "rows": ["####", "####", "####"]},
 	# Arms.
-	"weaponsmith": {"name": "Weaponsmith", "kind": Territory.Plan.BUILDING, "type": 19, "work": {"job": "weaponsmith", "slots": 2}, "rows": ["###", "###", "###"]},
-	"bowyer": {"name": "Bowyer", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "bowyer", "slots": 2}, "rows": ["###", "###"]},
-	"carpenter": {"name": "Carpenter", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "carpenter", "slots": 2}, "rows": ["###", "###", "###"]},
-	"armourer": {"name": "Armourer", "kind": Territory.Plan.BUILDING, "type": 19, "work": {"job": "armourer", "slots": 2}, "rows": ["####", "####", "####"]},
-	"armoury": {"name": "Armoury", "kind": Territory.Plan.BUILDING, "type": 27, "storage": {"arms": 150}, "rows": ["####", "####", "####"],
+	"weaponsmith": {"name": "Weaponsmith", "kind": Territory.Plan.BUILDING, "type": 19, "work": {"job": "weaponsmith", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},
+	"bowyer": {"name": "Bowyer", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "bowyer", "slots": 2}, "rows": ["####", "####", "####"]},
+	"carpenter": {"name": "Carpenter", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "carpenter", "slots": 2}, "rows": ["#####", "#####", "#####"]},
+	"armourer": {"name": "Armourer", "kind": Territory.Plan.BUILDING, "type": 19, "work": {"job": "armourer", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},
+	"armoury": {"name": "Armoury", "kind": Territory.Plan.BUILDING, "type": 27, "storage": {"arms": 150}, "rows": ["######", "######", "######", "######"],
 			"cost": {"days": 4.0, "stone": 5.0, "timber": 1.0}},
-	"barracks": {"name": "Barracks", "kind": Territory.Plan.BUILDING, "type": 1, "soldiers": 20, "rows": ["#######", "#######", "##.....", "##....."]},
+	"barracks": {"name": "Barracks", "kind": Territory.Plan.BUILDING, "type": 1, "soldiers": 20, "rows": ["#########", "#########", "#########", "###......", "###......"]},
 	# Town.
 	"well": {"name": "Well", "kind": Territory.Plan.BUILDING, "type": 25, "serves": {"water": 50}, "door": "none", "rows": ["#"],
 			"cost": {"days": 2.0, "stone": 4.0}},
-	"chapel": {"name": "Chapel", "kind": Territory.Plan.BUILDING, "type": 5, "work": {"job": "priest", "slots": 1}, "serves": {"faith": 60},
+	"chapel": {"name": "Chapel", "kind": Territory.Plan.BUILDING, "type": 5, "work": {"job": "priest", "slots": 1}, "serves": {"faith": 60}, "door_cell": Vector2i(3, 5),
 			"rows": ["..###..", "#######", "..###..", "..###..", "..###..", "..###.."]},
-	"church": {"name": "Church", "kind": Territory.Plan.BUILDING, "type": 26, "work": {"job": "priest", "slots": 2}, "serves": {"faith": 220},
+	"church": {"name": "Church", "kind": Territory.Plan.BUILDING, "type": 26, "work": {"job": "priest", "slots": 2}, "serves": {"faith": 220}, "door_cell": Vector2i(5, 7),
 			"rows": ["....###....", "###########", "###########", "....###....", "....###....", "....###....", "....###....", "....###...."],
 			"cost": {"days": 8.0, "stone": 8.0, "timber": 2.0, "bricks": 2.0}},
 	"tavern": {"name": "Tavern", "kind": Territory.Plan.BUILDING, "type": 15, "work": {"job": "innkeeper", "slots": 2}, "serves": {"drink": 80},
-			"rows": ["#####", "#####", "#####"], "cost": {"days": 3.0, "timber": 2.0, "planks": 3.0}},
+			"rows": ["######", "######", "######", "######"], "cost": {"days": 3.0, "timber": 2.0, "planks": 3.0}},
 	"hall": {"name": "Great hall", "kind": Territory.Plan.BUILDING, "type": 4, "homes": 8, "hall": true,
-			"rows": ["#########", "#########", "#########", "#########", "#########"]},
+			"rows": ["###########", "###########", "###########", "###########", "###########", "###########", "###########"]},
 	# Barns: never placed alone. Each comes with the pasture rectangle the lord drags out
 	# (Pasture tool), on its edge; "animal" says what is kept there (see Catalog.ANIMALS).
 	"sheepfold": {"name": "Sheepfold", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "sheep",
-			"work": {"job": "herder", "slots": 2}, "rows": ["####", "####"]},
+			"work": {"job": "herder", "slots": 2}, "rows": ["####", "####", "####"]},
 	"cowshed": {"name": "Cowshed", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "cattle",
-			"work": {"job": "herder", "slots": 2}, "rows": ["#####", "#####", "#####"]},
+			"work": {"job": "herder", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},
 	"pigsty": {"name": "Pigsty", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "pigs",
-			"work": {"job": "herder", "slots": 2}, "rows": ["###", "###"]},
+			"work": {"job": "herder", "slots": 2}, "rows": ["###", "###", "###"]},
 	# Zones: dragged out as rectangles of any size (at least "min"); "per" = squares per place.
 	"training_yard": {"name": "Training yard", "kind": Territory.Plan.ZONE, "type": 31, "min": Vector2i(4, 4), "trains": "training_yard", "per": 4, "rows": ["#"]},
 	"archery_range": {"name": "Archery range", "kind": Territory.Plan.ZONE, "type": 32, "min": Vector2i(3, 8), "trains": "archery_range", "per": 6, "rows": ["#"]},
@@ -194,6 +196,15 @@ static func cells(key: String, rot: int) -> Array[Vector2i]:
 	for k in out.size():
 		out[k] -= lo
 	return out
+
+
+## Square c of the piece's rows (rotation 0) after turning the piece `rot` quarter turns.
+static func turn_cell(key: String, rot: int, c: Vector2i) -> Vector2i:
+	var s := size(key, 0)
+	for k in rot % 4:
+		c = Vector2i(s.y - 1 - c.y, c.x)
+		s = Vector2i(s.y, s.x)
+	return c
 
 
 static func size(key: String, rot: int) -> Vector2i:

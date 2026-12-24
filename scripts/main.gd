@@ -38,6 +38,8 @@ var _door_bytes := PackedByteArray()  # per square: which side of a building's d
 @onready var label_layer = $Labels/LabelLayer
 @onready var build_mode = $BuildMode
 @onready var ui = $UI
+var interiors: Interiors  # every building's furnished inside (layouts turned with the piece)
+var interior_view: InteriorView  # draws the insides when the roofs are lifted (I)
 var hover_view: HoverView  # outlines the piece under the mouse (HoverCard in the HUD names it)
 
 
@@ -77,16 +79,25 @@ func _ready() -> void:
 	map_view.build(territory, estate, _textures)
 	world_view.economy = economy
 	world_view.setup(territory, construction, rig)
+	interiors = Interiors.new(territory)
+	interior_view = InteriorView.new()
+	interior_view.name = "InteriorView"
+	add_child(interior_view)
+	move_child(interior_view, world_view.get_index() + 1)  # over the (fading) roofs, under people
+	interior_view.setup(territory, interiors, rig)
+	world_view.interior_view = interior_view
 	hover_view = HoverView.new()
 	hover_view.name = "HoverView"
 	hover_view.territory = territory
 	hover_view.world_view = world_view
 	hover_view.villager_view = villager_view
 	add_child(hover_view)
-	move_child(hover_view, world_view.get_index() + 1)  # above roofs, under people and animals
+	move_child(hover_view, interior_view.get_index() + 1)  # above roofs, under people and animals
 	villager_view.setup(territory, economy, estate, construction)
 	villager_view.rig = rig
 	villager_view.folk = folk
+	villager_view.interiors = interiors
+	villager_view.interior_view = interior_view
 	pasture_view.setup(territory, economy, estate, construction)
 	pasture_view.rig = rig
 	label_layer.world_view = world_view

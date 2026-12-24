@@ -72,6 +72,16 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   CLICK a villager (Ibrahim: they walk away from the mouse) -> PersonPanel (scripts/ui/person_panel.gd) pinned top
   left, live "Now:", ring stays on them; Follow (F) keeps the camera on them until the view is dragged/moved
   (CameraRig.panned); click open ground / Esc / Tab closes; clicking another villager switches.
+- INTERIORS (Ibrahim 25 Dec: "every building will have interior. and people wont wait outside"; he chose ready-made
+  layouts, realistic sizes, toggle key + button): scripts/territory/interiors.gd (Interiors, main.interiors) holds a
+  furnished floor plan per building key (LAYOUTS, metres at rotation 0, door on the south side; turned with the piece)
+  and the spots people use (USES: sleep / sit / work / store). Buildings are LIFE-SIZE now (cottage 4x3 = 8x6 m, 6
+  homes; house 5x4, 8; longhouse 9x4, 14; townhouse 4x5, 12; hall 11x7; workshops 4x3..5x4; storehouse 8x5). The door
+  is the layout's door square (bottom row nearest the middle, or "door_cell" for the cross-shaped chapel/church) when
+  free (Territory.door_for). InteriorView (scripts/views/interior_view.gd, over WorldView): floors, walls with the
+  doorway, furniture; I key / "Interiors (I)" top-bar button lifts the roofs (WorldView fades them), not on the planning
+  table. VillagerView: people walk in through the door to their spot (home = bed/bench/hearth, craft/service workers at
+  their workstation, deliveries into the store's stacks; _go_in, _route) and are hidden under the roof unless lifted.
 - COLLISION (Ibrahim, 24 Dec): plans never overlap (Territory.why_not gives the reason; erase or demolish first).
   Fields, pastures, buildings and towers can't go on forest (woodcutters clear it first; towers added by Ibrahim
   24 Dec); walls, gates and roads may cut through forest. Blocked strokes/pieces show a message (Territory.blocked_text).
@@ -87,9 +97,9 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     settlement already, walled, with a small castle"): small castle = the manor as keep inside a curtain wall with
     4 round towers and a gatehouse into the town; the walled town south of it (shares the castle's south wall),
     round corner towers, gatehouse on the old road (south, off the map), west gate to the road to the field;
-    inside 3 cottages + 4 houses (64 homes), 2 wells, granary; outside the west gate one 16x10 field (8 farmers).
+    inside 4 cottages + 5 houses (64 homes), 2 wells, granary; outside the west gate one 16x10 field (8 farmers).
     50 people (16 children, 29 adults, 5 elders; Ibrahim 25 Dec "start with 50 people"), Estate.START_*; start food
-    1430 to last the first spring. Untouched, it grows to 64 by year 2 and needs more fields/tools by year 3. Save version 5 (old versions copied to user://territory_old_v<N>.json).
+    1430 to last the first spring. Untouched, it grows to 64 by year 2 and needs more fields/tools by year 3. Save version 6 (old versions copied to user://territory_old_v<N>.json).
   - GATES: the opening is the full width of the gate's squares (Ibrahim: a postern must be at least one square);
     the stone pillars stand just outside, in the wall ends.
     No fixed population: births, ageing (children 3 game years, adults 14, elders 4), deaths, families of 4 move in
@@ -161,6 +171,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - world_view.gd: keep, buildings (gable roofs per rectangle, building sites by progress), towers in their shape,
     zone props, field labels, placement ghost (show_ghost/clear_ghost; redraws only when the ghost changes; field
     labels are cached until plans change). Redraws on plans_changed, wall sites, paper changes.
+  - interior_view.gd: insides of buildings when the roofs are lifted (I).
   - hover_view.gd: outline of the piece under the mouse (land view).
   - label_layer.gd: piece names on the planning table, in screen space (CanvasLayer "Labels").
   - villager_view.gd / pasture_view.gd: people (one figure per Folk person) and animals drawn from above.

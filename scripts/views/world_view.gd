@@ -16,12 +16,14 @@ var territory: Territory
 var construction: Construction
 var economy: Economy
 var rig
+var interior_view  # InteriorView: roofs fade out while the insides are shown
 var labels: Array = []  # [text, centre (metres), size (metres), along y]
 var _ghost := {}  # {"cells", "shape", "flat", "color"}
 var _fields_dirty := true
 var _field_cache := []  # field labels, rebuilt when plans change
 var _timer := 0.0
 var _paper := 0.0
+var _inside := 0.0
 
 
 func setup(t: Territory, c: Construction, camera_rig) -> void:
@@ -40,6 +42,10 @@ func _process(delta: float) -> void:
 	var paper: float = rig.eased
 	if absf(paper - _paper) > 0.02 or (paper != _paper and (paper == 0.0 or paper == 1.0)):
 		_paper = paper
+		queue_redraw()
+	var inside: float = interior_view.lift if interior_view else 0.0
+	if absf(inside - _inside) > 0.02 or (inside != _inside and (inside == 0.0 or inside == 1.0)):
+		_inside = inside
 		queue_redraw()
 	if _timer <= 0.0 and not construction.active_sites.is_empty():
 		_timer = REDRAW_BUSY
@@ -84,7 +90,7 @@ func _draw() -> void:
 			Territory.Plan.TOWER:
 				_draw_tower(cells, piece.get("shape", "round"), Blueprints.flat_side(t.pieces[id].get("rot", 0)), built)
 			Territory.Plan.BUILDING:
-				_draw_building(id, cells, piece, built, roofs)
+				_draw_building(id, cells, piece, built, roofs * (1.0 - _inside) if built and Blueprints.look(t.pieces[id].get("type", 0)).get("extra", "") != "well" else roofs)
 				labels.append([t.piece_name(id), _centre(cells), _size(cells)])
 			Territory.Plan.ZONE:
 				if built:

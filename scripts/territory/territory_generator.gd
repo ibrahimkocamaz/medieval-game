@@ -162,7 +162,7 @@ static func add_deposits(t: Territory) -> void:
 ## - the town south of it, walled in stone, joined to the castle, round towers at the
 ##   corners, a gatehouse where the old road leaves (south, off the map) and a gate in the
 ##   west wall onto the road to the fields,
-## - inside: houses and cottages along the road (64 homes, for the 50 people of Estate.START_PEOPLE
+## - inside: houses and cottages along the road (4 cottages + 5 houses = 64 homes, for the 50 people of Estate.START_PEOPLE
 ##   with room to grow), two wells, a granary by the west gate, a small market square,
 ## - outside the west gate: one ploughed field for 8 farmers.
 ## All of it is real, built pieces: it can be demolished, extended and defended.
@@ -188,19 +188,22 @@ static func add_village(t: Territory) -> void:
 	_place(t, "gatehouse", 0, Vector2i(door.x - 1, castle.end.y - 1))  # castle gate, into the town
 	_place(t, "gatehouse", 0, Vector2i(door.x - 1, town.end.y - 1))  # town gate, on the old road
 	_place(t, "gate", 1, Vector2i(town.position.x, door.y + 22))  # west gate, to the fields
-	# Every building touches a road (Ibrahim: buildings are built touching a road).
-	_place(t, "well", 0, door + Vector2i(1, 16))
-	_place(t, "cottage", 3, door + Vector2i(-3, 7))  # doors facing the road (east)
-	_place(t, "cottage", 3, door + Vector2i(-3, 11))
-	_place(t, "cottage", 1, door + Vector2i(1, 7))  # door facing the road (west)
-	_place(t, "house", 1, door + Vector2i(1, 11))
+	# Every building touches a road (Ibrahim: buildings are built touching a road). Life-size
+	# buildings with insides (Ibrahim 25 Dec): cottage 8x6 m (6 people), house 10x8 m (8 people).
+	# North of the crossroads, along the road from the castle gate.
+	_place(t, "cottage", 1, door + Vector2i(1, 5))  # doors facing the road (west)
+	_place(t, "house", 1, door + Vector2i(1, 10))
+	_place(t, "cottage", 1, door + Vector2i(1, 16))
+	_place(t, "well", 0, door + Vector2i(1, 20))
+	_place(t, "cottage", 3, door + Vector2i(-3, 5))  # doors facing the road (east)
+	_place(t, "house", 3, door + Vector2i(-4, 10))
 	# South of the crossroads, along the road to the town gate.
-	_place(t, "house", 3, door + Vector2i(-4, 26))  # doors facing the road (east)
-	_place(t, "cottage", 3, door + Vector2i(-3, 30))
-	_place(t, "house", 1, door + Vector2i(1, 26))  # doors facing the road (west)
-	_place(t, "house", 1, door + Vector2i(1, 30))
-	_place(t, "well", 0, door + Vector2i(1, 34))
-	_place(t, "granary", 0, Vector2i(town.position.x + 2, door.y + 19))  # against the west road
+	_place(t, "house", 1, door + Vector2i(1, 25))  # doors facing the road (west)
+	_place(t, "house", 1, door + Vector2i(1, 31))
+	_place(t, "well", 0, door + Vector2i(1, 36))
+	_place(t, "house", 3, door + Vector2i(-4, 25))  # doors facing the road (east)
+	_place(t, "cottage", 3, door + Vector2i(-3, 31))
+	_place(t, "granary", 0, Vector2i(town.position.x + 2, door.y + 18))  # door onto the west road
 	# A small market square on the west road, where villagers without work meet.
 	var market := t.create_piece("market_square", 0)
 	var square: Array[Vector2i] = []

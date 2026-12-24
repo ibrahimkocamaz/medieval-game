@@ -23,7 +23,7 @@ const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD
 const PIECE_PLANS := [Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ZONE]  # placed whole, from Blueprints
 const LOOK_PLANS := [Plan.BUILDING, Plan.ZONE]  # pieces whose look (Blueprints.LOOKS) the planning table colours
 const BLOCKING_PLANS := [Plan.WALL, Plan.TOWER, Plan.PALISADE, Plan.BUILDING]  # nobody walks through these once built
-const SAVE_VERSION := 5  # 4 = open village, 5 = walled town and castle
+const SAVE_VERSION := 6  # 4 = open village, 5 = walled town and castle, 6 = life-size buildings with insides
 
 var size := 256  # squares per side
 var map_seed := 0
@@ -587,6 +587,20 @@ func door_for(cells: Array, preset: String, rot: int) -> Dictionary:
 		own[c] = true
 	var mid := Vector2(_middle(cells))
 	var first := Blueprints.door_side(preset, rot)
+	var fixed = Blueprints.CATALOG.get(preset, {}).get("door_cell")
+	if fixed == null and Interiors.LAYOUTS.has(preset) and Blueprints.CATALOG[preset].get("door", "S") == "S":
+		# The door square the furnished layout keeps clear: bottom row, nearest the middle (rotation 0).
+		var s0 := Blueprints.size(preset, 0)
+		fixed = Vector2i((s0.x - 1) / 2, s0.y - 1)
+	if fixed is Vector2i:
+		var lo: Vector2i = cells[0]
+		for c in cells:
+			lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		var dc: Vector2i = lo + Blueprints.turn_cell(preset, rot, fixed)
+		var out: Vector2i = dc + first
+		if own.has(dc) and not own.has(out) and walkable(out) and (building_at(out) == 0 \
+				or plans[cell_index(out)] in [Plan.GATE, Plan.ZONE]):
+			return {"door": dc, "out": out, "side": first}
 	var sides: Array[Vector2i] = [first, Vector2i(-first.y, first.x), Vector2i(first.y, -first.x), -first]
 	for side in sides:
 		var best := {}
