@@ -54,7 +54,9 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - HOVER CARD (Ibrahim 24 Dec: from above every building looks alike): pointing at a piece on the land view (or with
   the Select tool) outlines it (HoverView: gold edge of its squares; towers and the well in their real round/D shape
   via WorldView.piece_outline) and shows a card beside the mouse (scripts/ui/hover_card.gd): name, picker group,
-  Economy.describe_piece lines without cost. Hidden while placing/painting, over the UI, or mid-blend.
+  Economy.describe_piece lines without cost. STORES show how full they are (Ibrahim): stock is one pool per kind,
+  each store holds its share (its room / room of all such stores), e.g. "Holds 947 food - fullest: grain 12%" plus
+  the top goods "Grain: 729 of 6000 (12%)" (Economy._store_lines). Hidden while placing/painting, over the UI, or mid-blend.
 - COLLISION (Ibrahim, 24 Dec): plans never overlap (Territory.why_not gives the reason; erase or demolish first).
   Fields, pastures, buildings and towers can't go on forest (woodcutters clear it first; towers added by Ibrahim
   24 Dec); walls, gates and roads may cut through forest. Blocked strokes/pieces show a message (Territory.blocked_text).

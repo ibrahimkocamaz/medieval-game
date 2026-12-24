@@ -708,6 +708,39 @@ func t_manor_door() -> Vector2i:
 	return territory.manor_door()
 
 
+## How full a store is (Ibrahim: show how full, not just "stores up to 6000").
+## Stock is one pool per kind (food, goods, arms), each good up to the room of all stores of
+## that kind together, so every store holds its share: room here / room of all such stores.
+func _store_lines(kind: String, room: float, in_use: bool) -> PackedStringArray:
+	var out := PackedStringArray()
+	var what: String = {"food": "food", "goods": "goods", "arms": "weapons and armour"}.get(kind, kind)
+	if not in_use:
+		out.append("Room for %d of each kind of %s (not in use yet)" % [room, what])
+		return out
+	var share := room / maxf(storage.get(kind, room), 1.0)
+	var held := []  # [amount here, good]
+	var total := 0.0
+	for good in Catalog.GOODS:
+		if Catalog.GOODS[good].store != kind:
+			continue
+		var here: float = estate.stock.get(good, 0.0) * share
+		if here >= 0.5:
+			held.append([here, good])
+			total += here
+	held.sort_custom(func(a, b): return a[0] > b[0])
+	if held.is_empty():
+		out.append("Empty (room for %d of each kind of %s)" % [room, what])
+		return out
+	var fullest: float = held[0][0] / room
+	out.append("Holds %d %s - fullest: %s %d%%" % [roundi(total), what, Catalog.good_name(held[0][1]).to_lower(), roundi(fullest * 100.0)])
+	for i in mini(held.size(), 5):
+		var amount: float = held[i][0]
+		out.append("   %s: %d of %d (%d%%)" % [Catalog.good_name(held[i][1]), roundi(amount), roundi(room), roundi(amount / room * 100.0)])
+	if held.size() > 5:
+		out.append("   and %d more" % (held.size() - 5))
+	return out
+
+
 func describe_piece(id: int) -> PackedStringArray:
 	recount_if_needed()
 	var t := territory
@@ -745,9 +778,10 @@ func describe_piece(id: int) -> PackedStringArray:
 		else:
 			out.append("Homes for %d people" % piece.homes)
 	for kind in piece.get("storage", {}):
-		out.append("Stores up to %d of each %s" % [piece.storage[kind], "food" if kind == "food" else "good" if kind == "goods" else "weapon and armour"])
+		var reachable: bool = id in walk.entrances and not walk.entrances[id].is_empty() and done >= 0.999
+		out.append_array(_store_lines(kind, piece.storage[kind], reachable))
 	for kind in piece.get("storage_per_square", {}):
-		out.append("Stores up to %d of each good" % (piece.storage_per_square[kind] * cells.size()))
+		out.append_array(_store_lines(kind, piece.storage_per_square[kind] * cells.size(), done >= 0.999))
 	if piece.has("soldiers"):
 		out.append("Places for %d full-time soldiers" % piece.soldiers)
 	if piece.get("hall", false):
