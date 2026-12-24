@@ -35,6 +35,7 @@ var piece_row: HFlowContainer
 var category_row: HBoxContainer
 var _piece_tool := -1
 var _piece_category := ""
+var _piece_menu := ""  # stage + manor state the piece row was built for (rebuilt when it opens up)
 var date_label: Label
 var chips := {}  # key number in the top bar -> Label
 var top_bar: PanelContainer
@@ -303,7 +304,7 @@ func setup(m) -> void:
 	main.build_mode.message.connect(toast)
 	main.territory.projects_changed.connect(_rebuild_orders)
 	_rebuild_orders()
-	refresh()
+	refresh_build_menu()
 
 
 ## The slim bar along the top of the screen.
@@ -523,6 +524,16 @@ func _category_of(key: String) -> String:
 	return Blueprints.CATEGORIES.keys()[0]
 
 
+## A stage opened (Progress): show the new tools and pieces.
+func refresh_build_menu() -> void:
+	var bm = main.build_mode
+	for t in tool_buttons:
+		tool_buttons[t].visible = main.progress.tool_open(bm.TOOL_PLANS[t])
+	bm.fix_blueprints()
+	_piece_menu = ""
+	refresh()
+
+
 func _refresh_pieces() -> void:
 	var bm = main.build_mode
 	piece_panel.visible = main.rig.planning and bm.picks_piece()
@@ -531,16 +542,22 @@ func _refresh_pieces() -> void:
 		return
 	var plan: int = bm.TOOL_PLANS[bm.tool]
 	var category := _category_of(bm.current_blueprint()) if plan == Territory.Plan.BUILDING else ""
-	if _piece_tool != bm.tool or _piece_category != category:
+	var pr: Progress = main.progress
+	var menu := "%d/%d/%s" % [pr.stage(), main.territory.manor_id(), main.territory.has_preset("manor_hall")]
+	if _piece_tool != bm.tool or _piece_category != category or _piece_menu != menu:
 		_piece_tool = bm.tool
 		_piece_category = category
+		_piece_menu = menu
 		piece_card.visible = false
 		for child in category_row.get_children() + piece_row.get_children():
 			child.queue_free()
 		category_row.visible = plan == Territory.Plan.BUILDING
 		if category_row.visible:
 			for c in Blueprints.CATEGORIES:
-				var cb := _small_button(c, bm.set_blueprint.bind(Blueprints.CATEGORIES[c][0]))
+				var open: Array = Blueprints.CATEGORIES[c].filter(pr.piece_open)
+				if open.is_empty():
+					continue  # nothing in this group is shown yet (Progress)
+				var cb := _small_button(c, bm.set_blueprint.bind(open[0]))
 				cb.toggle_mode = true
 				cb.set_pressed_no_signal(c == category)
 				cb.add_theme_font_size_override("font_size", 14)
@@ -557,6 +574,8 @@ func _refresh_pieces() -> void:
 		var group := ButtonGroup.new()
 		var keys: Array = Blueprints.CATEGORIES[category] if category != "" else Blueprints.ORDER[plan]
 		for key in keys:
+			if not pr.piece_open(key):
+				continue
 			var s := Blueprints.size(key, 0)
 			var piece: Dictionary = Blueprints.CATALOG[key]
 			var text := "%s  %dx%d" % [piece.name, s.x, s.y]
@@ -1250,8 +1269,12 @@ func _update_top_bar() -> void:
 				food_parts.append("%s %d %s" % [Catalog.GOODS[good].name, e.stock[good], _rate_text(eco.rates[good])])
 	# Ibrahim 25 Dec: "People 66" read as 66 workers. Two chips: everyone (and homes), and the adults who can work.
 	chips.people.text = "People %d (homes %d)" % [e.people(), eco.homes]
+	var pr: Progress = main.progress
+	chips.people.text = "%s: %s" % [pr.stage_name(), chips.people.text]
 	chips.people.tooltip_text = "Everyone: %d children, %d adults, %d elders.\nHomes for %d.\nChildren grow up into adults (about a third of them each year)." % [
 			roundi(e.children), e.adults(), roundi(e.elders), eco.homes]
+	if pr.next_text() != "":
+		chips.people.tooltip_text += "\nNew buildings at the next stage - %s" % pr.next_text()
 	chips.workers.text = "Workers %d (%d free)" % [e.adults(), eco.unassigned]
 	chips.workers.tooltip_text = "Only adults work: %d adults, %d with a job, %d free.\nFree adults carry goods; give them a job on a building (click it) or the Jobs page (J).\n%d children and %d elders don't work." % [
 			e.adults(), e.adults() - eco.unassigned, eco.unassigned, roundi(e.children), roundi(e.elders)]

@@ -20,6 +20,7 @@ var _folk_loaded := false
 var _piles_loaded := {}  # Haulage piles from the save, given to the economy once it exists
 var construction: Construction
 var economy: Economy
+var progress: Progress  # which buildings and tools the build menu shows (stage by stage)
 var walk: WalkGrid
 var ui_scale := 1.0  # extra interface size on top of scaling with the window (Ctrl/Cmd + = / -)
 # Plan data is copied to small GPU textures (one pixel per square) so every shader
@@ -62,6 +63,8 @@ func _ready() -> void:
 	economy.folk = folk
 	economy.assign(construction.builder_demand())
 	_update_folk()
+	progress = Progress.new(estate, territory)
+	progress.update()  # older saves open what they already have, without toasts (nothing is connected yet)
 
 	_make_texture("plan_tex", territory.plans, Image.FORMAT_R8)
 	_make_texture("progress_tex", territory.progress_bytes, Image.FORMAT_R8)
@@ -107,6 +110,7 @@ func _ready() -> void:
 	var start := territory.cell_center(territory.manor_centre())
 	rig.setup(territory, start + Vector3(0, 0, 30))
 	rig.mode_changed.connect(_on_mode_changed)
+	build_mode.progress = progress
 	build_mode.setup(territory, rig, map_view.material_2d)
 	build_mode.instant = construction.instant
 	build_mode.structure_view = world_view
@@ -118,9 +122,23 @@ func _ready() -> void:
 	folk.news.connect(func(text): ui.toast(text))
 	walk.rebuilt.connect(_update_doors)
 	_update_doors()
+	progress.opened.connect(_on_stage_opened)
 	ui.setup(self)
 	if saving_enabled and not FileAccess.file_exists(SAVE_PATH):
 		save_game()
+
+
+## A new stage opened: say what the build menu shows now.
+func _on_stage_opened(stage: int, names: PackedStringArray) -> void:
+	var text := "%s! New to build: %s" % [Progress.NAMES[stage], ", ".join(names)]
+	var tools := PackedStringArray()
+	for plan in Progress.TOOLS:
+		if Progress.TOOLS[plan] == stage:
+			tools.append(Territory.Plan.keys()[plan].capitalize())
+	if not tools.is_empty():
+		text += " (tools: %s)" % ", ".join(tools)
+	ui.toast(text)
+	ui.refresh_build_menu()
 
 
 ## Where every building's door is (planned or built), for the planning table: its outline
@@ -161,6 +179,8 @@ func _process(delta: float) -> void:
 		dt_days = 0.0  # time waits until the lord chooses where to make camp
 	elif Engine.get_process_frames() % 60 == 0 and economy.pack_camp():
 		ui.toast("The camp is packed up: everyone has a home and the stores hold everything")
+	if Engine.get_process_frames() % 30 == 0:
+		progress.update()
 	if construction.instant:
 		construction.complete_all()
 	# Walls rising and roads finishing change where people can walk.

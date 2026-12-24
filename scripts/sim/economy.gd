@@ -222,7 +222,7 @@ func recount() -> void:
 		homes += piece.get("homes", 0)
 		if piece.has("homes") and reachable:
 			home_cells.append(entrance.out)
-			houses.append({"id": id, "homes": piece.homes, "door": entrance.out, "road": walk.touches_network(cells)})
+			houses.append({"id": id, "homes": piece.homes, "door": entrance.out, "road": piece.get("camp", false) or walk.touches_network(cells)})
 		for kind in piece.get("storage", {}):
 			if reachable:
 				storage[kind] += piece.storage[kind]
@@ -1151,6 +1151,8 @@ func warnings() -> PackedStringArray:
 			food += s[good]
 	if territory.manor_id() == 0:
 		out.append("Choose where to make camp: planning table (Tab) > Building > Manor > Camp. Time waits until then.")
+	elif not territory.has_preset("manor_hall") and estate.stage < 2:
+		out.append("Your people are camping: set them to work (woodcutter, forager, a field). The manor hall opens at %d people." % Progress.NEEDS[2].people)
 	elif not territory.has_preset("manor_hall"):
 		out.append("Your people are camping: place the MANOR HALL next (planning table, Tab > Building > Manor).")
 	elif camp_id != 0:

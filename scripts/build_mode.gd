@@ -68,6 +68,7 @@ var blueprint := {  # chosen piece per placing tool
 	Territory.Plan.PASTURE: "sheepfold",  # the barn (and so the animals) a new pasture comes with
 	Territory.Plan.ZONE: "training_yard",
 }
+var progress: Progress  # set by main before setup: hides tools and pieces not open yet
 var hover_info := ""  # size of the brush / piece under the mouse, shown by the HUD
 var site_text := ""  # e.g. "Forest nearby: 80%", shown big beside the mouse while placing a workplace
 var site_quality := -1.0  # 0..1 for site_text, or -1 when not placing a workplace
@@ -101,11 +102,25 @@ func setup(t: Territory, camera_rig, overlay_material: ShaderMaterial) -> void:
 	_hover_image = Image.create_from_data(t.size, t.size, false, Image.FORMAT_R8, _hover_bytes)
 	_hover_texture = ImageTexture.create_from_image(_hover_image)
 	overlay.set_shader_parameter("hover_tex", _hover_texture)
-	if t.manor_id() != 0:
-		blueprint[Territory.Plan.BUILDING] = "manor_hall"  # camp already made (a loaded game)
+	fix_blueprints()
+
+
+## Every placing tool's chosen piece is one the build menu shows (the first open one otherwise).
+func fix_blueprints() -> void:
+	if progress == null:
+		return
+	for plan in blueprint:
+		if progress.piece_open(blueprint[plan]):
+			continue
+		for key in Blueprints.ORDER.get(plan, []):
+			if progress.piece_open(key):
+				blueprint[plan] = key
+				break
 
 
 func set_tool(t: int) -> void:
+	if progress != null and not progress.tool_open(TOOL_PLANS[t]):
+		return  # not shown yet (Progress.TOOLS)
 	tool = t
 	if t != Tool.SELECT and selected != 0:
 		select(0)
@@ -118,6 +133,8 @@ func set_brush(size: int) -> void:
 
 
 func set_blueprint(key: String) -> void:
+	if progress != null and not progress.piece_open(key):
+		return
 	blueprint[Blueprints.CATALOG[key].get("tool", Blueprints.CATALOG[key].kind)] = key
 	blueprint_changed.emit()
 
@@ -286,6 +303,8 @@ func _place() -> void:
 	var key := current_blueprint()
 	var plan: int = TOOL_PLANS[tool]
 	var cells := _piece_cells(mouse_cell())
+	if progress != null and not progress.piece_open(key):
+		return  # hidden from the menu (e.g. a second camp)
 	var problem := territory.place_problem(cells, plan, true, key)
 	if problem != "":
 		message.emit(Territory.blocked_text(problem, plan) if Territory.blocked_text(problem, plan) != "" else "Can't build there")
@@ -298,9 +317,11 @@ func _place() -> void:
 		for c in cells:
 			territory.set_progress(territory.cell_index(c), 1.0)
 		territory.plans_changed.emit()
-		blueprint[Territory.Plan.BUILDING] = "manor_hall"  # the next thing to place
+		if progress != null:
+			progress.update()
+		blueprint[Territory.Plan.BUILDING] = "woodcutter"  # the next thing to place
 		blueprint_changed.emit()
-		message.emit("Camp made. Next: place the manor hall nearby")
+		message.emit("Camp made. Next: a woodcutter, a forager and a field to feed everyone")
 	else:
 		changes = territory.paint(cells, plan, territory.create_project(plan), id)
 	_undo_stack.append(changes)

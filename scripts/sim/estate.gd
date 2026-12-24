@@ -41,6 +41,7 @@ var levy_called := false  # called up: they stop work and stand guard
 var serving := {"spearman": 0, "archer": 0, "man_at_arms": 0}  # retinue soldiers who finished their training
 var recruits := {"spearman": [], "archer": [], "man_at_arms": []}  # days each recruit has trained so far
 var arrivals := 0.0  # immigrants on their way; a family moves in when it reaches 4
+var stage := 0  # Progress stage (build menu opens stage by stage, never closes again)
 
 
 func _init() -> void:
@@ -72,6 +73,7 @@ func reset() -> void:
 		serving[k] = 0
 		recruits[k] = []
 	arrivals = 0.0
+	stage = 0
 
 
 func speed() -> int:
@@ -146,7 +148,7 @@ func save_data() -> Dictionary:
 	return {"day": day, "children": children, "adults": adults_f, "elders": elders, "jobs": jobs, "stock": stock,
 			"silver": silver, "tax": tax, "satisfaction": satisfaction, "levy": levy, "levy_called": levy_called,
 			"arrivals": arrivals, "orders": orders,
-			"serving": serving, "recruits": recruits}
+			"serving": serving, "recruits": recruits, "stage": stage}
 
 
 func load_data(data: Dictionary) -> void:
@@ -169,6 +171,7 @@ func load_data(data: Dictionary) -> void:
 	levy = int(data.get("levy", 0))
 	levy_called = bool(data.get("levy_called", false))
 	arrivals = float(data.get("arrivals", 0.0))
+	stage = int(data.get("stage", 0))
 	for k in serving:  # older saves: the soldiers they had were already serving
 		serving[k] = int(data.get("serving", {}).get(k, jobs.get(k, 0)))
 		recruits[k] = Array(data.get("recruits", {}).get(k, [])).map(func(v): return float(v))
