@@ -884,6 +884,8 @@ func load_data(data: Dictionary) -> bool:
 			pieces[int(key)] = {"preset": str(r.get("preset", "")), "type": int(r.get("type", 0)), "rot": int(r.get("rot", 0))}
 			if r.has("animals"):
 				pieces[int(key)]["animals"] = float(r.animals)  # the herd in a barn
+			if r.has("staff"):
+				pieces[int(key)]["staff"] = int(r.staff)  # workers the lord set on its panel
 		for i in plans.size():
 			_set_building_of(i, building_of(i))
 		_tag_old_pastures()

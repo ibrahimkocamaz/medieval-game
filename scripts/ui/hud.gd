@@ -88,6 +88,9 @@ var details_panel: PanelContainer
 var person_panel: PersonPanel  # the villager clicked on the land view
 var details_title: Label
 var details_body: Label
+var staff_row: HBoxContainer  # Workers: - n / places + (workplaces only)
+var staff_label: Label
+var details_edit: HBoxContainer  # Rotate / Remove: planning table only
 var _root: Control
 
 
@@ -241,9 +244,24 @@ func setup(m) -> void:
 	details_body.custom_minimum_size = Vector2(440, 0)
 	details_body.add_theme_constant_override("line_spacing", 4)
 	details.add_child(details_body)
+	# Workers here (Ibrahim 25 Dec: set them on the building, not only on the Jobs page).
+	staff_row = HBoxContainer.new()
+	staff_row.add_theme_constant_override("separation", 8)
+	var staff_title := Label.new()
+	staff_title.text = "Workers"
+	staff_row.add_child(staff_title)
+	staff_row.add_child(_small_button(" - ", _change_staff.bind(-1)))
+	staff_label = Label.new()
+	staff_label.custom_minimum_size = Vector2(70, 0)
+	staff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	staff_row.add_child(staff_label)
+	staff_row.add_child(_small_button(" + ", _change_staff.bind(1)))
+	details.add_child(staff_row)
 	var details_row := HBoxContainer.new()
-	details_row.add_child(_small_button("Rotate (R)", main.build_mode.rotate_selected))
-	details_row.add_child(_small_button("Remove", func(): main.build_mode.remove_piece(main.build_mode.selected)))
+	details_edit = HBoxContainer.new()
+	details_edit.add_child(_small_button("Rotate (R)", main.build_mode.rotate_selected))
+	details_edit.add_child(_small_button("Remove", func(): main.build_mode.remove_piece(main.build_mode.selected)))
+	details_row.add_child(details_edit)
 	details_row.add_child(_small_button("Close (Esc)", func(): main.build_mode.select(0)))
 	details.add_child(details_row)
 	details_panel.add_child(details)
@@ -475,6 +493,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.physical_keycode == KEY_ESCAPE:
 		help_panel.visible = false
 		menu_panel.visible = false
+		if not main.rig.planning and main.build_mode.selected != 0:
+			main.build_mode.select(0)
 		if stores_panel.visible:
 			toggle_stores()
 		if _page != "":
@@ -654,6 +674,18 @@ func _rebuild_labour() -> void:
 		_labour_rows[job] = {"count": count, "status": status}
 	labour_scroll.custom_minimum_size.y = mini(_shown_jobs.size() * 40, 400)  # as tall as its rows, up to a limit
 	page_panel.reset_size()
+	_update_labour()
+
+
+## The building panel's - / + : one worker fewer or more here (Shift: up to 5).
+func _change_staff(step: int) -> void:
+	var id: int = main.build_mode.selected
+	for k in (5 if Input.is_key_pressed(KEY_SHIFT) else 1):
+		var why: String = main.economy.change_staff(id, step, main.construction.builder_demand())
+		if why != "":
+			toast(why)
+			break
+	_update_details()
 	_update_labour()
 
 
@@ -1186,11 +1218,16 @@ func _update_top_bar() -> void:
 func _update_details() -> void:
 	var bm = main.build_mode
 	var id: int = bm.selected
-	details_panel.visible = main.rig.planning and id != 0 and not main.territory.piece_cells(id).is_empty()
+	details_panel.visible = id != 0 and not main.territory.piece_cells(id).is_empty()
 	if not details_panel.visible:
 		return
 	details_title.text = main.territory.piece_name(id)
 	details_body.text = "\n".join(main.economy.describe_piece(id))
+	details_edit.visible = main.rig.planning
+	var w: Dictionary = main.economy.workplace_of(id)
+	staff_row.visible = not w.is_empty()
+	if staff_row.visible:
+		staff_label.text = "%d / %d" % [w.get("workers", 0), w.slots]
 	details_panel.reset_size()
 
 

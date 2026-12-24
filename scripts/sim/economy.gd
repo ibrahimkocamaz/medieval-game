@@ -366,14 +366,66 @@ func assign(builder_demand: int) -> void:
 			slots[job] = soldier_slots
 	unassigned = free
 	# Each job's workers fill its best workplaces first.
+	# A workplace given its own number on its panel ("staff", Ibrahim 25 Dec) takes at most that
+	# many; leftovers then go where there is room (and its number follows).
 	var left := workers.duplicate()
 	for job in effective:
 		effective[job] = 0.0
 	for w in workplaces:
-		var n: int = mini(left[w.job], w.slots)
-		left[w.job] -= n
-		w["workers"] = n
+		w["workers"] = 0
+	for set_here in [true, false]:  # first those with a number set, then the rest (best first)
+		for w in workplaces:
+			if territory.pieces.get(w.id, {}).has("staff") != set_here:
+				continue
+			var n: int = mini(left[w.job], mini(w.slots, staff_of(w.id, w.slots)))
+			left[w.job] -= n
+			w["workers"] = n
+	for w in workplaces:
+		if left[w.job] > 0 and w.workers < w.slots:
+			var add: int = mini(left[w.job], w.slots - w.workers)
+			w.workers += add
+			left[w.job] -= add
+			if territory.pieces.get(w.id, {}).has("staff"):
+				territory.pieces[w.id].staff = w.workers
 	effective["farmer"] = workers["farmer"] * fertility * field_haul
+
+
+## The number of workers the lord set on this workplace's panel (`otherwise` if none was set).
+func staff_of(id: int, otherwise: int) -> int:
+	return int(territory.pieces.get(id, {}).get("staff", otherwise))
+
+
+## The workplace record of a piece ({} if it has no workers' places).
+func workplace_of(id: int) -> Dictionary:
+	for w in workplaces:
+		if w.id == id:
+			return w
+	return {}
+
+
+## One worker more (step 1) or fewer (-1) at this workplace; the job's total follows.
+## Returns why it can't ("" if done).
+func change_staff(id: int, step: int, builder_demand: int) -> String:
+	var w := workplace_of(id)
+	if w.is_empty():
+		return "Nobody works here"
+	var job: String = w.job
+	var now: int = w.get("workers", 0)
+	if step > 0:
+		if now >= w.slots:
+			return "All %d places are taken" % w.slots
+		var before: int = estate.jobs[job]
+		estate.set_job(job, maxi(estate.jobs[job], workers[job]) + 1, slots[job])
+		if estate.jobs[job] <= before and workers[job] >= estate.jobs[job]:
+			return "No free adults: take someone off another job"
+		territory.pieces[id]["staff"] = now + 1
+	else:
+		if now <= 0:
+			return ""
+		territory.pieces[id]["staff"] = now - 1
+		estate.set_job(job, mini(estate.jobs[job], workers[job]) - 1, slots[job])
+	assign(builder_demand)
+	return ""
 
 
 ## How many of each retinue soldier the arms in store can equip (best soldiers first, as

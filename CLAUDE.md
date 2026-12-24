@@ -179,6 +179,11 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   ROAD NETWORK (Ibrahim 25 Dec: "roads need to be connected to the road network to count"): only built road/gate/bridge
   squares joined to the roads leaving the map edge or to the manor door count (WalkGrid.network, _find_network,
   touches_network); carts' road_astar holds only those. A lone road beside a house does nothing.
+- WORKERS PER BUILDING (Ibrahim 25 Dec: "each workshop needs to have add people option"): click a building on the
+  land view (or Select on the planning table) -> details panel with "Workers - n / places +" (Shift = 5). Economy.
+  change_staff sets the piece's "staff" (saved in pieces) and moves the job's total (Estate.jobs) with it. assign fills
+  workplaces with a staff number first (up to it), then the rest best first, then leftovers where there is room (staff
+  follows). The Jobs page still sets totals. Rotate/Remove only on the planning table.
 - LEAVING (fixed 25 Dec, Ibrahim: workers never left): Folk._leave picks anyone (household together, homeless first,
   jobless only slightly more likely). When adults fall below the jobs set, Estate.fit_jobs(hint) lowers the jobs: the
   leaver's / new elder's own job first, then from the end of JOB_ORDER (compares with roundi(adults_f) like Folk).

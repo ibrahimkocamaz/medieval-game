@@ -102,10 +102,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		var zoom: float = main.get_viewport().get_canvas_transform().get_scale().x
 		var pid: int = main.villager_view.person_at(main.rig.mouse_world(), maxf(0.6, 9.0 / maxf(zoom, 0.001)))
 		if pid != 0:
+			main.build_mode.select(0)
 			open(pid)
 			get_viewport().set_input_as_handled()
-		elif visible:
-			close()
+		else:
+			if visible:
+				close()
+			# A building on the land: its panel (workers can be set there; Ibrahim 25 Dec).
+			var c: Vector2i = main.build_mode.mouse_cell()
+			var id: int = main.territory.building_at(c) if main.territory.in_bounds(c) else 0
+			if id != 0 and main.territory.plans[main.territory.cell_index(c)] == Territory.Plan.BUILDING:
+				main.build_mode.select(id)
+				get_viewport().set_input_as_handled()
+			elif main.build_mode.selected != 0:
+				main.build_mode.select(0)
 	elif visible and event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
 			close()
