@@ -1,4 +1,4 @@
-extends Node3D
+extends Node2D
 ## The villagers as figures in the world: one for each working adult (up to a limit), plus
 ## unassigned villagers carrying goods or strolling. They walk real paths (WalkGrid): round
 ## walls and buildings, through gates and over bridges, quicker on roads. Each does its job:
@@ -11,30 +11,25 @@ extends Node3D
 ## and after some work they carry what they made to the nearest store; unassigned
 ## villagers carry goods from far workplaces (the carriers of Economy).
 ## The figures show the work; the goods themselves are counted by Economy.
-## People are animated characters from Quaternius' free packs (PeopleKit): villagers in
-## peasant clothes, soldiers in hooded ranger gear; without the packs, simple figures.
+## Drawn on the 2D map as small top-down figures (Ibrahim 24 Dec: 2D, drawn in code): clothes,
+## head and hair, a tool swinging at work, the load they carry, spears and bows for soldiers.
 
-const PropShader := preload("res://shaders/prop.gdshader")
 const MAX_FIGURES := 300
 const MAX_STROLLERS := 25  # unassigned villagers shown
 const WALK_SPEED := 1.3  # metres per second at 1x speed, on open ground (a calm walk)
-const WALK_ANIM_SPEED := 0.975  # metres per second the Walk animation is made for (its feet stay put at this pace)
 const PATHS_PER_FRAME := 12  # path searches allowed each frame; the others wait their turn
 const STROLL := "stroll"  # "job" of unassigned villagers
-## The animation a person plays at work, by job (others: WORK_ANIM_DEFAULT).
-const WORK_ANIM := {"woodcutter": "Sword_Attack", "quarryman": "Sword_Attack", "miner": "Sword_Attack",
-		"farmer": "Fixing_Kneeling", "gardener": "Fixing_Kneeling", "builder": "Fixing_Kneeling", "forester": "Fixing_Kneeling",
-		"fisher": "Idle", "herder": "Idle", "priest": "Idle", "innkeeper": "Idle"}
-const WORK_ANIM_DEFAULT := "PickUp_Table"
-## The tool in a person's hand, by job (Avramania props, assets/avramania_props).
-const TOOLS := {"woodcutter": "axe_01", "quarryman": "hammer_01", "miner": "hammer_01", "builder": "hammer_01",
-		"carpenter": "hammer_01", "smith": "hammer_01", "farmer": "shovel_01", "gardener": "shovel_01", "forester": "shovel_01"}
-const TOOL_PATH := "res://assets/avramania_props/mdvl_props_%s.glb"
-const PEOPLE_VISIBLE := 220.0  # metres: farther people are not drawn (tiny anyway)
-const ANIM_NEAR := 45.0  # metres: nearer people animate every frame, farther ones every ANIM_FAR_EVERY frames
-const ANIM_FAR_EVERY := 3
-const SHADOWS_NEAR := 60.0  # metres: only people this near the camera cast shadows
+## Everyday clothes, picked per person; soldiers wear their colours.
+const CLOTHES := [Color(0.55, 0.45, 0.32), Color(0.32, 0.4, 0.55), Color(0.6, 0.27, 0.2), Color(0.38, 0.46, 0.27),
+		Color(0.66, 0.62, 0.52), Color(0.45, 0.33, 0.42), Color(0.5, 0.38, 0.22)]
+const SOLDIER_CLOTHES := {"spearman": Color(0.62, 0.14, 0.12), "archer": Color(0.3, 0.45, 0.22), "man_at_arms": Color(0.6, 0.61, 0.65), "levy": Color(0.55, 0.3, 0.2)}
+const SKIN := [Color(0.93, 0.78, 0.62), Color(0.85, 0.66, 0.5), Color(0.7, 0.5, 0.36)]
+const HAIR := [Color(0.25, 0.17, 0.1), Color(0.12, 0.1, 0.08), Color(0.6, 0.45, 0.25), Color(0.5, 0.25, 0.12), Color(0.6, 0.6, 0.58)]
+const TOOLS := {"woodcutter": "axe", "quarryman": "pick", "miner": "pick", "builder": "hammer", "smith": "hammer",
+		"carpenter": "hammer", "farmer": "spade", "gardener": "spade", "forester": "spade"}
+const FIGURE := 0.36  # metres: body radius (a little larger than life, to be seen)
 
+var rig  # for the paper look (figures fade a little on the planning table)
 var territory: Territory
 var economy: Economy
 var estate: Estate
@@ -42,13 +37,9 @@ var construction: Construction
 var walk: WalkGrid
 var _people: Array[Dictionary] = []
 var _waiting: Array[Dictionary] = []  # people who need a path
-var _meshes := {}  # name -> MultiMeshInstance3D
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.0
-var _kit := false  # animated characters (PeopleKit) instead of simple figures
 var _started := false  # the first people (at the start or after loading) begin at their work
-var _frame := 0
-var _camera_pos := Vector3.ZERO
 
 
 func setup(t: Territory, eco: Economy, e: Estate, c: Construction) -> void:
@@ -58,46 +49,7 @@ func setup(t: Territory, eco: Economy, e: Estate, c: Construction) -> void:
 	construction = c
 	walk = eco.walk
 	_rng.seed = 7
-	_kit = PeopleKit.available()
-	_mesh("villager", _person_mesh(Color.WHITE, true, "hat"))
-	_mesh("soldier", _person_mesh(Color(0.6, 0.12, 0.1), false, "helmet"))
-	_mesh("armoured", _person_mesh(Color(0.55, 0.56, 0.6), false, "helmet"))
-	var log := CylinderMesh.new()
-	log.top_radius = 0.12
-	log.bottom_radius = 0.12
-	log.height = 1.6
-	log.radial_segments = 6
-	_mesh("log", _coloured(log, Color(0.45, 0.32, 0.2)))
-	var stone := BoxMesh.new()
-	stone.size = Vector3(0.45, 0.35, 0.4)
-	_mesh("stone", _coloured(stone, Color(0.55, 0.53, 0.5)))
-	_mesh("ore", _coloured(stone, Color(0.45, 0.25, 0.16)))
-	var sack := SphereMesh.new()
-	sack.radius = 0.25
-	sack.height = 0.55
-	sack.radial_segments = 6
-	sack.rings = 3
-	_mesh("sack", _coloured(sack, Color(0.75, 0.66, 0.48)))
-	var spear := CylinderMesh.new()
-	spear.top_radius = 0.02
-	spear.bottom_radius = 0.03
-	spear.height = 2.6
-	spear.radial_segments = 4
-	spear.rings = 1
-	_mesh("spear", _coloured(spear, Color(0.4, 0.3, 0.2)))
-	var bow := BoxMesh.new()
-	bow.size = Vector3(0.05, 1.5, 0.08)
-	_mesh("bow", _coloured(bow, Color(0.35, 0.22, 0.12)))
 
-
-func _mesh(key: String, mesh: Mesh) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	var inst := MultiMeshInstance3D.new()
-	inst.multimesh = mm
-	add_child(inst)
-	_meshes[key] = inst
 
 
 # --- Who is out there --------------------------------------------------------------
@@ -123,8 +75,6 @@ func _sync() -> void:
 			for k in range(_people.size() - 1, -1, -1):
 				if _people[k].job == job:
 					_waiting.erase(_people[k])
-					if _people[k].has("node"):
-						_people[k].node.queue_free()
 					_people.remove_at(k)
 					break
 			n -= 1
@@ -162,34 +112,7 @@ func _new_person(job: String) -> Dictionary:
 			"goal": home, "state": "idle", "timer": _rng.randf_range(0.0, 2.0), "load": "", "trips": 0,
 			"seed": _rng.randf() * 100.0, "place": _pick_place(job), "offset": Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5)),
 			"house": house[0]}
-	if _kit:
-		var soldier := Catalog.SOLDIERS.has(job) or job == "levy"
-		var female := _rng.randf() < (0.2 if soldier else 0.5)
-		var node := PeopleKit.make("ranger" if soldier and job != "levy" else "peasant", female, _rng)
-		if TOOLS.has(job):
-			PeopleKit.give_tool(node, TOOL_PATH % TOOLS[job])
-		for mi in node.find_children("*", "MeshInstance3D", true, false):
-			mi.visibility_range_end = PEOPLE_VISIBLE
-		# Animations are advanced by _draw_character (often near the camera, less far away).
-		node.get_meta("anim").callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		add_child(node)
-		p["node"] = node
-		p["anim_time"] = 0.0
 	return p
-
-
-## The animation for what this person is doing now.
-func _anim_for(p: Dictionary) -> String:
-	match p.state:
-		"walk":
-			return "Walk"
-		"work":
-			return WORK_ANIM.get(p.job, WORK_ANIM_DEFAULT)
-		"drill":
-			return "Sword_Attack"
-		"chat":
-			return "Idle_Talking"
-	return "Sword_Idle" if Catalog.SOLDIERS.has(p.job) else "Idle"
 
 
 ## Puts a person straight where they would go first, already there (Ibrahim: at the start or
@@ -450,86 +373,68 @@ func _process(delta: float) -> void:
 	if dt > 0.0:
 		for p in _people:
 			_update(p, dt)
-	_draw()
+	queue_redraw()
 
 
 # --- Drawing -----------------------------------------------------------------------
 
 func _draw() -> void:
-	_frame += 1
-	var cam := get_viewport().get_camera_3d()
-	_camera_pos = cam.global_position if cam else Vector3.ZERO
-	var lists := {}
-	for key in _meshes:
-		lists[key] = []
+	var alpha: float = 1.0 - 0.4 * (rig.eased if rig else 0.0)
 	for p in _people:
-		var facing := Basis(Vector3.UP, p.get("heading", p.seed))  # kept when they stop
-		var pos: Vector3 = p.pos
-		if p.has("node"):
-			_draw_character(p, facing, pos, lists)
-			continue
-		var b := facing
-		if p.state == "work" or p.state == "drill":
-			var swing := 0.5 + 0.5 * sin(_clock * 7.0 + p.seed)  # hoeing, chopping, hammering, thrusting
-			b = facing * Basis(Vector3.RIGHT, -0.5 * swing)
-		elif p.state == "walk":
-			pos.y += absf(sin(_clock * 9.0 + p.seed)) * 0.06  # walking bob
-		var body := "villager"
-		if Catalog.SOLDIERS.has(p.job):
-			body = "armoured" if p.job == "man_at_arms" else "soldier"
-			if p.job == "archer":
-				lists.bow.append(Transform3D(facing, pos + facing * Vector3(0.32, 1.1, 0.0)))
-			else:
-				lists.spear.append(Transform3D(b, pos + facing * Vector3(0.32, 1.3, 0.0)))
-		lists[body].append(Transform3D(b, pos))
-		if p.load == "log":
-			lists.log.append(Transform3D(facing * Basis(Vector3.FORWARD, PI / 2.0), pos + facing * Vector3(0.0, 1.45, 0.05)))
-		elif p.load == "sack":
-			lists.sack.append(Transform3D(facing, pos + facing * Vector3(0.0, 1.55, 0.1)))
-		elif p.load != "":
-			lists[p.load].append(Transform3D(facing, pos + facing * Vector3(0.0, 1.05, -0.35)))
-	for key in _meshes:
-		_fill(_meshes[key].multimesh, lists[key])
+		_draw_person(p, alpha)
 
 
-## An animated character: placed, turned (the models face +z) and playing its animation;
-## soldiers' weapons and carried loads are still drawn as props.
-func _draw_character(p: Dictionary, facing: Basis, pos: Vector3, lists: Dictionary) -> void:
-	p.node.transform = Transform3D(facing * Basis(Vector3.UP, PI), pos)
-	var anim: AnimationPlayer = p.node.get_meta("anim")
-	var want := _anim_for(p)
-	if anim.current_animation != want:
-		anim.play(want, 0.25)
-	# The walk at the rate that matches the pace, so the feet don't slide.
-	anim.speed_scale = p.get("pace", WALK_SPEED) / WALK_ANIM_SPEED if want == "Walk" else 1.0
-	# Advance the animation by game time; far from the camera only every few frames.
-	p.anim_time += get_process_delta_time() * estate.speed()
-	var dist2 := pos.distance_squared_to(_camera_pos)
-	var shadow := dist2 < SHADOWS_NEAR * SHADOWS_NEAR
-	if p.get("shadow", true) != shadow:
-		p.shadow = shadow
-		for mi in p.node.find_children("*", "MeshInstance3D", true, false):
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var near := dist2 < ANIM_NEAR * ANIM_NEAR
-	if p.anim_time > 0.0 and (near or (_frame + int(p.seed)) % ANIM_FAR_EVERY == 0) and pos.distance_squared_to(_camera_pos) < PEOPLE_VISIBLE * PEOPLE_VISIBLE:
-		anim.advance(p.anim_time)
-		p.anim_time = 0.0
+## One person from above, facing their heading (0 = north, -z): shadow, body in their clothes,
+## arms swinging or working, the load, the head with hair.
+func _draw_person(p: Dictionary, alpha: float) -> void:
+	var h: float = p.get("heading", p.seed)
+	var fwd := Vector2(-sin(h), -cos(h))  # the territory's z is the map's y
+	var side := Vector2(-fwd.y, fwd.x)
+	var at := Vector2(p.pos.x, p.pos.z)
+	var walking: bool = p.state == "walk"
+	var working: bool = p.state == "work" or p.state == "drill"
+	var k := int(p.seed * 13.0)
+	var soldier: bool = SOLDIER_CLOTHES.has(p.job)
+	var clothes: Color = SOLDIER_CLOTHES[p.job] if soldier else CLOTHES[k % CLOTHES.size()]
+	var sway := sin(_clock * 9.0 + p.seed) if walking else 0.0
+	draw_circle(at + Vector2(0.12, 0.14), FIGURE * 1.05, Color(0, 0, 0, 0.28 * alpha))
+	# Arms and hands.
+	var hand_r := at + side * FIGURE * 0.95 + fwd * FIGURE * (0.35 * sway)
+	var hand_l := at - side * FIGURE * 0.95 - fwd * FIGURE * (0.35 * sway)
+	var skin: Color = SKIN[k % SKIN.size()]
+	if working:
+		var swing := 0.5 + 0.5 * sin(_clock * 7.0 + p.seed)
+		hand_r = at + (side * 0.4 + fwd * (0.6 + 0.5 * swing)).normalized() * FIGURE * 1.3
+	draw_circle(hand_r, FIGURE * 0.28, Color(skin, alpha))
+	draw_circle(hand_l, FIGURE * 0.28, Color(skin, alpha))
+	# Tools and weapons in the right hand.
 	if p.job == "archer":
-		lists.bow.append(Transform3D(facing, pos + facing * Vector3(0.3, 1.0, 0.1)))
-	elif Catalog.SOLDIERS.has(p.job):
-		lists.spear.append(Transform3D(facing, pos + facing * Vector3(0.3, 1.2, 0.0)))
+		var bow := PackedVector2Array()
+		for s in 7:
+			var a := -0.9 + 1.8 * s / 6.0
+			bow.append(hand_r + fwd * cos(a) * 0.45 + side * sin(a) * 0.45 - fwd * 0.3)
+		draw_polyline(bow, Color(0.4, 0.25, 0.12, alpha), 0.08)
+	elif soldier:
+		draw_line(hand_r - fwd * 0.6, hand_r + fwd * 1.4, Color(0.45, 0.32, 0.18, alpha), 0.07)
+		draw_circle(hand_r + fwd * 1.45, 0.07, Color(0.75, 0.75, 0.78, alpha))
+	elif working and TOOLS.has(p.job):
+		var tip := hand_r + (hand_r - at).normalized() * 0.55
+		draw_line(hand_r, tip, Color(0.45, 0.32, 0.18, alpha), 0.08)
+		draw_circle(tip, 0.1, Color(0.6, 0.6, 0.62, alpha) if TOOLS[p.job] != "spade" else Color(0.5, 0.5, 0.48, alpha))
+	# Body, then the load on the back or shoulders.
+	draw_circle(at, FIGURE, Color(clothes, alpha))
+	draw_arc(at, FIGURE, 0.0, TAU, 12, Color(clothes.darkened(0.4), alpha), 0.06)
 	if p.load == "log":
-		lists.log.append(Transform3D(facing * Basis(Vector3.FORWARD, PI / 2.0), pos + facing * Vector3(0.0, 1.55, 0.05)))
+		draw_line(at - side * 0.7 - fwd * 0.1, at + side * 0.7 - fwd * 0.1, Color(0.45, 0.3, 0.17, alpha), 0.26)
 	elif p.load == "sack":
-		lists.sack.append(Transform3D(facing, pos + facing * Vector3(0.0, 1.65, 0.1)))
+		draw_circle(at - fwd * FIGURE * 0.75, FIGURE * 0.6, Color(0.8, 0.7, 0.5, alpha))
 	elif p.load != "":
-		lists[p.load].append(Transform3D(facing, pos + facing * Vector3(0.0, 1.05, -0.35)))
-
-
-func _fill(mm: MultiMesh, transforms: Array) -> void:
-	mm.instance_count = transforms.size()
-	for k in transforms.size():
-		mm.set_instance_transform(k, transforms[k])
+		draw_rect(Rect2(at - fwd * FIGURE * 0.8 - Vector2(0.2, 0.2), Vector2(0.4, 0.4)), Color(0.6, 0.58, 0.55, alpha) if p.load == "stone" else Color(0.5, 0.28, 0.18, alpha))
+	# Head and hair (a helmet for soldiers).
+	var head := at + fwd * FIGURE * 0.12
+	draw_circle(head, FIGURE * 0.55, Color(skin, alpha))
+	var hair: Color = Color(0.62, 0.63, 0.66) if soldier and p.job != "archer" else HAIR[(k / 7) % HAIR.size()]
+	draw_circle(head - fwd * FIGURE * 0.12, FIGURE * 0.48, Color(hair, alpha))
 
 
 # --- Helpers -----------------------------------------------------------------------
@@ -581,59 +486,3 @@ func _near(c: Vector2i, r: int) -> Vector2i:
 
 func _pick(list: Array, fallback: Vector2i) -> Vector2i:
 	return list[_rng.randi_range(0, list.size() - 1)] if not list.is_empty() else fallback
-
-
-func _coloured(mesh: Mesh, color: Color) -> ArrayMesh:
-	var m := ArrayMesh.new()
-	_add_part(m, mesh, Transform3D(), color, 0.15)
-	return m
-
-
-## A person about 1.7 m tall standing on y = 0, facing -Z: legs, tunic, head and a hat or helmet.
-func _person_mesh(tunic_color: Color, clothing: bool, headwear: String) -> ArrayMesh:
-	var legs := BoxMesh.new()
-	legs.size = Vector3(0.28, 0.5, 0.16)
-	var tunic := CylinderMesh.new()
-	tunic.top_radius = 0.17
-	tunic.bottom_radius = 0.3
-	tunic.height = 0.95
-	tunic.radial_segments = 8
-	tunic.rings = 1
-	var head := SphereMesh.new()
-	head.radius = 0.13
-	head.height = 0.26
-	head.radial_segments = 8
-	head.rings = 4
-	var m := ArrayMesh.new()
-	_add_part(m, legs, Transform3D(Basis(), Vector3(0, 0.25, 0)), Color(0.22, 0.18, 0.15), 0.2)
-	_add_part(m, tunic, Transform3D(Basis(), Vector3(0, 0.95, 0)), tunic_color, 0.3 if clothing else 0.08, clothing)
-	_add_part(m, head, Transform3D(Basis(), Vector3(0, 1.55, 0)), Color(0.78, 0.6, 0.47), 0.15)
-	if headwear == "helmet":
-		var helmet := SphereMesh.new()
-		helmet.radius = 0.15
-		helmet.height = 0.2
-		helmet.radial_segments = 8
-		helmet.rings = 3
-		_add_part(m, helmet, Transform3D(Basis(), Vector3(0, 1.62, 0)), Color(0.5, 0.5, 0.52), 0.05)
-	else:
-		var hat := CylinderMesh.new()
-		hat.top_radius = 0.06
-		hat.bottom_radius = 0.24
-		hat.height = 0.12
-		hat.radial_segments = 8
-		hat.rings = 1
-		_add_part(m, hat, Transform3D(Basis(), Vector3(0, 1.69, 0)), Color(0.74, 0.64, 0.38), 0.3)
-	return m
-
-
-func _add_part(m: ArrayMesh, mesh: Mesh, xform: Transform3D, color: Color, variation: float, clothing := false) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(mesh, 0, xform)
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
-	var mat := ShaderMaterial.new()
-	mat.shader = PropShader
-	mat.set_shader_parameter("albedo", color)
-	mat.set_shader_parameter("variation", variation)
-	mat.set_shader_parameter("clothing", clothing)  # a different tunic colour per person
-	m.surface_set_material(m.get_surface_count() - 1, mat)

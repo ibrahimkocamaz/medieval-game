@@ -2,49 +2,41 @@
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
-[ext_resource type="Script" path="res://scripts/views/terrain_view.gd" id="3_terrain"]
-[ext_resource type="Script" path="res://scripts/views/forest_view.gd" id="4_forest"]
-[ext_resource type="Script" path="res://scripts/views/plan_markers.gd" id="5_markers"]
-[ext_resource type="Script" path="res://scripts/views/manor_view.gd" id="6_manor"]
-[ext_resource type="Script" path="res://scripts/build_mode.gd" id="7_build"]
-[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="8_hud"]
-[ext_resource type="Script" path="res://scripts/views/wall_view.gd" id="9_walls"]
-[ext_resource type="Script" path="res://scripts/views/villager_view.gd" id="10_villagers"]
-[ext_resource type="Script" path="res://scripts/views/structure_view.gd" id="11_structures"]
-[ext_resource type="Script" path="res://scripts/views/pasture_view.gd" id="12_pastures"]
+[ext_resource type="Script" path="res://scripts/views/map_view.gd" id="3_map"]
+[ext_resource type="Script" path="res://scripts/views/world_view.gd" id="4_world"]
+[ext_resource type="Script" path="res://scripts/views/pasture_view.gd" id="5_pastures"]
+[ext_resource type="Script" path="res://scripts/views/villager_view.gd" id="6_villagers"]
+[ext_resource type="Script" path="res://scripts/views/label_layer.gd" id="7_labels"]
+[ext_resource type="Script" path="res://scripts/build_mode.gd" id="8_build"]
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="9_hud"]
 
-[node name="Main" type="Node3D"]
+[node name="Main" type="Node2D"]
 script = ExtResource("1_main")
 
-[node name="CameraRig" type="Node3D" parent="."]
+[node name="CameraRig" type="Camera2D" parent="."]
 script = ExtResource("2_rig")
 
-[node name="TerrainView" type="MeshInstance3D" parent="."]
-script = ExtResource("3_terrain")
+[node name="MapView" type="Node2D" parent="."]
+script = ExtResource("3_map")
 
-[node name="ForestView" type="Node3D" parent="."]
-script = ExtResource("4_forest")
+[node name="WorldView" type="Node2D" parent="."]
+script = ExtResource("4_world")
 
-[node name="PlanMarkers" type="MultiMeshInstance3D" parent="."]
-script = ExtResource("5_markers")
+[node name="PastureView" type="Node2D" parent="."]
+script = ExtResource("5_pastures")
 
-[node name="Manor" type="Node3D" parent="."]
-script = ExtResource("6_manor")
+[node name="VillagerView" type="Node2D" parent="."]
+script = ExtResource("6_villagers")
 
-[node name="WallView" type="Node3D" parent="."]
-script = ExtResource("9_walls")
+[node name="Labels" type="CanvasLayer" parent="."]
+layer = 5
 
-[node name="StructureView" type="Node3D" parent="."]
-script = ExtResource("11_structures")
-
-[node name="VillagerView" type="Node3D" parent="."]
-script = ExtResource("10_villagers")
-
-[node name="PastureView" type="Node3D" parent="."]
-script = ExtResource("12_pastures")
+[node name="LabelLayer" type="Control" parent="Labels"]
+script = ExtResource("7_labels")
 
 [node name="BuildMode" type="Node" parent="."]
-script = ExtResource("7_build")
+script = ExtResource("8_build")
 
 [node name="UI" type="CanvasLayer" parent="."]
-script = ExtResource("8_hud")
+layer = 10
+script = ExtResource("9_hud")

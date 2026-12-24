@@ -55,7 +55,7 @@ const MAX_UNDO := 200
 var territory: Territory
 var rig
 var overlay: ShaderMaterial
-var structure_view  # draws the real-shape preview for towers
+var structure_view  # WorldView: draws the real-shape preview for towers and barns
 var economy: Economy  # tells how good a spot is for workplaces needing forest or rock
 var tool: int = Tool.SELECT
 var selected := 0  # the piece the Select tool clicked (its details are shown)
@@ -683,9 +683,8 @@ func _bounds(cells: Array[Vector2i]) -> Rect2i:
 # --- Geometry helpers ---------------------------------------------------------------
 
 func mouse_cell() -> Vector2i:
-	# The planning camera looks straight down, so the ray's x/z is the ground point.
-	var origin: Vector3 = rig.camera.project_ray_origin(get_viewport().get_mouse_position())
-	return territory.cell_at(origin)
+	var m: Vector2 = rig.mouse_world()  # metres on the 2D map
+	return Vector2i(floori(m.x / Territory.CELL_SIZE), floori(m.y / Territory.CELL_SIZE))
 
 
 func _brush_rect(c: Vector2i) -> Rect2i:

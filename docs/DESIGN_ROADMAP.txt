@@ -1,6 +1,35 @@
 MEDIEVAL WORLD SIMULATION
 MASTER GAME DESIGN ROADMAP
 Version 1.0 | 22 December 2026
+Updated 24 December 2026 (see "CHANGES SINCE 1.0" below)
+
+============================================================
+CHANGES SINCE 1.0 (24 December 2026)
+============================================================
+
+CONFIRMED - TOP-DOWN 2D CITY VIEW (replaces the rotatable 3D city)
+- Ibrahim moved the city view from 3D to top-down 2D, drawn in code
+  with no asset packs, to keep the game light and focus on features.
+- The land view is a colourful top-down map; the paper-filter
+  planning table stays as its own mode (Tab).
+- Section 3 "CITY VIEW: ROTATABLE 3D" and "Shared 3D city
+  representation" below are replaced by this. The rule "one city
+  data, every view draws the same data" still holds.
+- Exact look of the 2D map: UNDECIDED (can still change).
+- Third-person lord mode: UNDECIDED after the 2D move.
+
+CONFIRMED - NEW STORY START (build AFTER the 2D city building works)
+- The lord has LOST HIS HOME. He is not the head of an established
+  lordship any more; he starts with a few trusted followers.
+- The game starts on a HUGE GENERATED WORLD MAP. The player picks a
+  territory there to found his city (like Songs of Syx).
+- The world generator makes locations, connections, trade routes,
+  neighbouring cities and towns, and everything around them.
+- Choosing a territory then opens the city-building map we have now
+  (the territory is generated from where it lies on the world map).
+- PROPOSED: the current "ongoing lordship" start (walled town,
+  castle, 50 people) becomes a bare start instead; details
+  UNDECIDED.
 
 ============================================================
 1. GAME IDENTITY

@@ -12,8 +12,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 ## His requirements (CONFIRMED with Ibrahim, 22 Dec 2026)
 - Home base is the whole owned TERRITORY (town + surrounding land): one large buildable map,
   later placed inside a larger world map. Everything on the world map depends on it.
-- The world is 3D. Build mode is a completely top-down, flat view: the real land seen
-  through a "paper filter" (a mix of land and paper, not a pure blueprint), with the square grid.
+- The world is TOP-DOWN 2D, drawn in code, no asset packs (Ibrahim, 24 Dec 2026: "a lot easier for us to just use
+  code ... keep the game as light as possible so we can just focus on features"; this replaces "the world is 3D").
+  Build mode (planning table) is the same map seen through a "paper filter" (a mix of land and paper, not a pure
+  blueprint), with the square grid.
 - You paint squares to PLAN walls, roads, fields, etc. "You are a lord, not a god":
   painting creates plans; workers will build them over time with real materials.
 - Single player first; multiplayer maybe later.
@@ -23,8 +25,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 ## Current state: step 4 "the economy" (step 1 = 844eeee, step 2a = fe9ef31, prototype 1 = 81a40eb)
 - 256 x 256 squares, 2 m each (512 m territory; scale is PROPOSED). Generated land: valley with
   manor, forests, river on the east, mountains to the north. Same seed (1066) = same land.
-- 3D view: orbit/zoom/pan (trackpad scroll + pinch + -/= keys too). Tab folds the camera into the
-  orthographic paper-filter planning view.
+- 2D view: zoom toward the mouse (wheel / pinch / -/=), pan (middle or right drag, WASD/arrows). Tab blends into
+  the paper-filter planning table (0.35 s).
 - Planning tools: Select (Esc; the planning table OPENS WITH SELECT, Ibrahim: no tool picked at first), 1 Wall,
   2 Palisade, 3 Road, 4 Gate, 5 Tower, 6 Building, 7 Field, 8 Pasture, 9 Zone, 0 Erase (also X), Delete = Demolish.
   Select: click a building -> details panel (left; Economy.describe_piece: size, built/planned %, door side,
@@ -32,7 +34,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   DOORS on the planning table (Ibrahim: like the city gates, "simple diagonal line, that's it"; he rejected
   arrows, a filled square and a floor-plan swing): the building outline is left open on the door square's edge
   and one diagonal line (the open leaf) is drawn there, BOLD dark ink (linear 0.03) with a light paper edge so it
-  reads over kit roofs ("too weak" otherwise) - plan_overlay.gdshader draw_door()/door_shape(), door_tex (side
+  reads over roofs ("too weak" otherwise) - map2d.gdshader draw_door()/door_shape(), door_tex (side
   bits per square, main._update_doors from WalkGrid.entrances), hover_door for the placement preview
   (Territory.door_for works for unplaced pieces). No door: Blueprints "door": "none" (the well).
   The details panel does not mention the door (only "Cut off" when nobody can reach it).
@@ -47,9 +49,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   as thick as the brush; planned on release with its length shown. Fields/pastures drag rectangles; erase and
   demolish stay freehand (Shift = straight line for them).
   R over a placed piece turns it in place (Territory.rotate_piece, undoable); the piece row has a Rotate button.
-  Towers are drawn on the planning table in their real shape (round / square / D) by StructureView
-  (paper_ink.gdshader), not as squares.
-  Ink labels with the piece name are shown on the planning table (Label3D in StructureView).
+  Towers are drawn in their real shape (round / square / D) by WorldView, not as squares.
+  Ink labels with the piece name are shown on the planning table (LabelLayer, screen space).
 - COLLISION (Ibrahim, 24 Dec): plans never overlap (Territory.why_not gives the reason; erase or demolish first).
   Fields, pastures and buildings can't go on forest (woodcutters clear it first); walls, gates, towers and roads
   may cut through forest. Blocked strokes/pieces show a message (Territory.blocked_text).
@@ -69,7 +70,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     50 people (16 children, 29 adults, 5 elders; Ibrahim 25 Dec "start with 50 people"), Estate.START_*; start food
     1430 to last the first spring. Untouched, it grows to 64 by year 2 and needs more fields/tools by year 3. Save version 5 (old versions copied to user://territory_old_v<N>.json).
   - GATES: the opening is the full width of the gate's squares (Ibrahim: a postern must be at least one square);
-    the stone pillars stand just outside, in the wall ends (StructureView._build_gate).
+    the stone pillars stand just outside, in the wall ends.
     No fixed population: births, ageing (children 3 game years, adults 14, elders 4), deaths, families of 4 move in
     when satisfaction > 50 and there are homes + food, people leave when unhappy / homeless / starving.
     "New start" button (HUD info panel, confirm dialog) -> main.reset_game() (static start_fresh, reload scene).
@@ -88,7 +89,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     Herds breed up to pasture capacity, herders slaughter above 80% (meat, hides), shear (wool), milk.
     Tools work gradually (0.75 + 0.25 x tools/workers). Food spoils; people eat a share of every food in store.
   - SEASONS: crops sown spring, harvest autumn (factors in Catalog), winter firewood, snow/autumn colours
-    (global shader param season_look, prop shader foliage/snows). Granary 6000, manor 3000 food.
+    (global shader param season_look: map2d autumn trees/grass, snow, ice). Granary 6000, manor 3000 food.
   - NEEDS -> SATISFACTION: food, homes, warmth, water (wells), variety, clothes, faith (staffed chapel/church),
     ale (tavern), safety (military strength). Satisfaction changes work speed, immigration, leaving. Tax (None/Low/
     Normal/High) brings silver; retinue wages; unpaid soldiers leave. Merchants come 10 days each season to a
@@ -98,8 +99,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     shields, bows, mail); training 0-80% (levy 40%) on training yard / archery range zones (size = room), drill
     setting Guard/Half/Drill, fades without drill; squads of 10; strength. NO RAIDS YET (Ibrahim: not now).
   - ZONES (Zone tool 9, Plan.ZONE pieces dragged as rectangles): training yard, archery range, market square,
-    stockyard (goods storage per square), vegetable garden (gardeners). ZoneView props, terrain shader ground.
-  - MAP: road across water = wooden bridge (BridgeView, BRIDGE_COST); palisade = cheap timber wall (PalisadeView),
+    stockyard (goods storage per square), vegetable garden (gardeners). WorldView props, map2d ground.
+  - MAP: road across water = wooden bridge (map2d, BRIDGE_COST); palisade = cheap timber wall (map2d stakes),
     road across a palisade or wall across a road makes a (wooden) gate; clay deposits by the river; soil
     fertility (field tool shows it; farms yield x fertility).
   - HUD (cleaned up 24 Dec, Ibrahim: "ui cleanup"): slim top bar = date + season work, speed, key numbers with
@@ -117,18 +118,13 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - Interface scales with the window (stretch canvas_items/expand, base 1920x1080, window starts maximized).
   Ctrl/Cmd + = / - changes UI size (user://settings.cfg). Ibrahim: 1280 base too big, fixed pixels too small.
 
-## Look: VANILLA (Ibrahim 25 Dec: "remove every asset, use vanilla and focus on building features")
-- ALL asset packs were moved OUT of the project to ~/GodotProjects/medieval-world-assets-backup (assets/: Quaternius
-  village/nature/animals/people, Low Poly Medieval Village, Avramania props, RG Poly props). They are in git history
-  up to commit d35d7d6 (except the not-in-git packs, whose zips are in ~/Downloads). Every view falls back to our own
-  simple shapes (procedural buildings, trees, animals, figures, zone props; no crops on fields; wall shader's drawn
-  stones when no stone texture is set). The code that uses the packs (VillageKit, PeopleKit, KitMesh, FieldView,
-  LOWPOLY/KIT branches) stays, so putting a folder back brings that look back.
-- KEPT: the SphereX stylized water (MIT, addons/spherex_water, shaders/water_kit.gdshader; Ibrahim: "just keep water").
-- Wall scale for the vanilla houses (3 m eaves, 5-6 m ridges): walls 6.5 m, towers 10.5 m, gatehouses +3.5 m, merlons
-  1.0 x 1.0 x 0.55, parapet 1.2, gate openings 4.2 m (3 m posterns), keep tower 13 m.
-- Rejected looks, don't retry without asking: voxel pack, Castle Wall Kit brick, kit trees everywhere.
-- Earlier notes on how each pack was wired (for when they come back) are in git history of this file.
+## Look: TOP-DOWN 2D, DRAWN IN CODE (Ibrahim 24 Dec 2026: "okay start it. lets see what well end up with")
+- No asset packs. Before that, in 3D, he tried and dropped: Quaternius / Low Poly Medieval Village / Avramania /
+  RG Poly kits (moved to ~/GodotProjects/medieval-world-assets-backup, in git history up to d35d7d6), the voxel pack,
+  the Castle Wall Kit brick, kit trees. The whole 3D version is in git history up to c2cb105.
+- Land view is colourful (grass, forest crowns, river with ripples/foam/ice, stone walls with merlons and SE
+  shadows, gable roofs, market stalls, people and animals from above). The 2D look is still open to change.
+- Water: the SphereX 3D water addon was removed (3D only); "just keep water" now means the 2D water in map2d.
 - Pasture barns are exempt from the "buildings must touch a road" rule (Territory.can_place(..., needs_road = false)).
 
 ## Architecture
@@ -136,21 +132,26 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - scripts/territory/blueprints.gd: catalogue of ready-made pieces (footprints as rows of '#').
 - scripts/sim/estate.gd: calendar, population, chosen job numbers, stock. economy.gd: jobs, production, food,
   growth. construction.gd: building rules (its builders come from Economy).
-- scripts/views/*: terrain (+ water, planning overlay), forest, stakes, walls (+ anything under
-  construction), structures (finished gates/towers/buildings + labels), villagers, manor.
-- Walls are ONE generated mesh (wall_view.gd), not per-square boxes: top follows ground corners (no seams),
-  battlements only on outer edges (thick walls get a walkway), walls pointing into a tower extend to its
-  centre (no gaps at round towers), gate pillars close wall ends. Ibrahim: smooth joins are very important.
-- Gates: a gate placed on a thick wall reaches through its whole thickness (BuildMode._piece_cells);
-  touching gate squares are drawn as ONE gate (StructureView groups them), battlements on outer edges only.
+- scripts/views/* (all Node2D, world units = metres, x = east, y = south = the territory's z):
+  - map_view.gd + shaders/map2d.gdshader: ONE quad over the territory; the shader draws per square from the data
+    textures (main._textures): ground, deposits, water, tree crowns, roads/bridges, crops by season, pastures and
+    fences, zone grounds, walls/gates/palisades with shadows, dashed plan outlines, snow, and the paper layer
+    (grid, ink plans, doors, hover brush, fertility) mixed in by paper_mix. canvas_item: no `return` in fragment.
+  - world_view.gd: keep, buildings (gable roofs per rectangle, building sites by progress), towers in their shape,
+    zone props, field labels, placement ghost (show_ghost/clear_ghost; redraws only when the ghost changes; field
+    labels are cached until plans change). Redraws on plans_changed, wall sites, paper changes.
+  - label_layer.gd: piece names on the planning table, in screen space (CanvasLayer "Labels").
+  - villager_view.gd / pasture_view.gd: people and animals drawn from above (logic unchanged from 3D).
+- main.tscn: Main (Node2D), CameraRig (Camera2D), MapView, WorldView, PastureView, VillagerView, Labels, BuildMode,
+  UI (CanvasLayer 10, hud.gd; paper_grain.gdshader is the HUD's paper).
+- Walls: smooth joins are very important to Ibrahim (no seams, merlons only on outer edges).
+  A gate placed on a thick wall reaches through its whole thickness (BuildMode._piece_cells).
 - Ibrahim rejected lean-to roofs for buildings against walls (removed). Buildings keep pitched roofs.
 - Barracks/buildings next to walls: no special joining for now (Ibrahim tried two versions, removed both).
-- Where a wall-walk meets a tower or a gatehouse end: a wooden door at wall-walk height.
-- scripts/camera_rig.gd: camera; its `eased` value drives the global shader parameter
-  `paper_mix` (0 = 3D look, 1 = paper look) used by every shader.
+- scripts/camera_rig.gd: Camera2D (target in metres, view_height = metres shown top to bottom); its `eased` value
+  drives the global shader parameter `paper_mix` (0 = land, 1 = paper). mouse_world() for BuildMode.
 - scripts/build_mode.gd: painting tools. scripts/ui/hud.gd: UI. main.gd wires it all.
 - Plans, progress and order ids reach the GPU as small textures (1 pixel per square).
-- Colours hard-coded in shaders are sRGB; convert with pow(c, 2.2) (see wall.gdshader).
 - R8 flag textures store 1 as 1/255 in shaders: test with > 0.001, not > 0.5.
 
 ## Next steps (agreed order, 23 Dec)
@@ -174,7 +175,11 @@ Ibrahim: walking as the lord is one of the LAST things. Before that:
 5. DONE 24 Dec: the big step above (village start, walking, chains, seasons, people, military, zones, map items).
    Not done yet: raids (Ibrahim: later), manual guard posts, horses/cavalry, beehives/chickens, hay for winter,
    saplings shown before they grow, disease.
-Later: first raid, neighbourhood map, dynasty, wider world, walking as the lord.
+NEXT BIG STEP after the 2D city building is set up (Ibrahim 24 Dec, "just notice down"; docs/DESIGN_ROADMAP.txt
+"CHANGES SINCE 1.0"): the lord has LOST HIS HOME and starts with a few trusted followers on a HUGE generated world
+map (like Songs of Syx): locations, connections, trade routes, neighbour cities and towns. He picks a territory
+there; that opens the city map. Don't build it before he says so.
+Later: first raid, dynasty, walking as the lord (UNDECIDED after the 2D move).
 
 ## Working rules
 - Run Godot headless after changes to catch errors, then ask Ibrahim to playtest.

@@ -1,18 +1,13 @@
-extends Node3D
+extends Node2D
 ## Sets up the territory and connects everything.
 ## Territory = the land data, Estate = time, people and stores, Construction = the
 ## rules that turn plans into buildings. Views only draw; BuildMode only edits plans.
 
 const SAVE_PATH := "user://territory.json"
 const OLD_SAVE_COPY := "user://territory_old_v%d.json"  # saves from before the current start are kept here, by version
-const ZoneView := preload("res://scripts/views/zone_view.gd")
-const PalisadeView := preload("res://scripts/views/palisade_view.gd")
-const BridgeView := preload("res://scripts/views/bridge_view.gd")
-const FieldView := preload("res://scripts/views/field_view.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 const MAP_SEED := 1066
 const MAP_SIZE := 256
-const FOG_DENSITY := 0.0003
 
 ## Automated tests run the game with "-- --no-save" so they never touch the player's save.
 var saving_enabled := not OS.get_cmdline_user_args().has("--no-save")
@@ -23,10 +18,6 @@ var estate := Estate.new()
 var construction: Construction
 var economy: Economy
 var walk: WalkGrid
-var zone_view
-var palisade_view
-var bridge_view
-var environment: Environment
 var ui_scale := 1.0  # extra interface size on top of scaling with the window (Ctrl/Cmd + = / -)
 # Plan data is copied to small GPU textures (one pixel per square) so every shader
 # that draws the land reads exactly the same plans.
@@ -34,22 +25,21 @@ var _images := {}
 var _textures := {}
 var _door_bytes := PackedByteArray()  # per square: which side of a building's door square is open
 
+# The 2D map (Ibrahim 24 Dec: top-down 2D, drawn in code): MapView draws the land and everything on
+# squares, WorldView the shapes on it (roofs, towers, props), then animals and people; the names on
+# the planning table are drawn in screen space (LabelLayer).
 @onready var rig = $CameraRig
-@onready var terrain_view = $TerrainView
-@onready var forest_view = $ForestView
-@onready var plan_markers = $PlanMarkers
-@onready var manor = $Manor
-@onready var wall_view = $WallView
-@onready var structure_view = $StructureView
-@onready var villager_view = $VillagerView
+@onready var map_view = $MapView
+@onready var world_view = $WorldView
 @onready var pasture_view = $PastureView
+@onready var villager_view = $VillagerView
+@onready var label_layer = $Labels/LabelLayer
 @onready var build_mode = $BuildMode
 @onready var ui = $UI
 
 
 func _ready() -> void:
 	_load_settings()
-	_stone_from_kit()
 	TerritoryGenerator.generate(territory, MAP_SEED, MAP_SIZE)
 	if start_fresh:
 		start_fresh = false
@@ -75,35 +65,25 @@ func _ready() -> void:
 	_make_texture("door_tex", _door_bytes, Image.FORMAT_R8)
 	_textures["look_palette"] = _look_palette()
 
-	_setup_world()
-	terrain_view.build(territory, _textures)
-	forest_view.build(territory)
-	manor.build(territory)
-	plan_markers.setup(territory)
-	wall_view.setup(territory, construction)
-	structure_view.economy = economy
-	structure_view.setup(territory, construction)
+	RenderingServer.set_default_clear_color(Color(0.36, 0.48, 0.24))
+	map_view.build(territory, estate, _textures)
+	world_view.economy = economy
+	world_view.setup(territory, construction, rig)
 	villager_view.setup(territory, economy, estate, construction)
+	villager_view.rig = rig
 	pasture_view.setup(territory, economy, estate, construction)
-	zone_view = ZoneView.new()
-	palisade_view = PalisadeView.new()
-	bridge_view = BridgeView.new()
-	for v in [zone_view, palisade_view, bridge_view]:
-		add_child(v)
-		v.setup(territory, construction)
-	var field_view := FieldView.new()  # crops growing on the fields
-	add_child(field_view)
-	field_view.setup(territory, estate, construction)
+	pasture_view.rig = rig
+	label_layer.world_view = world_view
+	label_layer.rig = rig
 	var start := territory.cell_center(territory.manor_rect.get_center())
-	rig.setup(territory, start + Vector3(0, 0, 20))
+	rig.setup(territory, start + Vector3(0, 0, 30))
 	rig.mode_changed.connect(_on_mode_changed)
-	build_mode.setup(territory, rig, terrain_view.overlay_material)
+	build_mode.setup(territory, rig, map_view.material_2d)
 	build_mode.instant = construction.instant
-	build_mode.structure_view = structure_view
+	build_mode.structure_view = world_view
 	build_mode.economy = economy
 	territory.plans_changed.connect(_on_plans_changed)
 	territory.land_changed.connect(_on_land_changed)
-	construction.wall_sites_changed.connect(plan_markers.rebuild)
 	construction.project_finished.connect(func(order_name): ui.toast("%s is finished" % order_name))
 	economy.news.connect(func(text): ui.toast(text))
 	walk.rebuilt.connect(_update_doors)
@@ -126,17 +106,6 @@ func _update_doors() -> void:
 	_update_texture("door_tex", _door_bytes)
 
 
-## Castle walls, towers and gates take the village kit's stone (every material made with
-## the wall shader gets these textures).
-func _stone_from_kit() -> void:
-	var shader: Shader = load("res://shaders/wall.gdshader")
-	var albedo := "res://assets/quaternius_village/T_UnevenBrick_BaseColor.png"
-	if not ResourceLoader.exists(albedo):
-		return
-	shader.set_default_texture_parameter("stone_albedo", load(albedo))
-	shader.set_default_texture_parameter("stone_rough", load("res://assets/quaternius_village/T_UnevenBrick_Roughness.png"))
-
-
 ## The planning table's wash colour for every building look (Blueprints.LOOKS), one pixel each.
 func _look_palette() -> ImageTexture:
 	var img := Image.create(64, 1, false, Image.FORMAT_RGB8)
@@ -153,37 +122,6 @@ func _update_texture(key: String, data: PackedByteArray) -> void:
 	var img: Image = _images[key]
 	img.set_data(MAP_SIZE, MAP_SIZE, false, img.get_format(), data)
 	_textures[key].update(img)
-
-
-func _setup_world() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.32, 0.5, 0.78)
-	sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.84)
-	sky_mat.ground_horizon_color = Color(0.72, 0.78, 0.84)
-	sky_mat.ground_bottom_color = Color(0.3, 0.33, 0.3)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	environment = Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.5
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.7, 0.76, 0.84)
-	environment.fog_density = FOG_DENSITY
-	environment.fog_sky_affect = 0.4
-	var we := WorldEnvironment.new()
-	we.environment = environment
-	add_child(we)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, -35, 0)
-	sun.light_energy = 1.4
-	sun.light_color = Color(1.0, 0.96, 0.88)
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 600.0
-	add_child(sun)
 
 
 func _process(delta: float) -> void:
@@ -209,10 +147,6 @@ func _process(delta: float) -> void:
 	# One number drives the whole paper look; every shader reads it.
 	RenderingServer.global_shader_parameter_set("paper_mix", rig.eased)
 	RenderingServer.global_shader_parameter_set("season_look", _season_look())
-	# Fog would wash out the far-away planning camera, so it fades with the paper.
-	environment.fog_density = FOG_DENSITY * pow(1.0 - rig.eased, 3.0)
-	plan_markers.visible = rig.eased < 0.5
-	structure_view.labels_visible = rig.eased > 0.85
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -266,7 +200,7 @@ func set_instant_build(on: bool) -> void:
 
 
 func highlight_project(id: int) -> void:
-	terrain_view.set_highlight(id)
+	map_view.set_highlight(id)
 
 
 func _on_mode_changed(planning: bool) -> void:
@@ -282,7 +216,6 @@ func _on_plans_changed() -> void:
 	_update_texture("demolish_tex", territory.demolish)
 	_update_texture("building_tex", territory.building_bytes)
 	_update_texture("btype_tex", territory.building_type_bytes)
-	plan_markers.rebuild()
 	ui.refresh()
 
 
@@ -297,7 +230,7 @@ func _on_land_changed(cells: Array) -> void:
 func _refresh_land() -> void:
 	if _changed_land.is_empty():
 		return
-	terrain_view.refresh_ground(_changed_land)
+	map_view.refresh_ground(_changed_land)
 	_update_texture("ground_type_tex", territory.ground)
 	_update_texture("deposit_tex", territory.deposits)
 	_changed_land.clear()
