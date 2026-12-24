@@ -200,12 +200,16 @@ func _next(p: Dictionary) -> void:
 	var at: Vector2i = place.get("out", p.home)
 	# After a few rounds of work, carry what waits on the pile to the store (a real load).
 	var load: String = Catalog.JOBS.get(job, {}).get("load", "")
-	if load != "" and p.load == "" and p.trips >= 2:
-		p.trips = 0
+	if load != "" and p.load == "":
 		var source := _source_of(p)
 		var store := economy.haulage.main_kind(source) if source >= 0 else ""
-		if store != "" and economy.haulage.amount_for(source, store) >= (1.0 if store == "arms" else 5.0) and _pick_up(p, source, store):
+		# Arms are carried as soon as one is finished; other goods after a couple of work rounds.
+		if store != "" and (p.trips >= 2 or store == "arms") \
+				and economy.haulage.amount_for(source, store) >= (1.0 if store == "arms" else 5.0) and _pick_up(p, source, store):
+			p.trips = 0
 			return
+		if p.trips >= 2:
+			p.trips = 0
 	match kind:
 		"field":
 			var cells: Array = economy.garden_cells if job == "gardener" else economy.field_cells

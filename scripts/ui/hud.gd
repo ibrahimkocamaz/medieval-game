@@ -998,7 +998,7 @@ func _update_arms_orders() -> void:
 		var row: Dictionary = _arms_rows[good]
 		var o: Dictionary = e.orders[good]
 		var coming: float = eco.haulage.pending(good)
-		row.have.text = "%d in store%s" % [int(e.stock[good]), " +%d" % roundi(coming) if coming >= 1.0 else ""]
+		row.have.text = "%d in store%s" % [int(e.stock[good]), " +%d coming" % roundi(coming) if coming >= 1.0 else ""]
 		row.make.text = str(ceili(o.make - 0.001))
 		row.keep.text = str(o.keep)
 		var job := _maker_of(good)
@@ -1016,6 +1016,8 @@ func _update_arms_orders() -> void:
 			row.status.text = "No %s workshop yet: build one (Military)" % maker.trim_suffix("s")
 		elif working == 0:
 			row.status.text = "%d workshop%s, nobody working: set %s (Jobs)" % [places, "" if places == 1 else "s", maker]
+		elif want <= 0.001 and coming >= 1.0:
+			row.status.text = "Made: %d being carried to the armoury" % roundi(coming)
 		elif want <= 0.001:
 			row.status.text = "%d workshop%s resting" % [places, "" if places == 1 else "s"]
 		else:
