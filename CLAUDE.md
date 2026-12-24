@@ -121,7 +121,9 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - GATES: the opening is the full width of the gate's squares (Ibrahim: a postern must be at least one square);
     the stone pillars stand just outside, in the wall ends.
     No fixed population: births, ageing (children 3 game years, adults 14, elders 4), deaths, families of 4 move in
-    when satisfaction > 50 and there are homes + food, people leave when unhappy / homeless / starving.
+    when satisfaction > 50 and there are 4 free homes + food (Economy.no_family_reason; Ibrahim 25 Dec "takes forever to
+    reach 20": arrival_rate = a family about every 6 days at 60%, was ~40; camp + 3 cottages reaches 20 on day ~17;
+    warning "No new families will come: ..." before the Village stage; people chip tooltip "Next family of 4: in N days"), people leave when unhappy / homeless / starving.
     "New start" button (HUD info panel, confirm dialog) -> main.reset_game() (static start_fresh, reload scene).
   - DATA IN ONE PLACE: scripts/sim/catalog.gd (GOODS, JOBS, ANIMALS, SOLDIERS, SEASON_FACTORS) and Blueprints
     (pieces with "homes", "work", "storage", "serves", "soldiers", "cost", "door"; LOOKS = building looks + planning

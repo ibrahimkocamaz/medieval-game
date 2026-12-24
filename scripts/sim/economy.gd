@@ -875,8 +875,9 @@ func _people(dt_days: float) -> void:
 		e.adults_f *= 1.0 - lose
 		e.elders *= 1.0 - lose
 	# Families move in when the town is good to live in and there are homes for them.
-	if e.satisfaction > 50.0 and room >= FAMILY and fed >= 0.99 and _food_stock() >= pop * 20.0:
-		e.arrivals += (e.satisfaction - 50.0) / 50.0 * 0.5 * dt_days
+	# Ibrahim 25 Dec: "it takes forever to reach 20 people": a family every ~6 days at 60% (was ~40).
+	if no_family_reason() == "":
+		e.arrivals += arrival_rate() * dt_days
 		if e.arrivals >= FAMILY:
 			e.arrivals = 0.0
 			e.adults_f += 2.0
@@ -884,6 +885,30 @@ func _people(dt_days: float) -> void:
 			news.emit("A family of %d moved into the village" % FAMILY)
 	else:
 		e.arrivals = maxf(e.arrivals - 0.1 * dt_days, 0.0)
+
+
+## Arrivals (people) a day while families can come: about a family every 6 days at 60%, faster when happier.
+func arrival_rate() -> float:
+	return 0.4 + 1.2 * (estate.satisfaction - 50.0) / 50.0
+
+
+## Why no family moves in now ("" = they come), e.g. for the warnings and the people chip.
+func no_family_reason() -> String:
+	var pop := estate.population()
+	if estate.satisfaction <= 50.0:
+		return "people are not happy enough (need over 50%)"
+	if homes - pop < FAMILY:
+		return "no room: a family needs %d free homes (you have %d) - build a cottage or house" % [FAMILY, maxi(floori(homes - pop), 0)]
+	if needs.food < 0.99 or _food_stock() < pop * 20.0:
+		return "not enough food in store (need %d)" % roundi(pop * 20.0)
+	return ""
+
+
+## Days until the next family arrives (-1 when none can come).
+func days_to_family() -> float:
+	if no_family_reason() != "":
+		return -1.0
+	return maxf(FAMILY - estate.arrivals, 0.0) / maxf(arrival_rate(), 0.01)
 
 
 func _food_stock() -> float:
@@ -1157,6 +1182,8 @@ func warnings() -> PackedStringArray:
 		out.append("Your people are camping: place the MANOR HALL next (planning table, Tab > Building > Manor).")
 	elif camp_id != 0:
 		out.append("Still in camp: it packs up once other homes house everyone (%d of %d) and the stores hold everything." % [homes - camp_homes, estate.people()])
+	if territory.manor_id() != 0 and estate.stage < 3 and no_family_reason() != "":
+		out.append("No new families will come: " + no_family_reason() + ".")
 	for job in short_of:
 		if made_share.get(job, 1.0) < 0.05 and workers.get(job, 0) > 0:
 			var how := short_text(job).get_slice(" - ", 1) if short_text(job).contains(" - ") else "buy some from merchants"
