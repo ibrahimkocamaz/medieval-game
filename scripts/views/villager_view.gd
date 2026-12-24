@@ -297,20 +297,39 @@ func _carter(p: Dictionary) -> void:
 	var busy := {}
 	for q in _people:
 		if q.get("then", "") == "pickup" and (q.state == "walk" or q.state == "wait"):
-			busy[q.fetch] = busy.get(q.fetch, 0) + (3 if q.job == "carter" else 1)
+			busy[q.fetch] = busy.get(q.fetch, 0) + (3 if _carting(q) else 1)
+	var by_cart := busy.duplicate()
 	for source in economy.haulage.piles:
 		if _cart_stop(source).x < 0 or _cart_store(economy.haulage.main_kind(source), p.cell).is_empty():
-			busy[source] = 1000  # no road there, or no store with a road for it
-	var pick := economy.haulage.fullest(busy, 30.0)
+			by_cart[source] = 1000  # no road there, or no store with a road for it
+	var pick := economy.haulage.fullest(by_cart)
 	if not pick.is_empty():
+		p.on_foot = false
 		p.fetch = pick[0]
 		p.fetch_kind = pick[1]
 		_go(p, _cart_stop(pick[0]), "pickup")
+		return
+	# Nothing a cart can reach: leave the cart in the shed and carry by hand (Ibrahim 25 Dec:
+	# carters waited while workshops off the roads had goods waiting).
+	pick = economy.haulage.fullest(busy)
+	if not pick.is_empty():
+		p.on_foot = true
+		p.fetch = pick[0]
+		p.fetch_kind = pick[1]
+		if pick[0] == Haulage.FIELDS:
+			_go(p, _pick(economy.field_cells, p.home), "pickup")
+		else:
+			_go_in(p, pick[0], ["store", "work"], "pickup")
 		return
 	if p.place.get("id", 0) != 0:
 		_go_in(p, p.place.id, ["store", "sit"], "idle")
 	else:
 		_go(p, p.home, "idle")
+
+
+## A carter with the cart (not carrying by hand).
+func _carting(p: Dictionary) -> bool:
+	return p.job == "carter" and not p.get("on_foot", false)
 
 
 ## Where a cart loads at a pile: the road beside the workplace, or beside the fields.
@@ -425,7 +444,7 @@ func _source_of(p: Dictionary) -> int:
 
 ## Takes a load off a pile for stores of this kind and sets off to the store with it.
 func _pick_up(p: Dictionary, source: int, kind: String) -> bool:
-	var got := economy.haulage.take(source, kind, Haulage.CART_LOAD if p.job == "carter" else Haulage.LOAD)
+	var got := economy.haulage.take(source, kind, Haulage.CART_LOAD if _carting(p) else Haulage.LOAD)
 	if got.is_empty():
 		return false
 	p.token = got.token
@@ -437,7 +456,7 @@ func _pick_up(p: Dictionary, source: int, kind: String) -> bool:
 			most = got.cargo[good]
 			main = good
 	p.load = {"timber": "log", "planks": "log", "stone": "stone", "clay": "stone", "bricks": "stone", "ore": "ore", "iron": "ore"}.get(main, "sack")
-	var store := _cart_store(kind, p.cell) if p.job == "carter" else {}
+	var store := _cart_store(kind, p.cell) if _carting(p) else {}
 	if not store.is_empty():
 		_go(p, store.stop, "deliver")  # the cart unloads at the store's road
 		p.dest = store.name
@@ -529,7 +548,7 @@ func _route(p: Dictionary) -> Array:
 			route.append_array(way.slice(1))  # from here to the square in front of the door
 			start = walk.entrances.get(inside, {}).get("out", start)
 	var path: Array[Vector2i] = []
-	if p.job == "carter":
+	if _carting(p):
 		path = _cart_path(start, p.goal)
 	else:
 		path = _straighten(walk.path(start, p.goal))
@@ -647,8 +666,8 @@ func _update(p: Dictionary, dt: float) -> void:
 				var c := territory.cell_at(p.pos)
 				var cost: int = walk.cost[territory.cell_index(c)] if territory.in_bounds(c) and walk.cost[territory.cell_index(c)] > 0 else WalkGrid.COST_OPEN
 				p.pace = WALK_SPEED * float(WalkGrid.COST_OPEN) / cost  # quicker on roads, slower in fields
-				p.pace *= 0.7 if p.job == "elder" else 1.15 if p.job == "child" else CART_PACE if p.job == "carter" else 1.0
-				if p.load != "" and cost != WalkGrid.COST_ROAD and p.job != "carter":
+				p.pace *= 0.7 if p.job == "elder" else 1.15 if p.job == "child" else CART_PACE if _carting(p) else 1.0
+				if p.load != "" and cost != WalkGrid.COST_ROAD and not _carting(p):
 					p.pace *= LOADED_OFF_ROAD
 				var step: float = p.pace * dt
 				if to.length() <= step:
@@ -717,7 +736,7 @@ func _draw_person(p: Dictionary, alpha: float) -> void:
 	var soldier: bool = SOLDIER_CLOTHES.has(p.job)
 	var clothes: Color = SOLDIER_CLOTHES[p.job] if soldier else CLOTHES[k % CLOTHES.size()]
 	var sway := sin(_clock * 9.0 + p.seed) if walking else 0.0
-	if p.job == "carter":
+	if _carting(p):
 		_draw_cart(at + fwd * 1.15, fwd, side, p.load != "", alpha)
 	draw_circle(at + Vector2(0.12, 0.14), fig * 1.05, Color(0, 0, 0, 0.28 * alpha))
 	# Arms and hands.
@@ -866,7 +885,7 @@ func _doing(p: Dictionary) -> String:
 	if not p.place.is_empty() and p.place.get("id", 0) != 0:
 		place_name = territory.piece_name(p.place.id)
 	var then: String = p.get("then", "")
-	var carter: bool = p.job == "carter"
+	var carter: bool = _carting(p)
 	var kind: String = Catalog.JOBS.get(p.job, {}).get("kind", "")
 	var dest: String = p.get("dest", "")
 	if p.state == "walk" or p.state == "wait":
@@ -900,9 +919,11 @@ func _doing(p: Dictionary) -> String:
 			"play":
 				return "Running off to play"
 			"idle":
+				if p.job == "carter" and not carter and _inside_at(p.pos) == 0:
+					return "Walking back to %s" % _the(place_name) if place_name != "" else "Walking back"
 				if carter and _inside_at(p.pos) == 0:
 					return "Taking the cart back to %s" % _the(place_name) if place_name != "" else "Taking the cart back"
-				if carter:
+				if p.job == "carter":
 					return "Waiting at %s for goods to carry" % _the(place_name)
 		return "Walking"
 	match p.state:
@@ -936,7 +957,7 @@ func _doing(p: Dictionary) -> String:
 			return "Playing near home" if p.get("then", "") == "play" else "Playing"
 	if p.get("just", "") != "":
 		return p.just
-	if carter:
+	if p.job == "carter":
 		return "Waiting at %s for goods to carry" % _the(place_name) if place_name != "" else "Waiting for goods to carry"
 	return "Taking a short rest"
 

@@ -220,8 +220,10 @@ Ibrahim: walking as the lord is one of the LAST things. Before that:
    rectangle, min 6x6 (Economy.MIN_PASTURE); it comes WITH its fence and a barn (Ibrahim: no separate fence, no open
    field with animals; "comes with a small barn next to it"). Barn = ready-made piece with "animal" in Blueprints
    (sheepfold/sheep, cowshed/cattle, pigsty/pigs; picker "Animals:"), placed inside the rectangle against the edge
-   facing the manor. Touching pasture squares are ONE pasture (Territory.pasture_at / pastures), one fence around it
-   (fence sides never touch a barn); a rectangle touching a pasture takes that pasture's animal. Each barn keeps
+   facing the manor. Pasture squares keep their barn's id (building_bytes, Territory.pasture_owner); touching squares
+   of the same animals are ONE pasture (Territory.pasture_at / pastures), one fence around it (never against a barn).
+   Ibrahim 25 Dec: a rectangle touching a pasture of the PICKED animal extends it with no minimum size (another barn
+   only if it is 6x6+); touching a pasture of another animal it is a NEW pasture (min 6x6, own barn, fence between). Each barn keeps
    its own animals (Economy.ANIMALS: capacity, grazing squares each, output per herder); herders = new job (enum
    value 8, saved by number; 2 per barn). Sheep -> wool, cattle -> food + leather, pigs -> food (new goods wool,
    leather). PastureView draws the post-and-rail fence, a gate on the side nearest the manor, and grazing animals.
@@ -237,9 +239,14 @@ Ibrahim: walking as the lord is one of the LAST things. Before that:
   nearest armoury (WalkGrid stores "arms"). NO RETINUE SOLDIER WITHOUT HIS KIT: Economy.kits_for() caps spearmen/
   archers/men-at-arms by arms in store (best first); the rest "wait for their kit" (warning, Army page). Levy unchanged.
   Arrows later (with raids).
+- SOLDIERS NEED BARRACKS AND TRAINING (Ibrahim 25 Dec): soldier places come only from barracks (Economy.MANOR_SOLDIERS
+  0; the start has no soldiers); no recruits of a type without its ground (training yard; archers: archery range).
+  New retinue soldiers are RECRUITS (Estate.recruits, days trained each) for Military.RECRUIT_DAYS (10) on their ground
+  (sharing its room) before they serve (Estate.serving: counts, guards, strength). Army page shows recruits / why short.
 - CARTS (Ibrahim 25 Dec): Cart shed (Town, 5x3, 3 carter places) -> job carter (kind "carry"): carters only carry,
   load 300 (Haulage.CART_LOAD) vs 100, x1.5 pace, push a handcart (VillagerView._draw_cart), go to the fullest pile
-  (one cart per pile), wait in the shed when nothing waits.
+  (one cart per pile, piles of 15+). When no pile a cart can reach waits, carters leave the cart and carry BY HAND
+  (VillagerView._carting false: load 100, off-road pace) instead of waiting in the shed (Ibrahim 25 Dec).
 NEXT BIG STEP after the 2D city building is set up (Ibrahim 24 Dec, "just notice down"; docs/DESIGN_ROADMAP.txt
 "CHANGES SINCE 1.0"): the lord has LOST HIS HOME and starts with a few trusted followers on a HUGE generated world
 map (like Songs of Syx): locations, connections, trade routes, neighbour cities and towns. He picks a territory
