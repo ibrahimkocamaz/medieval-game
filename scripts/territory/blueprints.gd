@@ -182,6 +182,89 @@ const CATALOG := {
 	"garden": {"name": "Vegetable garden", "kind": Territory.Plan.ZONE, "type": 35, "min": Vector2i(3, 3), "work": {"job": "gardener"}, "per": 6, "rows": ["#"]},
 }
 
+## What each piece is for, in one sentence, for the building list (Ibrahim 25 Dec: "the buildings
+## should show what they are for at the build menu, also how much they cost").
+const ABOUT := {
+	"postern": "A narrow door through a wall, one square wide.",
+	"gate": "A gate through a wall, two squares wide.",
+	"large_gate": "A wide gate for carts, three squares.",
+	"gatehouse": "A strong gate with towers on both sides.",
+	"turret": "A small round tower on the wall.",
+	"round_tower": "A round tower: covers the wall on both sides.",
+	"great_tower": "A big round tower, the strongest point of a wall.",
+	"square_tower": "A square tower on the wall.",
+	"half_tower": "A tower that juts out of the wall, flat side inside.",
+	"camp": "Where your people first live: tents and the supply cart. It packs up by itself later.",
+	"manor_hall": "The heart of your manor: the lord's household lives and eats here. Build rooms onto it.",
+	"manor_chamber": "Private rooms for the lord's family: more homes and happier people.",
+	"manor_storeroom": "Cellars and shelves for the manor: much more food and goods storage.",
+	"manor_kitchen": "Cooks for the household: food in store spoils more slowly.",
+	"manor_guardroom": "Bunks and an arms rack: places for full-time soldiers and arms storage.",
+	"manor_chapel": "A small chapel in the manor: faith for a few people, no priest needed.",
+	"manor_solar": "The lord's private room where the accounts are kept: more tax income.",
+	"cottage": "A small home for one or two families.",
+	"house": "A family home.",
+	"longhouse": "A long home for several families, with a byre at one end.",
+	"townhouse": "A tall stone and timber home with a shop at the front.",
+	"hall": "A great hall: homes, more tax and happier people.",
+	"granary": "Stores food: grain, flour, meat, bread and more.",
+	"windmill": "Millers grind grain into flour.",
+	"watermill": "Millers grind grain into flour, faster; must stand by water.",
+	"bakery": "Bakers make bread from flour.",
+	"brewery": "Brewers make ale from grain.",
+	"forager_hut": "Foragers gather berries and roots in the forest.",
+	"fisher_hut": "Fishers catch fish; must stand by water.",
+	"hunter": "Hunters bring meat and hides from the forest.",
+	"woodcutter": "Woodcutters fell trees for timber.",
+	"forester": "Foresters plant young trees so the forest grows back.",
+	"quarry": "Quarrymen cut stone; best near rock.",
+	"mine": "Miners dig iron ore; must stand by an iron vein.",
+	"clay_pit": "Clay diggers dig clay by the river banks.",
+	"storehouse": "Stores goods: timber, stone, tools, iron and more.",
+	"sawpit": "Sawyers saw timber into planks.",
+	"charcoal": "Charcoal burners turn timber into charcoal (needed to smelt iron).",
+	"bloomery": "Smelters turn iron ore and charcoal into iron.",
+	"brick_kiln": "Brickmakers fire clay into bricks.",
+	"workshop": "Smiths make tools from iron and timber; tools make everyone work faster.",
+	"tannery": "Tanners turn hides into leather.",
+	"weaver": "Weavers make cloth from wool.",
+	"tailor": "Tailors make clothes from cloth.",
+	"weaponsmith": "Makes spears from iron and timber (when ordered, Orders page).",
+	"bowyer": "Makes bows from timber (when ordered).",
+	"carpenter": "Makes shields from planks and leather (when ordered).",
+	"armourer": "Makes mail from iron (when ordered).",
+	"armoury": "Stores arms: spears, shields, bows and mail.",
+	"barracks": "Places for full-time soldiers.",
+	"well": "Clean water for the people around it.",
+	"chapel": "Faith for your people; needs a priest.",
+	"church": "Faith for many people; needs priests.",
+	"cart_shed": "Carters with handcarts carry big loads along the roads.",
+	"tavern": "Ale for your people; needs innkeepers.",
+	"sheepfold": "Sheep give wool, meat and hides; comes with its pasture.",
+	"cowshed": "Cattle give meat, hides and milk; comes with its pasture.",
+	"pigsty": "Pigs breed fast and give meat; comes with its pasture.",
+	"training_yard": "Where new spearmen and men-at-arms train before they serve.",
+	"archery_range": "Where new archers train before they serve.",
+	"market_square": "Merchants come here each season to buy and sell.",
+	"stockyard": "Open-air storage for goods.",
+	"garden": "Gardeners grow vegetables.",
+}
+
+
+## What a piece costs to build at rotation 0: {"days": worker-days, material: amount}.
+## Zones and pastures: per square (they are dragged out); the camp is pitched for free.
+static func build_cost(key: String) -> Dictionary:
+	var piece: Dictionary = CATALOG[key]
+	if piece.get("camp", false):
+		return {}
+	var squares: int = 1 if piece.kind == Territory.Plan.ZONE else cells(key, 0).size()
+	var per: Dictionary = piece.get("cost", Construction.COST.get(piece.kind, {}))
+	var out := {}
+	for m in per:
+		out[m] = per[m] * squares
+	return out
+
+
 ## The pieces offered for each tool, in this order.
 const ORDER := {
 	Territory.Plan.GATE: ["postern", "gate", "large_gate", "gatehouse"],

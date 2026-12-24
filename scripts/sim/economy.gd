@@ -1214,7 +1214,7 @@ func warnings() -> PackedStringArray:
 	if not off_road.is_empty():
 		out.append("%d home%s without a road: the people there are unhappy. Draw a road to %s, joined to the other roads." % [off_road.size(),
 				"" if off_road.size() == 1 else "s", "it" if off_road.size() == 1 else "them"])
-	if estate.population() > homes + 0.5:
+	if estate.population() > homes + 0.5 and territory.manor_id() != 0:  # not while time waits for the camp
 		out.append("Not enough homes: people are leaving. Build houses.")
 	if estate.silver <= 0.0 and military.wages(self) > 0.0:
 		out.append("No silver to pay the soldiers: they will leave. Raise taxes or sell goods.")

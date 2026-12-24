@@ -28,6 +28,8 @@ var brush_label: Label
 var toast_label: Label
 var piece_panel: PanelContainer  # choose which gate / tower / building to place
 var piece_col: VBoxContainer
+var piece_info: Label
+var _piece_hover := ""
 var piece_row: HFlowContainer
 var category_row: HBoxContainer
 var _piece_tool := -1
@@ -206,11 +208,16 @@ func setup(m) -> void:
 	category_row = HBoxContainer.new()
 	category_row.add_theme_constant_override("separation", 4)
 	piece_col.add_child(category_row)
+	piece_info = Label.new()  # what the pointed-at / chosen piece is for, and what it costs
+	piece_info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	piece_info.custom_minimum_size = Vector2(900, 0)
+	piece_info.add_theme_font_size_override("font_size", 14)
 	piece_row = HFlowContainer.new()
 	piece_row.custom_minimum_size = Vector2(900, 0)
 	piece_row.add_theme_constant_override("h_separation", 6)
 	piece_row.add_theme_constant_override("v_separation", 6)
 	piece_col.add_child(piece_row)
+	piece_col.add_child(piece_info)
 	piece_panel.add_child(piece_col)
 	piece_panel.visible = false
 	root.add_child(piece_panel)
@@ -557,12 +564,59 @@ func _refresh_pieces() -> void:
 			b.button_group = group
 			b.set_meta("key", key)
 			b.tooltip_text = _piece_tooltip(key)
+			b.mouse_entered.connect(_hover_piece.bind(key))
+			b.mouse_exited.connect(_hover_piece.bind(""))
 			piece_row.add_child(b)
 	for b in piece_row.get_children():
 		if b.has_meta("key"):
 			b.set_pressed_no_signal(b.get_meta("key") == bm.current_blueprint())
+	_show_piece_info()
 	piece_panel.reset_size()
 	piece_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 112)
+
+
+func _hover_piece(key: String) -> void:
+	_piece_hover = key
+	_show_piece_info()
+
+
+## The info line under the building list: the piece pointed at (else the one chosen): what it is
+## for, what it does, its size and what it costs.
+func _show_piece_info() -> void:
+	var key: String = _piece_hover if _piece_hover != "" else main.build_mode.current_blueprint()
+	if not Blueprints.CATALOG.has(key):
+		piece_info.text = ""
+		return
+	var piece: Dictionary = Blueprints.CATALOG[key]
+	var lines := PackedStringArray()
+	var s := Blueprints.size(key, 0)
+	var head: String = "%s (%dx%d squares, %dx%d m)" % [piece.name, s.x, s.y, s.x * 2, s.y * 2] if piece.kind != Territory.Plan.ZONE else piece.name
+	lines.append(head + ": " + Blueprints.ABOUT.get(key, ""))
+	var does := _piece_tooltip(key).replace("\n", "  |  ")
+	if does != "":
+		lines.append(does)
+	var cost := Blueprints.build_cost(key)
+	var parts := PackedStringArray()
+	for m in cost:
+		if m != "days" and cost[m] > 0.0:
+			parts.append(("%d %s" if cost[m] >= 10.0 or is_equal_approx(cost[m], roundf(cost[m])) else "%.1f %s") % [cost[m], m])
+	var per := " per square" if piece.kind == Territory.Plan.ZONE else ""
+	if cost.is_empty():
+		lines.append("Cost: free, put up at once")
+	else:
+		var text: String = "Cost%s: %s%s worker-days" % [per, ", ".join(parts) + ", " if not parts.is_empty() else "", "%.1f" % cost.days if cost.get("days", 0.0) < 10.0 else str(roundi(cost.days))]
+		if piece.has("animal"):
+			text += " (plus the pasture's fence: %s per square)" % ", ".join(PackedStringArray(Construction.COST[Territory.Plan.PASTURE].keys().filter(func(m): return m != "days").map(func(m): return "%s %s" % [Construction.COST[Territory.Plan.PASTURE][m], m])))
+		var have := PackedStringArray()
+		for m in cost:
+			if m != "days" and main.estate.stock.get(m, 0.0) < cost[m]:
+				have.append("%s (have %d)" % [m, int(main.estate.stock.get(m, 0.0))])
+		if not have.is_empty():
+			text += "  -  short of " + ", ".join(have)
+		if main.construction.instant:
+			text += "  -  free now: Build instantly (testing) is on"
+		lines.append(text)
+	piece_info.text = "\n".join(lines)
 
 
 ## What a piece does, for its button's tooltip.
@@ -586,6 +640,16 @@ func _piece_tooltip(key: String) -> String:
 		parts.append("%s for %d people" % [kind.capitalize(), piece.serves[kind]])
 	if piece.has("soldiers"):
 		parts.append("Places for %d soldiers" % piece.soldiers)
+	if piece.has("mood"):
+		parts.append("People +%d%% happier" % roundi(piece.mood))
+	if piece.has("keeps_food"):
+		parts.append("Food spoils %d%% slower" % roundi((1.0 - piece.keeps_food) * 100.0))
+	if piece.has("tax_bonus"):
+		parts.append("Tax +%d%%" % roundi(piece.tax_bonus * 100.0))
+	match piece.get("manor", ""):
+		"hall": parts.append("Place once; rooms are built onto it")
+		"room": parts.append("Must be built onto the manor")
+		"camp": parts.append("Place once, first of all")
 	var need := Blueprints.site_need(key)
 	if need != "":
 		parts.append("Needs %s nearby" % need)
