@@ -146,8 +146,8 @@ const CATALOG := {
 	"hall": {"name": "Great hall", "kind": Territory.Plan.BUILDING, "type": 4, "homes": 8, "hall": true,
 			"rows": ["###########", "###########", "###########", "###########", "###########", "###########", "###########"]},
 	# The start (Ibrahim 25 Dec: the lord lost his home; a handful of people, a cart of supplies):
-	# the camp they arrive with (tents and the cart; not in the picker) until the manor stands.
-	"camp": {"name": "Camp", "kind": Territory.Plan.BUILDING, "type": 37, "homes": 10, "camp": true,
+	# the camp they arrive with (tents and the cart), placed where the lord likes; set up at once.
+	"camp": {"name": "Camp", "kind": Territory.Plan.BUILDING, "type": 37, "homes": 10, "camp": true, "manor": "camp",
 			"storage": {"food": 1500, "goods": 400, "arms": 20}, "serves": {"water": 12}, "rows": ["#####", "#####", "#####", "#####"]},
 	# The MODULAR MANOR: the hall comes first (only one); rooms must be built onto the manor
 	# (sharing a side with the hall or another room). "manor": "hall" / "room".
@@ -187,7 +187,7 @@ const ORDER := {
 	Territory.Plan.GATE: ["postern", "gate", "large_gate", "gatehouse"],
 	Territory.Plan.TOWER: ["turret", "round_tower", "great_tower", "square_tower", "half_tower"],
 	Territory.Plan.BUILDING: [
-		"manor_hall", "manor_chamber", "manor_storeroom", "manor_kitchen", "manor_guardroom", "manor_chapel", "manor_solar",
+		"camp", "manor_hall", "manor_chamber", "manor_storeroom", "manor_kitchen", "manor_guardroom", "manor_chapel", "manor_solar",
 		"cottage", "house", "longhouse", "townhouse", "well", "granary", "storehouse",
 		"windmill", "watermill", "bakery", "brewery", "tavern",
 		"forager_hut", "fisher_hut", "hunter", "woodcutter", "forester", "quarry", "mine", "clay_pit",
@@ -199,7 +199,7 @@ const ORDER := {
 
 ## The building picker shows buildings by group (each building in one group).
 const CATEGORIES := {
-	"Manor": ["manor_hall", "manor_chamber", "manor_storeroom", "manor_kitchen", "manor_guardroom", "manor_chapel", "manor_solar"],
+	"Manor": ["camp", "manor_hall", "manor_chamber", "manor_storeroom", "manor_kitchen", "manor_guardroom", "manor_chapel", "manor_solar"],
 	"Homes": ["cottage", "house", "longhouse", "townhouse", "hall"],
 	"Food": ["granary", "windmill", "watermill", "bakery", "brewery", "forager_hut", "fisher_hut", "hunter"],
 	"Land": ["woodcutter", "forester", "quarry", "mine", "clay_pit"],

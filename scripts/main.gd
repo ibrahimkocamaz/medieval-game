@@ -157,6 +157,10 @@ func _update_texture(key: String, data: PackedByteArray) -> void:
 func _process(delta: float) -> void:
 	# Time passes and the workers build.
 	var dt_days := delta * estate.speed() / Estate.SECONDS_PER_DAY
+	if territory.manor_id() == 0:
+		dt_days = 0.0  # time waits until the lord chooses where to make camp
+	elif Engine.get_process_frames() % 60 == 0 and economy.pack_camp():
+		ui.toast("The camp is packed up: everyone has a home and the stores hold everything")
 	if construction.instant:
 		construction.complete_all()
 	# Walls rising and roads finishing change where people can walk.

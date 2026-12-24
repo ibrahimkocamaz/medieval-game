@@ -101,11 +101,13 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - BIG STEP (Ibrahim 24 Dec "do all, just not the raids"; see docs/GAME_REVIEW.md, all numbers PROPOSED):
   - NEW START (Ibrahim 25 Dec, replaces the walled-town start completely; "the lord lost his home"): 10 people
     (Estate.START_PEOPLE 2 children, 7 adults, 1 elder), no jobs, a cart of supplies (START_STOCK ~880 food, timber,
-    stone, tools, 2 spears/shields, 100 silver) on EMPTY land: TerritoryGenerator.add_camp places the CAMP piece
-    (tents + cart + fire, WorldView._draw_camp; homes 10, storage food 1500 / goods 400 / arms 20, water 12; not in the
-    picker) at manor_rect, clears the forest around it and runs the old road from the camp door south off the map.
-    Warning until a manor hall exists. Untouched with a hall + 80-square field + 4 farmers it reaches 19 people in
-    year 1. Save version 7 (older saves copied to user://territory_old_v<N>.json). The old add_village is kept unused.
+    stone, tools, 2 spears/shields, 100 silver) on EMPTY land, NO ROAD (Ibrahim 25 Dec: "remove the road and let me
+    set up the camp where i want"). The lord places the CAMP (Building > Manor > Camp, first in the picker; once, before
+    the hall; pitched at once, no order; WorldView._draw_camp tents + cart + fire; homes 10, storage food 1500 / goods
+    400 / arms 20, water 12). TIME WAITS (main: dt 0) until the camp exists. Then the manor hall. The camp PACKS UP BY
+    ITSELF (Economy.camp_can_go / pack_camp, checked by main once a second, toast) once a manor hall exists, the other
+    homes house everyone and the other stores hold every good in stock. Warnings guide each step. A hall + 80-square
+    field + 4 farmers reaches 19 people in year 1. Save version 7 (older saves copied to user://territory_old_v<N>.json).
   - MODULAR MANOR (Ibrahim 25 Dec: "manor needs to be modular", ready-made rooms): Building tool group "Manor".
     "manor_hall" ("manor": "hall", 6x4, homes 10, storage 1000/300/20, water 20) is placed first and only once; rooms
     ("manor": "room") must share a side with the hall or another room (Territory.place_problem with key; reasons

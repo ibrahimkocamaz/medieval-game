@@ -152,18 +152,13 @@ static func add_deposits(t: Territory) -> void:
 
 
 ## The new start (Ibrahim 25 Dec): the lord lost his home and arrives with ten trusted people
-## and a cart of supplies on empty land. Their camp (tents and the cart: homes and stores) stands
-## on a cleared patch of the valley, where the old road from the south ends. The first thing to
-## build is the manor hall (BuildMode), then rooms onto it, fields, houses.
+## and a cart of supplies on empty land. The lord first places their camp (tents and the cart: homes
+## and stores) wherever he likes; time waits until then. Then the manor hall, rooms, fields, houses;
+## the camp packs up by itself once there are enough homes and stores (Economy.camp_can_go).
 static func add_camp(t: Territory) -> void:
-	var o := t.manor_rect.position
+	# Ibrahim 25 Dec: no road and no camp at the start: the lord chooses where to camp (BuildMode,
+	# Building > Manor > Camp); the valley around manor_rect is only cleared land where they arrive.
 	_clear(t, t.manor_rect.grow(12))
-	_place(t, "camp", 0, o)
-	var door := Vector2i(o.x + 2, o.y + 4)  # in front of the camp's door (the middle of its south side)
-	var road: Array[Vector2i] = []
-	for y in range(door.y, t.size):
-		road.append(Vector2i(door.x, y))
-	_build(t, road, Territory.Plan.ROAD)
 
 
 ## The old walled-town start (replaced 25 Dec, kept for reference): the lordship the lord takes over (Ibrahim: an ongoing lordship, the bare minimum, but a

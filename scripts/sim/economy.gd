@@ -78,6 +78,9 @@ var has_hall := false
 var room_mood := 0.0  # satisfaction from manor rooms ("mood")
 var keeps_food := 1.0  # spoiling multiplier (a kitchen keeps food longer)
 var tax_bonus := 0.0  # extra share of tax (a solar)
+var camp_id := 0  # the start camp while it stands (built)
+var camp_homes := 0
+var camp_storage := {}
 var market_ok := false  # a market square merchants can reach from the road off the map
 var needs := {}  # need -> 0..1
 var mood := 60.0  # what satisfaction is moving towards
@@ -177,6 +180,9 @@ func recount() -> void:
 	room_mood = 0.0
 	keeps_food = 1.0
 	tax_bonus = 0.0
+	camp_id = 0
+	camp_homes = 0
+	camp_storage = {}
 	workplaces.clear()
 	field_cells.clear()
 	garden_cells.clear()
@@ -225,6 +231,10 @@ func recount() -> void:
 		soldier_slots += piece.get("soldiers", 0)
 		has_hall = has_hall or piece.get("hall", false)
 		room_mood += piece.get("mood", 0.0)
+		if piece.get("camp", false):
+			camp_id = id
+			camp_homes = piece.get("homes", 0)
+			camp_storage = piece.get("storage", {}) if reachable else {}
 		keeps_food = minf(keeps_food, piece.get("keeps_food", 1.0))
 		tax_bonus += piece.get("tax_bonus", 0.0)
 		if piece.kind == Territory.Plan.ZONE:
@@ -397,6 +407,37 @@ func assign(builder_demand: int) -> void:
 			if territory.pieces.get(w.id, {}).has("staff"):
 				territory.pieces[w.id].staff = w.workers
 	effective["farmer"] = workers["farmer"] * fertility * field_haul
+
+
+## The camp packs up by itself (Ibrahim 25 Dec) once the other buildings house everyone and
+## the other stores hold everything in stock.
+func camp_can_go() -> bool:
+	if camp_id == 0 or not territory.has_preset("manor_hall"):
+		return false
+	if homes - camp_homes < estate.people():
+		return false
+	for kind in storage:
+		var held := 0.0
+		for good in Catalog.GOODS:
+			if Catalog.GOODS[good].store == kind:
+				held = maxf(held, estate.stock[good])  # each good has its own room ("of each")
+		if held > storage[kind] - camp_storage.get(kind, 0.0):
+			return false
+	return true
+
+
+## Takes the camp down when it can go; true if it did.
+func pack_camp() -> bool:
+	recount_if_needed()
+	if not camp_can_go():
+		return false
+	var cells: Array[Vector2i] = []
+	for c in territory.piece_cells(camp_id):
+		cells.append(c)
+		territory.set_progress(territory.cell_index(c), 0.0)
+	territory.paint(cells, Territory.Plan.NONE)
+	recount()
+	return true
 
 
 ## The number of workers the lord set on this workplace's panel (`otherwise` if none was set).
@@ -1108,8 +1149,12 @@ func warnings() -> PackedStringArray:
 		if Catalog.GOODS[good].get("eat", false):
 			food_rate += rates[good]
 			food += s[good]
-	if not territory.has_preset("manor_hall"):
-		out.append("Your people are camping: place the MANOR HALL first (planning table, Tab > Building > Manor).")
+	if territory.manor_id() == 0:
+		out.append("Choose where to make camp: planning table (Tab) > Building > Manor > Camp. Time waits until then.")
+	elif not territory.has_preset("manor_hall"):
+		out.append("Your people are camping: place the MANOR HALL next (planning table, Tab > Building > Manor).")
+	elif camp_id != 0:
+		out.append("Still in camp: it packs up once other homes house everyone (%d of %d) and the stores hold everything." % [homes - camp_homes, estate.people()])
 	for job in short_of:
 		if made_share.get(job, 1.0) < 0.05 and workers.get(job, 0) > 0:
 			var how := short_text(job).get_slice(" - ", 1) if short_text(job).contains(" - ") else "buy some from merchants"

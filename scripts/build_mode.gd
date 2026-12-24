@@ -64,7 +64,7 @@ var rotation := 0  # quarter turns for placed pieces
 var blueprint := {  # chosen piece per placing tool
 	Territory.Plan.GATE: "gate",
 	Territory.Plan.TOWER: "round_tower",
-	Territory.Plan.BUILDING: "manor_hall",  # the first thing to place at the start
+	Territory.Plan.BUILDING: "camp",  # the first thing to place at the start (then the manor hall)
 	Territory.Plan.PASTURE: "sheepfold",  # the barn (and so the animals) a new pasture comes with
 	Territory.Plan.ZONE: "training_yard",
 }
@@ -101,6 +101,8 @@ func setup(t: Territory, camera_rig, overlay_material: ShaderMaterial) -> void:
 	_hover_image = Image.create_from_data(t.size, t.size, false, Image.FORMAT_R8, _hover_bytes)
 	_hover_texture = ImageTexture.create_from_image(_hover_image)
 	overlay.set_shader_parameter("hover_tex", _hover_texture)
+	if t.manor_id() != 0:
+		blueprint[Territory.Plan.BUILDING] = "manor_hall"  # camp already made (a loaded game)
 
 
 func set_tool(t: int) -> void:
@@ -289,7 +291,18 @@ func _place() -> void:
 		message.emit(Territory.blocked_text(problem, plan) if Territory.blocked_text(problem, plan) != "" else "Can't build there")
 		return
 	var id := territory.create_piece(key, rotation)
-	var changes := territory.paint(cells, plan, territory.create_project(plan), id)
+	var changes: Dictionary
+	if Blueprints.CATALOG[key].get("camp", false):
+		# The camp is pitched at once (tents and the cart), not built by workers.
+		changes = territory.paint(cells, plan, 0, id)
+		for c in cells:
+			territory.set_progress(territory.cell_index(c), 1.0)
+		territory.plans_changed.emit()
+		blueprint[Territory.Plan.BUILDING] = "manor_hall"  # the next thing to place
+		blueprint_changed.emit()
+		message.emit("Camp made. Next: place the manor hall nearby")
+	else:
+		changes = territory.paint(cells, plan, territory.create_project(plan), id)
 	_undo_stack.append(changes)
 	if _undo_stack.size() > MAX_UNDO:
 		_undo_stack.pop_front()

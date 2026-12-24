@@ -249,6 +249,8 @@ static func blocked_text(reason: String, plan: int) -> String:
 		"occupied": return "Something else is planned there: erase it first"
 		"village": return "The manor is in the way"
 		"manor_twice": return "You already have a manor hall: add rooms to it"
+		"camp_twice": return "Your people have already made camp"
+		"camp_first": return "First choose where to make camp (Camp, in the Manor group)"
 		"manor_first": return "Place the manor hall first (Manor group)"
 		"manor_touch": return "Rooms must be built onto the manor (sharing a side with the hall or another room)"
 		"road": return "Buildings must touch a road: draw a road to it first"
@@ -712,6 +714,10 @@ func can_place(cells: Array[Vector2i], plan: int, needs_road := true) -> bool:
 func place_problem(cells: Array[Vector2i], plan: int, needs_road := true, key := "") -> String:
 	# The modular manor: one hall, placed first; rooms built onto it.
 	var manor: String = Blueprints.CATALOG.get(key, {}).get("manor", "")
+	if manor == "camp" and (has_preset("camp") or has_preset("manor_hall")):
+		return "camp_twice"
+	if manor in ["hall", "room"] and manor_id() == 0:
+		return "camp_first"
 	if manor == "hall" and has_preset("manor_hall"):
 		return "manor_twice"
 	if manor == "room":
@@ -721,7 +727,7 @@ func place_problem(cells: Array[Vector2i], plan: int, needs_road := true, key :=
 		for c in cells:
 			for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 				var other := building_at(c + d)
-				if other != 0 and not cells.has(c + d) and Blueprints.CATALOG.get(preset_of(other), {}).has("manor"):
+				if other != 0 and not cells.has(c + d) and Blueprints.CATALOG.get(preset_of(other), {}).get("manor", "") in ["hall", "room"]:
 					touching = true
 		if not touching:
 			return "manor_touch"
