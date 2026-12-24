@@ -184,16 +184,37 @@ func path(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	return astar.get_id_path(from, to, true)
 
 
-## The delivery square of the store of this kind nearest (as the crow flies) to c.
+## The delivery square of the store of this kind nearest to c BY WALKING (around walls,
+## through gates; Ibrahim 25 Dec: people took meat to the manor behind the wall because it
+## looked closer). Follows the walking-distance field downhill to the store it came from.
 func nearest_store(kind: String, c: Vector2i) -> Vector2i:
-	var best := territory.manor_door()
-	var best_d := INF
+	var d: PackedInt32Array = distance.get(kind, PackedInt32Array())
+	var t := territory
+	if not d.is_empty() and t.in_bounds(c) and d[t.cell_index(c)] < FAR:
+		var at := c
+		var n := t.size
+		for step in n * n:
+			var here := d[t.cell_index(at)]
+			if here == 0:
+				return at
+			var best := at
+			var best_d := here
+			for dir in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var m: Vector2i = at + dir
+				if t.in_bounds(m) and d[t.cell_index(m)] < best_d:
+					best_d = d[t.cell_index(m)]
+					best = m
+			if best == at:
+				break
+			at = best
+	var best_s := t.manor_door()  # no way there: the nearest as the crow flies
+	var best_c := INF
 	for s in stores.get(kind, []):
-		var d := Vector2(s).distance_squared_to(Vector2(c))
-		if d < best_d:
-			best_d = d
-			best = s
-	return best
+		var dc := Vector2(s).distance_squared_to(Vector2(c))
+		if dc < best_c:
+			best_c = dc
+			best_s = s
+	return best_s
 
 
 ## A cart's path along roads between two road squares (empty if there is none).

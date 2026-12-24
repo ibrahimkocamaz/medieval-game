@@ -119,7 +119,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     drill on yards or guard gates/towers; unassigned villagers carry goods.
   - ECONOMY (economy.gd): workers fill the best workplaces first; output x site. CARRYING IS REAL (Ibrahim 25 Dec,
     scripts/sim/haulage.gd, economy.haulage, saved as "piles"): what is made waits on the workplace's PILE (fields:
-    one pile out on the fields) until a figure carries a load (up to 100) to the nearest store of its kind; only then
+    one pile out on the fields) until a figure carries a load (up to 100) to the store of its kind nearest BY WALKING
+    (WalkGrid.nearest_store follows the walking-distance field; carts measure along the roads); only then
     is it in stock (Stores rates = used + delivered). Workers carry their own after 2 work rounds; villagers without
     work fetch from the fullest piles. A full pile (20 days of output) stops that work ("Goods are piling up" warning,
     card "Waiting to be carried"). Piles without figures (no view, figure cap) go to the stores by themselves.

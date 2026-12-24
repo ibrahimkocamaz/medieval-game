@@ -300,7 +300,7 @@ func _carter(p: Dictionary) -> void:
 			busy[q.fetch] = busy.get(q.fetch, 0) + (3 if _carting(q) else 1)
 	var by_cart := busy.duplicate()
 	for source in economy.haulage.piles:
-		if _cart_stop(source).x < 0 or _cart_store(economy.haulage.main_kind(source), p.cell).is_empty():
+		if _cart_stop(source).x < 0 or _cart_store(economy.haulage.main_kind(source), _cart_stop(source)).is_empty():
 			by_cart[source] = 1000  # no road there, or no store with a road for it
 	var pick := economy.haulage.fullest(by_cart)
 	if not pick.is_empty():
@@ -360,25 +360,36 @@ func _cart_stop(source: int) -> Vector2i:
 	return _stops[source]
 
 
-## The nearest store of this kind a cart can reach: {"stop", "name"} ({} if none has a road).
+## The store of this kind a cart reaches soonest along the roads: {"stop", "name"} ({} if none
+## has a road). Measured along the road, not as the crow flies (walls are in the way).
 func _cart_store(kind: String, from: Vector2i) -> Dictionary:
 	if kind == "":
 		return {}
-	var best := {}
-	var best_d := INF
+	var on := walk.road_next_to(from)
+	var options := []
 	var manor := walk.road_next_to(territory.manor_door())
 	if manor.x >= 0:
-		best = {"stop": manor, "name": "the manor"}
-		best_d = Vector2(manor).distance_squared_to(Vector2(from))
+		options.append({"stop": manor, "name": "the manor"})
 	for id in walk.entrances:
 		if walk.entrances[id].is_empty() or not territory.is_piece_built(id):
 			continue
 		if not Blueprints.CATALOG.get(territory.preset_of(id), {}).get("storage", {}).has(kind):
 			continue
 		var stop := _cart_stop(id)
-		if stop.x >= 0 and Vector2(stop).distance_squared_to(Vector2(from)) < best_d:
-			best_d = Vector2(stop).distance_squared_to(Vector2(from))
-			best = {"stop": stop, "name": territory.piece_name(id)}
+		if stop.x >= 0:
+			options.append({"stop": stop, "name": territory.piece_name(id)})
+	var best := {}
+	var best_d := INF
+	for o in options:
+		var d: float = Vector2(o.stop).distance_to(Vector2(from))
+		if on.x >= 0:
+			var road := walk.road_path(on, o.stop)
+			if road.is_empty():
+				continue  # not on the same roads
+			d = road.size()
+		if d < best_d:
+			best_d = d
+			best = o
 	return best
 
 
