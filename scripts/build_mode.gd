@@ -64,7 +64,7 @@ var rotation := 0  # quarter turns for placed pieces
 var blueprint := {  # chosen piece per placing tool
 	Territory.Plan.GATE: "gate",
 	Territory.Plan.TOWER: "round_tower",
-	Territory.Plan.BUILDING: "house",
+	Territory.Plan.BUILDING: "manor_hall",  # the first thing to place at the start
 	Territory.Plan.PASTURE: "sheepfold",  # the barn (and so the animals) a new pasture comes with
 	Territory.Plan.ZONE: "training_yard",
 }
@@ -284,7 +284,7 @@ func _place() -> void:
 	var key := current_blueprint()
 	var plan: int = TOOL_PLANS[tool]
 	var cells := _piece_cells(mouse_cell())
-	var problem := territory.place_problem(cells, plan)
+	var problem := territory.place_problem(cells, plan, true, key)
 	if problem != "":
 		message.emit(Territory.blocked_text(problem, plan) if Territory.blocked_text(problem, plan) != "" else "Can't build there")
 		return
@@ -583,7 +583,7 @@ func _touching(r: Rect2i) -> Array[Vector2i]:
 ## Where the barn goes: against the inside of the edge facing the manor (or the next
 ## best edge with room), its long side along the edge.
 func _barn_spot(r: Rect2i, key: String) -> Array[Vector2i]:
-	var to_manor := Vector2(territory.manor_rect.get_center() - r.get_center())
+	var to_manor := Vector2(territory.manor_centre() - r.get_center())
 	var sides := [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 	sides.sort_custom(func(a, b): return Vector2(a).dot(to_manor) > Vector2(b).dot(to_manor))
 	for side in sides:
@@ -815,7 +815,7 @@ func _process(_delta: float) -> void:
 	if placing() and not _stroke_active:
 		var key := current_blueprint()
 		var cells := _piece_cells(mouse_cell())
-		var problem := territory.place_problem(cells, TOOL_PLANS[tool])
+		var problem := territory.place_problem(cells, TOOL_PLANS[tool], true, key)
 		var ok := problem == ""
 		var color: Color = TOOL_COLORS[tool] if ok else BLOCKED_COLOR
 		if tool == Tool.TOWER:

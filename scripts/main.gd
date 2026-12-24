@@ -104,7 +104,7 @@ func _ready() -> void:
 	pasture_view.rig = rig
 	label_layer.world_view = world_view
 	label_layer.rig = rig
-	var start := territory.cell_center(territory.manor_rect.get_center())
+	var start := territory.cell_center(territory.manor_centre())
 	rig.setup(territory, start + Vector3(0, 0, 30))
 	rig.mode_changed.connect(_on_mode_changed)
 	build_mode.setup(territory, rig, map_view.material_2d)

@@ -99,13 +99,22 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
 - "Build instantly (testing)" switch, ON by default (Ibrahim: build everything instantly for now):
   orders finish at once, free of cost; undo still works. The timed system stays behind the switch.
 - BIG STEP (Ibrahim 24 Dec "do all, just not the raids"; see docs/GAME_REVIEW.md, all numbers PROPOSED):
-  - STARTING LORDSHIP (TerritoryGenerator.add_village; Ibrahim 24 Dec: "an ongoing lordship, bare minimum, but a small
-    settlement already, walled, with a small castle"): small castle = the manor as keep inside a curtain wall with
-    4 round towers and a gatehouse into the town; the walled town south of it (shares the castle's south wall),
-    round corner towers, gatehouse on the old road (south, off the map), west gate to the road to the field;
-    inside 4 cottages + 5 houses (64 homes), 2 wells, granary; outside the west gate one 16x10 field (8 farmers).
-    50 people (16 children, 29 adults, 5 elders; Ibrahim 25 Dec "start with 50 people"), Estate.START_*; start food
-    1430 to last the first spring. Untouched, it grows to 64 by year 2 and needs more fields/tools by year 3. Save version 6 (old versions copied to user://territory_old_v<N>.json).
+  - NEW START (Ibrahim 25 Dec, replaces the walled-town start completely; "the lord lost his home"): 10 people
+    (Estate.START_PEOPLE 2 children, 7 adults, 1 elder), no jobs, a cart of supplies (START_STOCK ~880 food, timber,
+    stone, tools, 2 spears/shields, 100 silver) on EMPTY land: TerritoryGenerator.add_camp places the CAMP piece
+    (tents + cart + fire, WorldView._draw_camp; homes 10, storage food 1500 / goods 400 / arms 20, water 12; not in the
+    picker) at manor_rect, clears the forest around it and runs the old road from the camp door south off the map.
+    Warning until a manor hall exists. Untouched with a hall + 80-square field + 4 farmers it reaches 19 people in
+    year 1. Save version 7 (older saves copied to user://territory_old_v<N>.json). The old add_village is kept unused.
+  - MODULAR MANOR (Ibrahim 25 Dec: "manor needs to be modular", ready-made rooms): Building tool group "Manor".
+    "manor_hall" ("manor": "hall", 6x4, homes 10, storage 1000/300/20, water 20) is placed first and only once; rooms
+    ("manor": "room") must share a side with the hall or another room (Territory.place_problem with key; reasons
+    manor_first / manor_twice / manor_touch): Lord's chamber (homes 4, +3 mood), Storeroom (food 1500, goods 400),
+    Kitchen (food spoils x0.6), Guard room (6 soldier places, arms 30), Manor chapel (faith 25, no priest), Solar
+    (+10% tax). Territory.manor_id() = the hall, else the camp (cached, reset on plans_changed); manor_door() /
+    manor_centre() follow it (homeless, fallback store, road network seed, guards, camera). Economy.BASE_STORAGE and
+    MANOR_WATER are 0: all storage and water come from pieces. No fixed keep any more (structures unused).
+    Later: manor rank (Hall -> Manor house -> Fortified manor -> Castle) from rooms; joined roofs.
   - GATES: the opening is the full width of the gate's squares (Ibrahim: a postern must be at least one square);
     the stone pillars stand just outside, in the wall ends.
     No fixed population: births, ageing (children 3 game years, adults 14, elders 4), deaths, families of 4 move in

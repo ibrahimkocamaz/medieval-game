@@ -1066,7 +1066,7 @@ func _update_arms_orders() -> void:
 		var short: int = mini(e.jobs[type], eco.soldier_slots) - kits.get(type, 0)
 		if short > 0:
 			waiting.append("%d %s" % [short, Catalog.JOBS[type].name.to_lower()])
-	orders_note.text = "Armouries hold %d of each kind (the manor %d, each armoury %d).%s" % [room, Economy.BASE_STORAGE.arms,
+	orders_note.text = "Arms stores hold %d of each kind (camp / manor hall 20, guard room 30, each armoury %d).%s" % [room,
 			Blueprints.CATALOG.armoury.storage.arms, ("\nWaiting for their kit: " + ", ".join(waiting)) if not waiting.is_empty() else ""]
 
 

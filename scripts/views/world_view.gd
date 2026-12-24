@@ -77,7 +77,6 @@ func _draw() -> void:
 	labels.clear()
 	var t := territory
 	var roofs := 1.0 - smoothstep(0.55, 0.95, _paper)
-	_draw_keep(roofs)
 	for id in t.piece_ids():
 		var cells: Array = t.piece_cells(id)
 		if cells.is_empty():
@@ -108,6 +107,9 @@ func _draw_building(id: int, cells: Array, piece: Dictionary, built: bool, roofs
 	var look := Blueprints.look(t.pieces[id].get("type", 0))
 	if look.get("extra", "") == "well":
 		_draw_well(cells, roofs)
+		return
+	if look.get("extra", "") == "camp" and built:
+		_draw_camp(cells, roofs)
 		return
 	var cs := Territory.CELL_SIZE
 	if not built:
@@ -195,15 +197,34 @@ func _draw_well(cells: Array, alpha: float) -> void:
 	draw_line(c + Vector2(-0.9, 0), c + Vector2(0.9, 0), Color(0.42, 0.28, 0.16, alpha), 0.18)
 
 
-## The lord's keep: a big stone hall with its round tower.
-func _draw_keep(alpha: float) -> void:
-	var r := territory.manor_rect
+## The camp the lord arrived with: canvas tents round a fire and the supply cart (10 x 8 m).
+func _draw_camp(cells: Array, alpha: float) -> void:
+	var r := _bounds(cells)
 	var cs := Territory.CELL_SIZE
-	var rect := Rect2(Vector2(r.position) * cs, Vector2(r.size) * cs)
-	draw_rect(rect.grow(0.3), Color(0, 0, 0, 0.0))
-	_draw_roof(rect, Color(0.5, 0.28, 0.22), maxf(alpha, 0.0), 6.0)
-	var at := Vector2(r.end.x - 1.0, r.position.y + 1.0) * cs
-	_tower_shape(at, 2.6, "round", Vector2i.ZERO, alpha, true)
+	var o := Vector2(r.position) * cs
+	var canvas := Color(0.86, 0.8, 0.64)
+	for t in [Rect2(0.4, 0.4, 2.6, 2.0), Rect2(3.6, 0.3, 2.8, 2.2), Rect2(0.5, 3.4, 2.4, 2.0), Rect2(7.0, 0.5, 2.5, 2.0)]:
+		var tent: Rect2 = t
+		tent.position += o
+		draw_rect(Rect2(tent.position + Vector2(0.35, 0.35), tent.size), Color(0, 0, 0, 0.22 * alpha))
+		_draw_roof(tent, canvas, alpha, 1.8)
+	# The fire.
+	var fire := o + Vector2(5.0, 4.6)
+	draw_circle(fire, 0.75, Color(0.35, 0.32, 0.3, alpha))
+	draw_circle(fire, 0.45, Color(0.95, 0.55, 0.15, alpha))
+	draw_circle(fire, 0.22, Color(1.0, 0.85, 0.35, alpha))
+	# The supply cart with its load, shafts to the south-east.
+	var cart := Rect2(o + Vector2(6.6, 3.6), Vector2(2.6, 1.5))
+	draw_rect(Rect2(cart.position + Vector2(0.3, 0.3), cart.size), Color(0, 0, 0, 0.25 * alpha))
+	draw_rect(cart, Color(0.5, 0.34, 0.18, alpha))
+	draw_rect(cart.grow(-0.25), Color(0.78, 0.68, 0.45, alpha))
+	for w in [Vector2(0.6, -0.12), Vector2(1.9, -0.12), Vector2(0.6, 1.62), Vector2(1.9, 1.62)]:
+		draw_rect(Rect2(cart.position + w - Vector2(0.35, 0.1), Vector2(0.7, 0.2)), Color(0.25, 0.17, 0.1, alpha))
+	draw_line(cart.position + Vector2(cart.size.x, 0.4), cart.position + Vector2(cart.size.x + 0.9, 0.4), Color(0.4, 0.27, 0.14, alpha), 0.12)
+	draw_line(cart.position + Vector2(cart.size.x, 1.1), cart.position + Vector2(cart.size.x + 0.9, 1.1), Color(0.4, 0.27, 0.14, alpha), 0.12)
+	# Sacks and barrels by the cart.
+	for b in [Vector2(6.9, 6.0), Vector2(7.6, 6.2), Vector2(8.4, 6.0)]:
+		draw_circle(o + b, 0.38, Color(0.62, 0.5, 0.32, alpha))
 
 
 # --- towers ---------------------------------------------------------------------------

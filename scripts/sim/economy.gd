@@ -34,8 +34,8 @@ const RESERVE_IRON := 15.0  # per iron square
 const NEARBY := 12  # squares searched around a workplace for forest, rock, iron, water or clay
 const FOR_FULL := {"forest": 120, "rock": 30, "iron": 20, "water": 15, "clay": 8}
 const MANOR_SOLDIERS := 0  # soldier places come from barracks only (Ibrahim 25 Dec)
-const MANOR_WATER := 20  # the manor's own well
-const BASE_STORAGE := {"food": 3000.0, "goods": 600.0, "arms": 20.0}  # the manor's cellars and stores
+const MANOR_WATER := 0  # water now comes from the camp / manor hall pieces ("serves")
+const BASE_STORAGE := {"food": 0.0, "goods": 0.0, "arms": 0.0}  # all storage is in pieces now (camp, manor rooms, stores)
 ## People.
 const BIRTHS_PER_ADULT := 0.0012  # per day, with food and homes
 const CHILD_YEARS := 3.0  # game years (a year is 120 days)
@@ -75,6 +75,9 @@ var storage := {}  # "food" / "goods" / "arms" -> how much of each good fits
 var serves := {}  # "faith" / "water" / "drink" -> people served (staffed)
 var zone_squares := {}  # zone key -> squares
 var has_hall := false
+var room_mood := 0.0  # satisfaction from manor rooms ("mood")
+var keeps_food := 1.0  # spoiling multiplier (a kitchen keeps food longer)
+var tax_bonus := 0.0  # extra share of tax (a solar)
 var market_ok := false  # a market square merchants can reach from the road off the map
 var needs := {}  # need -> 0..1
 var mood := 60.0  # what satisfaction is moving towards
@@ -171,6 +174,9 @@ func recount() -> void:
 	serves = {"faith": 0.0, "water": float(MANOR_WATER), "drink": 0.0}
 	zone_squares = {}
 	has_hall = false
+	room_mood = 0.0
+	keeps_food = 1.0
+	tax_bonus = 0.0
 	workplaces.clear()
 	field_cells.clear()
 	garden_cells.clear()
@@ -218,6 +224,9 @@ func recount() -> void:
 			storage[kind] += piece.storage_per_square[kind] * cells.size()
 		soldier_slots += piece.get("soldiers", 0)
 		has_hall = has_hall or piece.get("hall", false)
+		room_mood += piece.get("mood", 0.0)
+		keeps_food = minf(keeps_food, piece.get("keeps_food", 1.0))
+		tax_bonus += piece.get("tax_bonus", 0.0)
 		if piece.kind == Territory.Plan.ZONE:
 			zone_squares[key] = zone_squares.get(key, 0) + cells.size()
 			if piece.get("market", false):
@@ -609,7 +618,7 @@ func tick(dt_days: float, builder_demand: int) -> void:
 	for good in Catalog.GOODS:
 		var spoil: float = Catalog.GOODS[good].get("spoil", 0.0)
 		if spoil > 0.0:
-			change[good] -= s[good] * spoil
+			change[good] -= s[good] * spoil * keeps_food
 	# Firewood, clothes, ale, tools.
 	needs.warmth = _use(change, "timber", pop * FIREWOOD[season], dt_days)
 	needs.clothes = _use(change, "clothes", pop * CLOTHES_PER_DAY, dt_days)
@@ -625,7 +634,7 @@ func tick(dt_days: float, builder_demand: int) -> void:
 	# Soldiers: recruits, equipment, strength; their safety; their wages.
 	military.update(self, dt_days)
 	needs.safety = clampf(military.strength * PEOPLE_PER_SOLDIER / maxf(pop, 1.0), 0.0, 1.0)
-	var income: float = estate.adults() * Estate.TAX_PER_ADULT[estate.tax] * (1.1 if has_hall else 1.0)
+	var income: float = estate.adults() * Estate.TAX_PER_ADULT[estate.tax] * ((1.1 if has_hall else 1.0) + tax_bonus)
 	var wages := military.wages(self)
 	silver_rate = income - wages
 	estate.silver += silver_rate * dt_days
@@ -654,7 +663,7 @@ func tick(dt_days: float, builder_demand: int) -> void:
 	for need in NEEDS:
 		total += NEEDS[need] * needs[need]
 		weights += NEEDS[need]
-	mood = clampf(100.0 * total / weights + TAX_MOOD[estate.tax] + (5.0 if has_hall else 0.0), 0.0, 100.0)
+	mood = clampf(100.0 * total / weights + TAX_MOOD[estate.tax] + (5.0 if has_hall else 0.0) + room_mood, 0.0, 100.0)
 	estate.satisfaction += (mood - estate.satisfaction) * minf(1.0, 0.05 * dt_days)
 	_people(dt_days)
 
@@ -1099,6 +1108,8 @@ func warnings() -> PackedStringArray:
 		if Catalog.GOODS[good].get("eat", false):
 			food_rate += rates[good]
 			food += s[good]
+	if not territory.has_preset("manor_hall"):
+		out.append("Your people are camping: place the MANOR HALL first (planning table, Tab > Building > Manor).")
 	for job in short_of:
 		if made_share.get(job, 1.0) < 0.05 and workers.get(job, 0) > 0:
 			var how := short_text(job).get_slice(" - ", 1) if short_text(job).contains(" - ") else "buy some from merchants"

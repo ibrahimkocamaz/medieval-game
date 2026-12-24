@@ -23,7 +23,8 @@ const BUILT_PLANS := [Plan.WALL, Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ROAD
 const PIECE_PLANS := [Plan.GATE, Plan.TOWER, Plan.BUILDING, Plan.ZONE]  # placed whole, from Blueprints
 const LOOK_PLANS := [Plan.BUILDING, Plan.ZONE]  # pieces whose look (Blueprints.LOOKS) the planning table colours
 const BLOCKING_PLANS := [Plan.WALL, Plan.TOWER, Plan.PALISADE, Plan.BUILDING]  # nobody walks through these once built
-const SAVE_VERSION := 6  # 4 = open village, 5 = walled town and castle, 6 = life-size buildings with insides
+const SAVE_VERSION := 7  # 4 = open village, 5 = walled town and castle, 6 = life-size buildings with insides,
+## 7 = the new start: a camp of 10 people on empty land, the modular manor
 
 var size := 256  # squares per side
 var map_seed := 0
@@ -53,8 +54,17 @@ var _piece_index := {}  # piece id -> its squares, rebuilt when plans change
 var _piece_index_dirty := true
 
 
+var _manor := -2  # cached manor piece id (-2 = work it out again); see manor_id
+var _manor_door := Vector2i(-1, -1)
+
+
 func _init() -> void:
-	plans_changed.connect(func(): _piece_index_dirty = true)
+	plans_changed.connect(_on_plans_changed)
+
+
+func _on_plans_changed() -> void:
+	_piece_index_dirty = true
+	_manor = -2
 
 var projects: Array[Dictionary] = []  # orders in priority order
 var next_project_id := 1
@@ -238,6 +248,9 @@ static func blocked_text(reason: String, plan: int) -> String:
 		"built": return "Something is already built there: demolish it first"
 		"occupied": return "Something else is planned there: erase it first"
 		"village": return "The manor is in the way"
+		"manor_twice": return "You already have a manor hall: add rooms to it"
+		"manor_first": return "Place the manor hall first (Manor group)"
+		"manor_touch": return "Rooms must be built onto the manor (sharing a side with the hall or another room)"
 		"road": return "Buildings must touch a road: draw a road to it first"
 	return ""
 
@@ -635,9 +648,54 @@ static func door_bits(side: Vector2i) -> int:
 	return {Vector2i.UP: 1, Vector2i.RIGHT: 2, Vector2i.DOWN: 4, Vector2i.LEFT: 8}.get(side, 0)
 
 
-## The square in front of the manor's door.
+## The lord's seat: the manor hall once placed, before that the camp the lord arrived with
+## (Ibrahim 25 Dec: modular manor, new start). 0 if neither is on the map.
+func manor_id() -> int:
+	if _manor == -2:
+		_manor = 0
+		var camp := 0
+		for id in piece_ids():
+			var key := preset_of(id)
+			if key == "manor_hall":
+				_manor = id
+				break
+			if key == "camp" and camp == 0:
+				camp = id
+		if _manor == 0:
+			_manor = camp
+		_manor_door = Vector2i(manor_rect.get_center().x, manor_rect.end.y)
+		if _manor != 0:
+			var e := entrance_of(_manor)
+			if not e.is_empty():
+				_manor_door = e.out
+	return _manor
+
+
+## The square in front of the manor's door (the hall's, or the camp's).
 func manor_door() -> Vector2i:
-	return Vector2i(manor_rect.get_center().x, manor_rect.end.y)
+	manor_id()
+	return _manor_door
+
+
+## The middle of the manor (or of the camp, or where the lord arrived).
+func manor_centre() -> Vector2i:
+	var id := manor_id()
+	if id == 0 or piece_cells(id).is_empty():
+		return manor_rect.get_center()
+	var lo := Vector2i(1 << 20, 1 << 20)
+	var hi := Vector2i(-1, -1)
+	for c in piece_cells(id):
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	return (lo + hi) / 2
+
+
+## Whether a piece of this blueprint is on the map (planned or built).
+func has_preset(key: String) -> bool:
+	for id in piece_ids():
+		if preset_of(id) == key:
+			return true
+	return false
 
 
 func fertility_at(i: int) -> float:
@@ -651,7 +709,22 @@ func can_place(cells: Array[Vector2i], plan: int, needs_road := true) -> bool:
 
 
 ## Why a piece can't go on these squares (see why_not; "occupied" for another piece), or "".
-func place_problem(cells: Array[Vector2i], plan: int, needs_road := true) -> String:
+func place_problem(cells: Array[Vector2i], plan: int, needs_road := true, key := "") -> String:
+	# The modular manor: one hall, placed first; rooms built onto it.
+	var manor: String = Blueprints.CATALOG.get(key, {}).get("manor", "")
+	if manor == "hall" and has_preset("manor_hall"):
+		return "manor_twice"
+	if manor == "room":
+		if not has_preset("manor_hall"):
+			return "manor_first"
+		var touching := false
+		for c in cells:
+			for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var other := building_at(c + d)
+				if other != 0 and not cells.has(c + d) and Blueprints.CATALOG.get(preset_of(other), {}).has("manor"):
+					touching = true
+		if not touching:
+			return "manor_touch"
 	for c in cells:
 		var reason := why_not(c, plan)
 		if reason == "same":
@@ -856,6 +929,7 @@ func save_data() -> Dictionary:
 
 
 func load_data(data: Dictionary) -> bool:
+	_manor = -2
 	if int(data.get("seed", -1)) != map_seed or int(data.get("size", -1)) != size:
 		return false  # saved for a different map
 	if int(data.get("version", 1)) < SAVE_VERSION:

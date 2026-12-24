@@ -16,12 +16,12 @@ const TAX_NAMES := ["None", "Low", "Normal", "High"]
 const TAX_PER_ADULT := [0.0, 0.05, 0.1, 0.2]  # silver per adult per day
 
 ## The starting village (Ibrahim 25 Dec: start with 50 people).
-const START_PEOPLE := {"children": 16.0, "adults": 29.0, "elders": 5.0}
-const START_JOBS := {"farmer": 8}  # no soldiers without barracks and a training ground (Ibrahim 25 Dec)
+const START_PEOPLE := {"children": 2.0, "adults": 7.0, "elders": 1.0}  # the lord's ten (Ibrahim 25 Dec)
+const START_JOBS := {}  # no fields yet: the lord sets jobs as he builds (new start, Ibrahim 25 Dec)
 ## Food to last the first spring (crops come in at the autumn harvest).
-const START_STOCK := {"grain": 1100.0, "produce": 250.0, "meat": 80.0, "timber": 120.0, "planks": 30.0,
-		"stone": 60.0, "iron": 10.0, "tools": 14.0, "clothes": 12.0, "spears": 2.0, "shields": 2.0}
-const START_SILVER := 60.0
+const START_STOCK := {"grain": 700.0, "produce": 120.0, "meat": 60.0, "timber": 160.0, "planks": 40.0,
+		"stone": 60.0, "iron": 6.0, "tools": 10.0, "clothes": 10.0, "spears": 2.0, "shields": 2.0}  # the supply cart
+const START_SILVER := 100.0
 
 var day := 0.0  # days since the start
 var speed_index := 1

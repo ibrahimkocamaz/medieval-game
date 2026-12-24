@@ -1,6 +1,6 @@
 class_name TerritoryGenerator
 extends RefCounted
-## Creates the starting land: a flat valley with the manor and its small village, hills,
+## Creates the starting land: a flat valley where the lord makes camp (manor_rect = the camp's spot), hills,
 ## forests, a river along the east and mountains to the north, an old road leading south
 ## off the map. Same seed = same land.
 
@@ -77,15 +77,11 @@ static func generate(t: Territory, map_seed: int, map_size: int) -> void:
 				g = Territory.Ground.FOREST
 			t.ground[y * map_size + x] = g
 
-	for y in range(t.manor_rect.position.y, t.manor_rect.end.y):
-		for x in range(t.manor_rect.position.x, t.manor_rect.end.x):
-			t.structures[y * map_size + x] = 1
-			t.ground[y * map_size + x] = Territory.Ground.GRASS
 	add_deposits(t)
 	add_clay(t)
 	add_fertility(t)
 	add_reserves(t)
-	add_village(t)
+	add_camp(t)
 
 
 ## How much each square holds (PROPOSED): forest timber, rock stone, iron ore.
@@ -155,7 +151,22 @@ static func add_deposits(t: Territory) -> void:
 					t.deposits[t.cell_index(c)] = Territory.Deposit.IRON
 
 
-## The lordship the lord takes over (Ibrahim: an ongoing lordship, the bare minimum, but a
+## The new start (Ibrahim 25 Dec): the lord lost his home and arrives with ten trusted people
+## and a cart of supplies on empty land. Their camp (tents and the cart: homes and stores) stands
+## on a cleared patch of the valley, where the old road from the south ends. The first thing to
+## build is the manor hall (BuildMode), then rooms onto it, fields, houses.
+static func add_camp(t: Territory) -> void:
+	var o := t.manor_rect.position
+	_clear(t, t.manor_rect.grow(12))
+	_place(t, "camp", 0, o)
+	var door := Vector2i(o.x + 2, o.y + 4)  # in front of the camp's door (the middle of its south side)
+	var road: Array[Vector2i] = []
+	for y in range(door.y, t.size):
+		road.append(Vector2i(door.x, y))
+	_build(t, road, Territory.Plan.ROAD)
+
+
+## The old walled-town start (replaced 25 Dec, kept for reference): the lordship the lord takes over (Ibrahim: an ongoing lordship, the bare minimum, but a
 ## small settlement already there, walled, with a small castle):
 ## - a small castle: the manor is its keep, inside a curtain wall with a round tower at each
 ##   corner and a gatehouse opening into the town,

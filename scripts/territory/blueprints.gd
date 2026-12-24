@@ -11,6 +11,8 @@ extends RefCounted
 ##   "cost": building cost per square instead of the usual (Construction)
 ##   "door": side of the door at rotation 0 ("S" when not given; "none" = no door, e.g. a well)
 ##   "door_cell": the square of the door at rotation 0 (else the one nearest the middle on the door side)
+##   "manor": "hall" (the one core, placed first) / "room" (must touch the manor); "camp": the start camp
+##   "mood": satisfaction points  "keeps_food": spoiling x this  "tax_bonus": tax income + this share
 ## Every building has an inside (scripts/territory/interiors.gd), so sizes are life-size: a square is 2 m.
 ## Zones (kind ZONE) are rectangles the lord drags out, like pastures; "per" = squares per place.
 
@@ -57,6 +59,10 @@ const LOOKS := [
 	{"name": "Garden", "wash": Color(0.45, 0.62, 0.3)},
 	# 36-
 	{"name": "Cart shed", "wash": Color(0.6, 0.48, 0.3), "wall": Color(0.5, 0.38, 0.24), "roof": Color(0.5, 0.42, 0.3), "height": 3.0},
+	# 37- the camp and the modular manor (Ibrahim 25 Dec)
+	{"name": "Camp", "wash": Color(0.78, 0.7, 0.5), "roof": Color(0.82, 0.76, 0.6), "height": 2.0, "extra": "camp"},
+	{"name": "Manor", "wash": Color(0.6, 0.36, 0.3), "wall": Color(0.7, 0.66, 0.6), "roof": Color(0.5, 0.28, 0.22), "height": 6.0, "stone": true, "extra": "chimney"},
+	{"name": "Manor room", "wash": Color(0.66, 0.42, 0.34), "wall": Color(0.7, 0.66, 0.6), "roof": Color(0.55, 0.32, 0.25), "height": 5.0, "stone": true},
 ]
 
 const STONE_HEAVY := {"days": 6.0, "stone": 6.0, "timber": 1.0}
@@ -139,6 +145,27 @@ const CATALOG := {
 			"rows": ["######", "######", "######", "######"], "cost": {"days": 3.0, "timber": 2.0, "planks": 3.0}},
 	"hall": {"name": "Great hall", "kind": Territory.Plan.BUILDING, "type": 4, "homes": 8, "hall": true,
 			"rows": ["###########", "###########", "###########", "###########", "###########", "###########", "###########"]},
+	# The start (Ibrahim 25 Dec: the lord lost his home; a handful of people, a cart of supplies):
+	# the camp they arrive with (tents and the cart; not in the picker) until the manor stands.
+	"camp": {"name": "Camp", "kind": Territory.Plan.BUILDING, "type": 37, "homes": 10, "camp": true,
+			"storage": {"food": 1500, "goods": 400, "arms": 20}, "serves": {"water": 12}, "rows": ["#####", "#####", "#####", "#####"]},
+	# The MODULAR MANOR: the hall comes first (only one); rooms must be built onto the manor
+	# (sharing a side with the hall or another room). "manor": "hall" / "room".
+	"manor_hall": {"name": "Manor hall", "kind": Territory.Plan.BUILDING, "type": 38, "manor": "hall", "homes": 10,
+			"storage": {"food": 1000, "goods": 300, "arms": 20}, "serves": {"water": 20}, "rows": ["######", "######", "######", "######"],
+			"cost": {"days": 4.0, "stone": 2.0, "timber": 2.0}},
+	"manor_chamber": {"name": "Lord's chamber", "kind": Territory.Plan.BUILDING, "type": 39, "manor": "room", "homes": 4, "mood": 3.0,
+			"rows": ["###", "###", "###"], "cost": {"days": 3.0, "stone": 2.0, "timber": 2.0}},
+	"manor_storeroom": {"name": "Storeroom", "kind": Territory.Plan.BUILDING, "type": 39, "manor": "room",
+			"storage": {"food": 1500, "goods": 400}, "rows": ["####", "####", "####"], "cost": {"days": 3.0, "stone": 2.0, "timber": 2.0}},
+	"manor_kitchen": {"name": "Kitchen", "kind": Territory.Plan.BUILDING, "type": 39, "manor": "room", "keeps_food": 0.6,
+			"rows": ["###", "###", "###"], "cost": {"days": 3.0, "stone": 2.0, "timber": 2.0}},
+	"manor_guardroom": {"name": "Guard room", "kind": Territory.Plan.BUILDING, "type": 39, "manor": "room", "soldiers": 6,
+			"storage": {"arms": 30}, "rows": ["####", "####", "####"], "cost": {"days": 3.0, "stone": 3.0, "timber": 1.0}},
+	"manor_chapel": {"name": "Manor chapel", "kind": Territory.Plan.BUILDING, "type": 39, "manor": "room", "serves": {"faith": 25},
+			"rows": ["###", "###", "###", "###"], "cost": {"days": 3.0, "stone": 3.0, "timber": 1.0}},
+	"manor_solar": {"name": "Solar", "kind": Territory.Plan.BUILDING, "type": 39, "manor": "room", "tax_bonus": 0.1,
+			"rows": ["###", "###", "###"], "cost": {"days": 3.0, "stone": 2.0, "timber": 2.0, "planks": 1.0}},
 	# Barns: never placed alone. Each comes with the pasture rectangle the lord drags out
 	# (Pasture tool), on its edge; "animal" says what is kept there (see Catalog.ANIMALS).
 	"sheepfold": {"name": "Sheepfold", "kind": Territory.Plan.BUILDING, "tool": Territory.Plan.PASTURE, "type": 11, "animal": "sheep",
@@ -160,6 +187,7 @@ const ORDER := {
 	Territory.Plan.GATE: ["postern", "gate", "large_gate", "gatehouse"],
 	Territory.Plan.TOWER: ["turret", "round_tower", "great_tower", "square_tower", "half_tower"],
 	Territory.Plan.BUILDING: [
+		"manor_hall", "manor_chamber", "manor_storeroom", "manor_kitchen", "manor_guardroom", "manor_chapel", "manor_solar",
 		"cottage", "house", "longhouse", "townhouse", "well", "granary", "storehouse",
 		"windmill", "watermill", "bakery", "brewery", "tavern",
 		"forager_hut", "fisher_hut", "hunter", "woodcutter", "forester", "quarry", "mine", "clay_pit",
@@ -171,6 +199,7 @@ const ORDER := {
 
 ## The building picker shows buildings by group (each building in one group).
 const CATEGORIES := {
+	"Manor": ["manor_hall", "manor_chamber", "manor_storeroom", "manor_kitchen", "manor_guardroom", "manor_chapel", "manor_solar"],
 	"Homes": ["cottage", "house", "longhouse", "townhouse", "hall"],
 	"Food": ["granary", "windmill", "watermill", "bakery", "brewery", "forager_hut", "fisher_hut", "hunter"],
 	"Land": ["woodcutter", "forester", "quarry", "mine", "clay_pit"],
