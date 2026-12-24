@@ -174,6 +174,9 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   HOMES without a built road beside them: need "roads" (Economy.road_homes_share, weight 1) = share of housed people
   living on a road; warning + card line. Workplaces/stores without a road: card "No road: carts can't reach it".
   A BARN counts as on a road when the road touches its PASTURE (Economy.road_cells/has_road; carts load at the fence).
+  ROAD NETWORK (Ibrahim 25 Dec: "roads need to be connected to the road network to count"): only built road/gate/bridge
+  squares joined to the roads leaving the map edge or to the manor door count (WalkGrid.network, _find_network,
+  touches_network); carts' road_astar holds only those. A lone road beside a house does nothing.
 - LEAVING (fixed 25 Dec, Ibrahim: workers never left): Folk._leave picks anyone (household together, homeless first,
   jobless only slightly more likely). When adults fall below the jobs set, Estate.fit_jobs(hint) lowers the jobs: the
   leaver's / new elder's own job first, then from the end of JOB_ORDER (compares with roundi(adults_f) like Folk).

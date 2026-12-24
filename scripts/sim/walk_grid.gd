@@ -23,7 +23,10 @@ const FAR := 1 << 29  # not reachable
 
 var territory: Territory
 var astar := AStarGrid2D.new()
-var road_astar := AStarGrid2D.new()  # carts: only built roads, gates and bridges
+var road_astar := AStarGrid2D.new()  # carts: only built roads, gates and bridges ON THE NETWORK
+## 1 for built road / gate / bridge squares joined to the road network: the roads that leave
+## the map (the old road) or reach the manor door. Only these count as "a road" (Ibrahim 25 Dec).
+var network := PackedByteArray()
 var cost := PackedByteArray()
 var version := 0  # goes up with every rebuild
 var entrances := {}  # piece id -> Territory.entrance_of result ({} = cut off)
@@ -78,9 +81,11 @@ func rebuild() -> void:
 		if k != cost[i]:
 			cost[i] = k
 			astar.set_point_solid(c, k == 0)
-			road_astar.set_point_solid(c, k != COST_ROAD)
+			if k != COST_ROAD:
+				road_astar.set_point_solid(c, true)
 			if k > 0:
 				astar.set_point_weight_scale(c, float(k) / COST_OPEN)
+	_find_network()
 	entrances.clear()
 	for id in t.piece_ids():
 		if t.plans[t.cell_index(t.piece_cells(id)[0])] in [Territory.Plan.BUILDING, Territory.Plan.ZONE]:
@@ -90,6 +95,51 @@ func rebuild() -> void:
 		distance[kind] = _distances(stores[kind])
 	version += 1
 	rebuilt.emit()
+
+
+## Marks the road squares joined to the network (roads leaving the map edge, and the road at
+## the manor door) and keeps carts off the others.
+func _find_network() -> void:
+	var n := territory.size
+	var old := network
+	network = PackedByteArray()
+	network.resize(n * n)
+	var stack := PackedInt32Array()
+	for k in n:
+		for c in [Vector2i(k, 0), Vector2i(k, n - 1), Vector2i(0, k), Vector2i(n - 1, k)]:
+			if cost[c.y * n + c.x] == COST_ROAD:
+				stack.append(c.y * n + c.x)
+	var door := territory.manor_door()
+	for d in [Vector2i.ZERO, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+		var c: Vector2i = door + d
+		if territory.in_bounds(c) and cost[c.y * n + c.x] == COST_ROAD:
+			stack.append(c.y * n + c.x)
+	while not stack.is_empty():
+		var i := stack[stack.size() - 1]
+		stack.resize(stack.size() - 1)
+		if network[i] == 1:
+			continue
+		network[i] = 1
+		var x := i % n
+		for j in [i - 1 if x > 0 else -1, i + 1 if x < n - 1 else -1, i - n, i + n]:
+			if j >= 0 and j < n * n and network[j] == 0 and cost[j] == COST_ROAD:
+				stack.append(j)
+	for i in n * n:
+		if cost[i] == COST_ROAD or (old.size() == n * n and old[i] == 1):
+			road_astar.set_point_solid(Vector2i(i % n, i / n), network[i] == 0)
+
+
+## True if one of these squares (a building) has a side on a road of the network.
+func touches_network(cells: Array) -> bool:
+	var own := {}
+	for c in cells:
+		own[c] = true
+	for c in cells:
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var m: Vector2i = c + d
+			if not own.has(m) and is_road(m):
+				return true
+	return false
 
 
 func _square_cost(i: int, c: Vector2i) -> int:

@@ -208,7 +208,7 @@ func recount() -> void:
 		homes += piece.get("homes", 0)
 		if piece.has("homes") and reachable:
 			home_cells.append(entrance.out)
-			houses.append({"id": id, "homes": piece.homes, "door": entrance.out, "road": t.touches_road(cells, true)})
+			houses.append({"id": id, "homes": piece.homes, "door": entrance.out, "road": walk.touches_network(cells)})
 		for kind in piece.get("storage", {}):
 			if reachable:
 				storage[kind] += piece.storage[kind]
@@ -418,7 +418,7 @@ func road_cells(id: int) -> Array:
 
 
 func has_road(id: int) -> bool:
-	return territory.touches_road(road_cells(id), true)
+	return walk.touches_network(road_cells(id))
 
 
 ## Share of the housed people whose home has a road at its side (Ibrahim 25 Dec: homes may
@@ -882,8 +882,8 @@ func describe_piece(id: int) -> PackedStringArray:
 		house_people()
 		if residents.has(id):
 			out.append("Lives here: %d of %d" % [residents[id], piece.homes])
-			if not territory.touches_road(territory.piece_cells(id), true):
-				out.append("No road to it: the people living here are unhappy")
+			if not walk.touches_network(territory.piece_cells(id)):
+				out.append("No road to it (joined to the road network): the people living here are unhappy")
 			if folk != null:
 				out.append_array(folk.name_lines(folk.residents(id)))
 		else:
@@ -946,7 +946,7 @@ func describe_piece(id: int) -> PackedStringArray:
 					out.append("Now: about %s a day" % ", ".join(made))
 	if piece.kind == Territory.Plan.BUILDING and Blueprints.has_door(key) and not has_road(id) \
 			and (piece.has("work") or piece.has("storage")):
-		out.append("No road: carts can't reach it, carrying is slower")
+		out.append("No road joined to the road network: carts can't reach it, carrying is slower")
 	out.append_array(haulage.describe(id))
 	for kind in piece.get("serves", {}):
 		var what: String = {"faith": "Church services", "water": "Water", "drink": "Ale"}.get(kind, kind)
@@ -1067,7 +1067,7 @@ func warnings() -> PackedStringArray:
 				break
 	var off_road := houses.filter(func(h): return not h.get("road", true))
 	if not off_road.is_empty():
-		out.append("%d home%s without a road: the people there are unhappy. Draw a road to %s." % [off_road.size(),
+		out.append("%d home%s without a road: the people there are unhappy. Draw a road to %s, joined to the other roads." % [off_road.size(),
 				"" if off_road.size() == 1 else "s", "it" if off_road.size() == 1 else "them"])
 	if estate.population() > homes + 0.5:
 		out.append("Not enough homes: people are leaving. Build houses.")
