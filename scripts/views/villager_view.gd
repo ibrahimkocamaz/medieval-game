@@ -213,11 +213,11 @@ func _next(p: Dictionary) -> void:
 		"herd":
 			_go(p, _pick(place.get("cells", []), at), "work")
 		"wild":
-			_go(p, _near(at, 16), "work")
+			_go(p, _forest_near(at, 30), "work")
 		"water":
 			_go(p, _bank_near(at), "work")
 		"forest":
-			_go(p, _near(at, 10), "work")
+			_go(p, _forest_near(at, 12), "work")
 		"craft", "service":
 			if place.get("id", 0) != 0:
 				_go_in(p, place.id, ["work"], "work", p.pid)
@@ -331,6 +331,10 @@ func _go(p: Dictionary, goal: Vector2i, then: String) -> void:
 	p.state = "wait"
 	p.into = 0
 	p.post = []
+	p.spot_kind = ""
+	p.dest = ""
+	if then != "idle" or p.get("just", "") == "":
+		p.just = ""
 	_waiting.append(p)
 
 
@@ -345,6 +349,11 @@ func _go_in(p: Dictionary, id: int, uses: Array, then: String, pick := -1) -> vo
 	var spot: Vector2 = spots[pick % spots.size()] if pick >= 0 else spots[_rng.randi_range(0, spots.size() - 1)]
 	var way := interiors.path_in(id, spot)
 	_go(p, door.out, then)
+	p.dest = territory.piece_name(id)
+	for item in interiors.items(id):
+		if item.spot == spot:
+			p.spot_kind = item.kind  # the bed, the anvil, ... (for "what are they doing")
+			break
 	if not way.is_empty():
 		p.into = id
 		p.post = way
@@ -410,6 +419,7 @@ func _go_store(p: Dictionary, kind: String) -> void:
 			_go_in(p, id, ["store"], "deliver")
 			return
 	_go(p, square, "deliver")
+	p.dest = "the manor" if square == territory.manor_door() else "the store"
 
 
 ## The building with an inside that this point is in (0 = outside).
@@ -495,6 +505,8 @@ func _bank_near(c: Vector2i) -> Vector2i:
 func _arrive(p: Dictionary) -> void:
 	match p.then:
 		"deliver":
+			if p.get("cargo_text", "") != "":
+				p.just = "Putting %s into %s" % [p.cargo_text, _the(p.get("dest", ""))]
 			if p.get("token", 0) != 0:
 				economy.haulage.deliver(p.token)
 			p.token = 0
@@ -689,10 +701,35 @@ func _draw_cart(c: Vector2, fwd: Vector2, side: Vector2, loaded: bool, alpha: fl
 ## to cross than the path's own (so nobody leaves a road to cut a corner).
 # --- Who is this, and what are they doing -----------------------------------------------
 
-const DOING := {"farmer": "Tending the fields", "gardener": "Tending the vegetable beds", "herder": "Watching the herd",
-		"forager": "Gathering in the forest", "fisher": "Fishing", "hunter": "Hunting in the forest",
-		"woodcutter": "Felling trees", "forester": "Planting young trees", "quarryman": "Cutting stone",
-		"miner": "Digging iron ore", "clay_digger": "Digging clay", "builder": "Building"}
+const DOING := {"gardener": "Hoeing the vegetable beds", "forager": "Gathering berries, nuts and herbs in the forest",
+		"fisher": "Fishing from the river bank", "hunter": "Stalking game in the forest", "woodcutter": "Felling a tree",
+		"forester": "Planting young trees", "quarryman": "Cutting stone from the rock", "miner": "Digging iron ore",
+		"builder": "Building"}
+## Going to work, by job (else "Walking to the <workplace>").
+const GOING := {"farmer": "Walking out to the fields", "gardener": "Walking to the vegetable beds",
+		"forager": "Heading into the forest to gather food", "fisher": "Walking to the river to fish",
+		"hunter": "Heading into the forest to hunt", "woodcutter": "Walking to the forest to fell trees",
+		"forester": "Walking out to plant trees", "quarryman": "Walking to the rock face", "miner": "Walking to the mine",
+		"builder": "Going to the building site"}
+## Moving on to the next spot once already among the trees.
+const IN_FOREST := {"hunter": "Following tracks through the forest", "forager": "Searching the forest for food",
+		"forester": "Looking for a clearing to plant"}
+## Farmers' work by season (spring, summer, autumn, winter).
+const FARM_WORK := ["Sowing seed in the fields", "Weeding the growing crops", "Harvesting the grain with a sickle",
+		"Mending fences and clearing ditches"]
+## What a worker does at the furniture they stand at (Interiors kinds).
+const AT_WORK := {"forge": "Heating iron in the forge", "anvil": "Hammering at the anvil", "oven": "Baking at the oven",
+		"millstone": "Grinding grain at the millstone", "loom": "Weaving at the loom", "spin": "Spinning wool",
+		"kettle": "Brewing ale in the copper", "vat": "Stirring the brewing vats", "workbench": "Working at the bench",
+		"counter": "Serving ale at the counter", "altar": "Leading prayers at the altar", "tanvat": "Soaking hides in the tanning vats",
+		"kiln": "Firing the kiln", "mound": "Tending the smouldering charcoal mound", "furnace": "Smelting ore in the furnace",
+		"grindstone": "Sharpening blades at the grindstone", "pit": "Sawing logs into planks at the sawpit",
+		"block": "Splitting logs", "stonebench": "Dressing stone blocks", "seedlings": "Tending the seedlings",
+		"shaft": "Hauling ore up the mine shaft", "cart": "Seeing to the carts"}
+## At home, by what they are at.
+const AT_HOME := {"bed": "Asleep in bed", "pallet": "Asleep on a straw bed", "bunk": "Asleep in a bunk",
+		"hearth": "Warming up by the hearth", "table": "Eating at the table", "bench": "Sitting on the bench",
+		"chair": "Sitting in a chair"}
 const LOADS := {"log": "timber", "stone": "stone", "ore": "ore", "clay": "clay"}
 
 
@@ -719,7 +756,8 @@ func position_of(pid: int):
 	return null
 
 
-## What the person is doing right now, in words ("Carrying grain to the store").
+## What the person is doing right now, in words, as exactly as the figure shows it
+## ("Carrying 12 meat and 2 hides to the Granary - 40 m to go").
 func activity(pid: int) -> String:
 	var p: Dictionary = {}
 	for q in _people:
@@ -728,50 +766,128 @@ func activity(pid: int) -> String:
 			break
 	if p.is_empty():
 		return ""
+	var text := _doing(p)
+	if p.state == "walk":
+		var left := _distance_left(p)
+		if left >= 6.0:
+			text += " - %d m to go" % (roundi(left / 5.0) * 5)
+	return text
+
+
+func _doing(p: Dictionary) -> String:
 	var place_name := ""
 	if not p.place.is_empty() and p.place.get("id", 0) != 0:
 		place_name = territory.piece_name(p.place.id)
 	var then: String = p.get("then", "")
-	var moving: bool = p.state == "walk" or p.state == "wait"
-	if moving:
+	var carter: bool = p.job == "carter"
+	var kind: String = Catalog.JOBS.get(p.job, {}).get("kind", "")
+	var dest: String = p.get("dest", "")
+	if p.state == "walk" or p.state == "wait":
 		match then:
 			"deliver":
-				return "Carrying %s to the store" % (p.cargo_text if p.get("cargo_text", "") != "" else _load_name(p))
+				var what: String = p.cargo_text if p.get("cargo_text", "") != "" else _load_name(p)
+				return "%s %s to %s" % ["Driving the cart with" if carter else "Carrying", what, _the(dest) if dest != "" else "the store"]
 			"pickup":
 				var from: int = p.get("fetch", -1)
-				return "Going to fetch goods from %s" % ("the fields" if from == Haulage.FIELDS else "the " + territory.piece_name(from) if from > 0 else "a workplace")
+				var where := "the fields" if from == Haulage.FIELDS else _the(territory.piece_name(from)) if from > 0 else "a workplace"
+				var good := _pile_good(from)
+				return "%s %s to fetch %s" % ["Driving the cart to" if carter else "Going to", where, good if good != "" else "goods"]
 			"work":
-				if DOING.has(p.job):
-					return "On the way to work (%s)" % DOING[p.job].to_lower()
-				return "Going to work%s" % (" at the " + place_name if place_name != "" else "")
+				if p.job == "herder":
+					return "Going out to the %s" % _herd_animal(p)
+				var c := territory.cell_at(p.pos)
+				var in_forest := territory.in_bounds(c) and territory.ground[territory.cell_index(c)] == Territory.Ground.FOREST
+				if in_forest and IN_FOREST.has(p.job):
+					return IN_FOREST[p.job]
+				if GOING.has(p.job):
+					return GOING[p.job]
+				return "Walking to %s" % _the(place_name) if place_name != "" else "Going to work"
 			"drill":
-				return "Going to drill"
+				return "Going to the archery range" if p.job == "archer" else "Going to drill on the training yard"
 			"guard":
 				return "Going to stand guard"
 			"chat":
-				return "Going to the market square"
+				return "Going to the market square to meet people"
 			"home":
-				return "Going home"
+				return "Going home to %s" % _the(dest) if dest != "" else "Going to the manor (no home yet)"
 			"play":
 				return "Running off to play"
+			"idle":
+				if carter and _inside_at(p.pos) == 0:
+					return "Taking the cart back to %s" % _the(place_name) if place_name != "" else "Taking the cart back"
+				if carter:
+					return "Waiting at %s for goods to carry" % _the(place_name)
 		return "Walking"
 	match p.state:
 		"work":
+			if p.job == "farmer":
+				return FARM_WORK[estate.season()]
+			if p.job == "herder":
+				return "Watching over the %s" % _herd_animal(p)
+			if AT_WORK.has(p.get("spot_kind", "")):
+				var making := PackedStringArray()
+				for good in Catalog.JOBS.get(p.job, {}).get("out", {}):
+					making.append(Catalog.good_name(good).to_lower())
+				var text: String = AT_WORK[p.spot_kind] + (" in " + _the(place_name) if place_name != "" else "")
+				return text + (" - making %s" % " and ".join(making) if not making.is_empty() else "")
 			if DOING.has(p.job):
 				return DOING[p.job]
-			return "Working at the %s" % place_name if place_name != "" else "Working"
+			return "Working at %s" % _the(place_name) if place_name != "" else "Working"
 		"drill":
-			return "Practising at the archery range" if p.job == "archer" else "Drilling on the training yard"
+			return "Shooting at the butts on the archery range" if p.job == "archer" else "Drilling with spear and shield on the training yard"
 		"guard":
 			var at := territory.building_at(p.cell)
-			return "Standing guard%s" % (" at the " + territory.piece_name(at).to_lower() if at != 0 else "")
+			return "Standing guard%s" % (" at " + _the(territory.piece_name(at)).to_lower() if at != 0 else "")
 		"chat":
 			return "Talking with neighbours at the market"
 		"home":
-			return "Resting at home" if p.job == "elder" else "At home"
+			var at_home: String = AT_HOME.get(p.get("spot_kind", ""), "Resting at home" if p.job == "elder" else "At home")
+			if p.job == "child" and at_home.begins_with("Asleep"):
+				at_home = "Napping"
+			return at_home + (" in " + _the(dest) if dest != "" else "")
 		"play":
-			return "Playing"
+			return "Playing near home" if p.get("then", "") == "play" else "Playing"
+	if p.get("just", "") != "":
+		return p.just
+	if carter:
+		return "Waiting at %s for goods to carry" % _the(place_name) if place_name != "" else "Waiting for goods to carry"
 	return "Taking a short rest"
+
+
+## "the Granary", "the manor": names of places read in a sentence.
+func _the(name: String) -> String:
+	if name == "" or name.begins_with("the "):
+		return name
+	return "the " + name
+
+
+## The good most of a pile is (for "to fetch grain").
+func _pile_good(source: int) -> String:
+	var pile: Dictionary = economy.haulage.piles.get(source, {})
+	var best := ""
+	var most := 0.0
+	for good in pile:
+		if pile[good] > most:
+			most = pile[good]
+			best = good
+	return Catalog.good_name(best).to_lower() if best != "" else ""
+
+
+func _herd_animal(p: Dictionary) -> String:
+	var id: int = p.place.get("id", 0) if not p.place.is_empty() else 0
+	var animal: String = Blueprints.CATALOG.get(territory.preset_of(id), {}).get("animal", "herd") if id != 0 else "herd"
+	return {"sheep": "sheep", "cattle": "cattle", "pigs": "pigs"}.get(animal, "herd")
+
+
+## Metres left along the person's route.
+func _distance_left(p: Dictionary) -> float:
+	var route: Array = p.get("route", [])
+	var at := Vector2(p.pos.x, p.pos.z)
+	var d := 0.0
+	for k in range(p.step, route.size()):
+		d += at.distance_to(route[k])
+		at = route[k]
+	return d
 
 
 func _load_name(p: Dictionary) -> String:
@@ -818,6 +934,15 @@ func _world(c: Vector2i) -> Vector3:
 
 func _jitter(r: float) -> Vector3:
 	return Vector3(_rng.randf_range(-r, r), 0, _rng.randf_range(-r, r))
+
+
+## A forest square within r of c (hunters and foragers go into the trees), else somewhere near.
+func _forest_near(c: Vector2i, r: int) -> Vector2i:
+	for k in 40:
+		var o := _near(c, r)
+		if territory.ground[territory.cell_index(o)] == Territory.Ground.FOREST and walk.is_walkable(o):
+			return o
+	return _near(c, mini(r, 10))
 
 
 func _near(c: Vector2i, r: int) -> Vector2i:

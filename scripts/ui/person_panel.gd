@@ -5,6 +5,8 @@ extends PanelContainer
 ## The panel keeps updating (what they are doing now), the gold ring stays on them, and
 ## Follow makes the camera walk with them until the view is moved by hand.
 ## Click another villager to switch, click open ground or press Esc to close.
+## A small tag above the villager on the map says what they are doing right now (Ibrahim 25 Dec:
+## "see what my selected villager is doing at that moment"), also when they are indoors.
 
 const REFRESH := 0.25
 
@@ -16,6 +18,8 @@ var _kind: Label
 var _body: Label
 var _follow: Button
 var _timer := 0.0
+var _tag: PanelContainer  # floats above the villager on the map
+var _tag_label: Label
 
 
 func setup(m) -> void:
@@ -41,6 +45,25 @@ func setup(m) -> void:
 	row.add_child(_follow)
 	row.add_child(_button("Close (Esc)", close))
 	box.add_child(row)
+	_tag = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.96, 0.92, 0.82, 0.92)
+	style.border_color = Color(0.45, 0.34, 0.22)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(4)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	_tag.add_theme_stylebox_override("panel", style)
+	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag_label = Label.new()
+	_tag_label.add_theme_font_size_override("font_size", 14)
+	_tag_label.add_theme_color_override("font_color", Color(0.2, 0.14, 0.09))
+	_tag.add_child(_tag_label)
+	_tag.visible = false
+	add_child.call_deferred(_tag)
+	_tag.top_level = true  # placed in screen space, not inside the panel
 	main.rig.panned.connect(func(): set_following(false))
 	main.rig.mode_changed.connect(func(planning): if planning: close())
 
@@ -63,6 +86,7 @@ func open(pid: int) -> void:
 func close() -> void:
 	person = 0
 	visible = false
+	_tag.visible = false
 	set_following(false)
 
 
@@ -109,6 +133,19 @@ func _process(delta: float) -> void:
 	if _timer <= 0.0:
 		_timer = REFRESH
 		_fill()
+	_place_tag()
+
+
+## Keeps the tag just above the villager's head on screen.
+func _place_tag() -> void:
+	var at = main.villager_view.position_of(person)
+	if at == null or main.rig.planning:
+		_tag.visible = false
+		return
+	var screen: Vector2 = main.get_viewport().get_canvas_transform() * at
+	_tag.visible = true
+	_tag.reset_size()
+	_tag.position = screen - Vector2(_tag.size.x / 2.0, _tag.size.y + 22.0)
 
 
 func _fill() -> void:
@@ -121,5 +158,6 @@ func _fill() -> void:
 	var lines := folk.describe(person, main.territory)
 	var doing: String = main.villager_view.activity(person)
 	lines.insert(0, "Now: " + (doing if doing != "" else "out of sight"))
+	_tag_label.text = "%s: %s" % [p.first, doing if doing != "" else "out of sight"]
 	_body.text = "\n".join(lines)
 	reset_size()

@@ -72,6 +72,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   CLICK a villager (Ibrahim: they walk away from the mouse) -> PersonPanel (scripts/ui/person_panel.gd) pinned top
   left, live "Now:", ring stays on them; Follow (F) keeps the camera on them until the view is dragged/moved
   (CameraRig.panned); click open ground / Esc / Tab closes; clicking another villager switches.
+  The selected villager has a TAG above them on the map (PersonPanel._tag) with what they do now (Ibrahim 25 Dec).
+  VillagerView.activity() is exact: job + place + load + distance ("Carrying 12 grain to the Granary - 40 m to go",
+  "Hammering at the anvil in the Smithy - making tools" from the furniture they stand at, "Asleep in bed in the
+  House", farmers by season, "Following tracks through the forest"). Hunters/foragers/foresters go to real forest.
 - INTERIORS (Ibrahim 25 Dec: "every building will have interior. and people wont wait outside"; he chose ready-made
   layouts, realistic sizes, toggle key + button): scripts/territory/interiors.gd (Interiors, main.interiors) holds a
   furnished floor plan per building key (LAYOUTS, metres at rotation 0, door on the south side; turned with the piece)
