@@ -122,6 +122,24 @@ func set_job(job: String, count: int, places: int = -1) -> void:
 	jobs[job] = clampi(count, 0, most)
 
 
+## When there are fewer adults than jobs set (people left or grew old), the jobs come down to
+## match: first the job of the one who went (`hint`), then from the end of the job order. So the
+## Jobs page shows the truth and other jobs can still be raised.
+func fit_jobs(hint := "") -> void:
+	var guard := 0
+	while assigned() > roundi(adults_f) and guard < 1000:  # as Folk counts people (rounded)
+		guard += 1
+		if hint != "" and jobs.get(hint, 0) > 0:
+			jobs[hint] -= 1
+			hint = ""
+			continue
+		for k in range(Catalog.JOB_ORDER.size() - 1, -1, -1):
+			var job: String = Catalog.JOB_ORDER[k]
+			if jobs.get(job, 0) > 0:
+				jobs[job] -= 1
+				break
+
+
 func date_text() -> String:
 	var d := int(day)
 	return "Day %d of %s, Year %d" % [d % DAYS_PER_SEASON + 1, season_name(), year()]

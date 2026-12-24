@@ -326,6 +326,15 @@ func _cart_stop(source: int) -> Vector2i:
 					break
 		elif source > 0:
 			stop = walk.cart_stop(source)
+			if stop.x < 0 and Blueprints.CATALOG.get(territory.preset_of(source), {}).has("animal"):
+				# A barn: a road along its pasture will do (the cart loads at the fence).
+				var own := {}
+				for c in economy.road_cells(source):
+					own[c] = true
+				for c in own:
+					for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+						if stop.x < 0 and not own.has(c + d) and walk.is_road(c + d):
+							stop = c + d
 		_stops[source] = stop
 	return _stops[source]
 

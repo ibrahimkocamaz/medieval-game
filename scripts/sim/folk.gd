@@ -175,6 +175,7 @@ func update(dt_days: float) -> void:
 		else:
 			break
 		have = _counts()
+	estate.fit_jobs()  # never more jobs set than adults (leavers' own jobs were cut first)
 
 
 func _counts() -> Dictionary:
@@ -200,6 +201,7 @@ func _grow_up(p: Dictionary) -> void:
 func _grow_old(p: Dictionary) -> void:
 	p.stage = "elder"
 	p.age = maxf(p.age, ELDER_AGE)
+	estate.fit_jobs(p.job)
 	p.job = ""
 	p.work = 0
 	p.levy = false
@@ -261,20 +263,24 @@ func _leave(stage: String) -> void:
 	for p in people.values():
 		if p.stage != stage:
 			continue
+		# Anyone may leave, workers too (Ibrahim 25 Dec: workers never left); a household leaves
+		# together, the homeless are the first to go, the jobless a little more likely.
 		var s := rng.randf()
 		if p.household == _leaving:
 			s += 10.0
 		if p.home == 0:
 			s += 4.0
 		if p.job == "":
-			s += 1.0
+			s += 0.3
 		if s > score:
 			score = s
 			pick = p
 	if pick.is_empty():
 		return
 	_leaving = pick.household
+	var job: String = pick.job
 	_remove(pick.id)
+	estate.fit_jobs(job)
 
 
 # --- Homes and work -----------------------------------------------------------------

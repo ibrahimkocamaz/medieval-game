@@ -403,6 +403,22 @@ func order_wanted(good: String) -> float:
 	return maxf(o.make, 0.0) + maxf(o.keep - have, 0.0)
 
 
+## The squares whose sides count for road access: the piece itself, plus its whole pasture for a
+## barn (Ibrahim 25 Dec: a road touching the pasture counts, it need not touch the barn).
+func road_cells(id: int) -> Array:
+	var cells: Array = territory.piece_cells(id).duplicate()
+	if Blueprints.CATALOG.get(territory.preset_of(id), {}).has("animal"):
+		for p in pastures:
+			for b in p.barns:
+				if b.id == id:
+					cells.append_array(p.cells)
+	return cells
+
+
+func has_road(id: int) -> bool:
+	return territory.touches_road(road_cells(id), true)
+
+
 ## Share of the housed people whose home has a road at its side (Ibrahim 25 Dec: homes may
 ## stand away from roads, but their people are unhappy about it).
 func road_homes_share() -> float:
@@ -927,7 +943,7 @@ func describe_piece(id: int) -> PackedStringArray:
 					made.append("%.1f %s" % [per_day * info.out[good], Catalog.good_name(good).to_lower()])
 				if per_day > 0.0:
 					out.append("Now: about %s a day" % ", ".join(made))
-	if piece.kind == Territory.Plan.BUILDING and Blueprints.has_door(key) and not territory.touches_road(territory.piece_cells(id), true) \
+	if piece.kind == Territory.Plan.BUILDING and Blueprints.has_door(key) and not has_road(id) \
 			and (piece.has("work") or piece.has("storage")):
 		out.append("No road: carts can't reach it, carrying is slower")
 	out.append_array(haulage.describe(id))
