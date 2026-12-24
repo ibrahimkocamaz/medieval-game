@@ -245,7 +245,9 @@ Ibrahim: walking as the lord is one of the LAST things. Before that:
   while wanted ("No orders: resting" on the card), all workshops of the kind share it; carriers take arms to the
   nearest armoury (WalkGrid stores "arms"). NO RETINUE SOLDIER WITHOUT HIS KIT: Economy.kits_for() caps spearmen/
   archers/men-at-arms by arms in store (best first); the rest "wait for their kit" (warning, Army page). Levy unchanged.
-  Arrows later (with raids).
+  Arrows later (with raids). SHORT OF INPUTS (Ibrahim 25 Dec: card said "0.8 spears a day" but nothing came): Economy
+  records made_share / short_of per job each tick; cards show "Short of iron: 0 in store - ..." and the real rate, the
+  Orders page says Stopped/Slowed, warning "<Job> stopped: no <good>". Arms piles carry from 0.99 (rounding).
 - SOLDIERS NEED BARRACKS AND TRAINING (Ibrahim 25 Dec): soldier places come only from barracks (Economy.MANOR_SOLDIERS
   0; the start has no soldiers); no recruits of a type without its ground (training yard; archers: archery range).
   New retinue soldiers are RECRUITS (Estate.recruits, days trained each) for Military.RECRUIT_DAYS (10) on their ground

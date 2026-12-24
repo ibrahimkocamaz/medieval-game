@@ -80,6 +80,8 @@ var needs := {}  # need -> 0..1
 var mood := 60.0  # what satisfaction is moving towards
 var work_factor := 1.0
 var rates := {}  # good -> change per day, for the HUD
+var made_share := {}  # job -> 0..1, how much of what its workers could make they really made (inputs)
+var short_of := {}  # job -> the input good that held it back ("" if none)
 var silver_rate := 0.0
 var fertility := 1.0  # average soil quality of the fields
 var field_haul := 1.0
@@ -395,6 +397,22 @@ func kits_for() -> Dictionary:
 	return out
 
 
+## Why a job makes less than it could: "Short of iron: 0 in store (iron comes from a mine + bloomery)".
+func short_text(job: String) -> String:
+	var good: String = short_of.get(job, "")
+	if good == "":
+		return ""
+	var maker := ""
+	for j in Catalog.JOBS:
+		if Catalog.JOBS[j].get("out", {}).has(good):
+			maker = Catalog.JOBS[j].name.to_lower()
+			break
+	var text := "Short of %s: %d in store" % [Catalog.good_name(good).to_lower(), int(estate.stock[good])]
+	if good == "iron":
+		return text + " - iron comes from miners (mine) and smelters (bloomery), or buy it from merchants"
+	return text + (" - made by %s" % maker if maker != "" else "") + ", or buy it from merchants"
+
+
 ## Arms still wanted from the workshops: what is left of the "make" order, plus what is
 ## missing from the spare the lord wants kept (counting arms on their way to the armoury).
 func order_wanted(good: String) -> float:
@@ -471,6 +489,8 @@ func tick(dt_days: float, builder_demand: int) -> void:
 	effective["farmer"] = 0.0 if haulage.is_full(Haulage.FIELDS) else workers.farmer * fertility
 
 	# Production.
+	made_share.clear()
+	short_of.clear()
 	for job_key in Catalog.JOB_ORDER:
 		var job: Dictionary = Catalog.JOBS[job_key]
 		if not job.has("out") or effective[job_key] <= 0.0:
@@ -489,9 +509,13 @@ func tick(dt_days: float, builder_demand: int) -> void:
 		if ordered <= 0.001:
 			continue
 		amount = minf(amount, ordered / dt_days)
+		var could := amount
 		for good in job.get("in", {}):  # only as much as the inputs allow
 			var have: float = s[good] / dt_days + change[good]
-			amount = minf(amount, maxf(have, 0.0) / job["in"][good])
+			if maxf(have, 0.0) / job["in"][good] < amount:
+				amount = maxf(have, 0.0) / job["in"][good]
+				short_of[job_key] = good
+		made_share[job_key] = amount / could if could > 0.0 else 1.0
 		if job.has("land"):
 			var good: String = job.out.keys()[0]
 			amount = _take_from_land(job_key, amount * job.out[good] * dt_days) / dt_days / job.out[good]
@@ -937,6 +961,9 @@ func describe_piece(id: int) -> PackedStringArray:
 				for good in info.out:
 					if order_wanted(good) <= 0.001:
 						per_day = 0.0
+				if per_day > 0.0 and short_of.has(job):
+					per_day *= made_share.get(job, 1.0)  # the inputs are short: only what they allow
+					out.append(short_text(job))
 				if info.has("season"):
 					per_day *= Catalog.SEASON_FACTORS[info.season][estate.season()]
 				var made := PackedStringArray()
@@ -1015,6 +1042,11 @@ func warnings() -> PackedStringArray:
 		if Catalog.GOODS[good].get("eat", false):
 			food_rate += rates[good]
 			food += s[good]
+	for job in short_of:
+		if made_share.get(job, 1.0) < 0.05 and workers.get(job, 0) > 0:
+			var how := short_text(job).get_slice(" - ", 1) if short_text(job).contains(" - ") else "buy some from merchants"
+			out.append("%s stopped: no %s. %s." % [Catalog.JOBS[job].name, Catalog.good_name(short_of[job]).to_lower(),
+					how.left(1).to_upper() + how.substr(1)])
 	if s.tools <= 0.0:
 		out.append("No tools: everyone works at %d%%. Smiths make tools from iron and timber." % roundi(NO_TOOLS_FACTOR * 100.0))
 	elif s.tools < working_people():

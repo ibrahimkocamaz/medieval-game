@@ -205,7 +205,7 @@ func _next(p: Dictionary) -> void:
 		var store := economy.haulage.main_kind(source) if source >= 0 else ""
 		# Arms are carried as soon as one is finished; other goods after a couple of work rounds.
 		if store != "" and (p.trips >= 2 or store == "arms") \
-				and economy.haulage.amount_for(source, store) >= (1.0 if store == "arms" else 5.0) and _pick_up(p, source, store):
+				and economy.haulage.amount_for(source, store) >= (0.99 if store == "arms" else 5.0) and _pick_up(p, source, store):
 			p.trips = 0
 			return
 		if p.trips >= 2:

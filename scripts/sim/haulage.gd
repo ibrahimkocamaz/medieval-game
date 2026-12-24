@@ -151,7 +151,7 @@ func fullest(busy: Dictionary, at_least := 15.0) -> Array:
 		if kind == "":
 			continue
 		var n: float = amount_for(source, kind) - busy.get(source, 0) * LOAD
-		if n < (1.0 if kind == "arms" else at_least):  # arms are few but wanted: carry even one
+		if n < (0.99 if kind == "arms" else at_least):  # arms are few but wanted: carry even one
 			continue
 		var fill: float = n / cap(source)
 		if fill > best_fill:

@@ -1020,6 +1020,10 @@ func _update_arms_orders() -> void:
 			row.status.text = "Made: %d being carried to the armoury" % roundi(coming)
 		elif want <= 0.001:
 			row.status.text = "%d workshop%s resting" % [places, "" if places == 1 else "s"]
+		elif eco.short_of.has(job) and eco.made_share.get(job, 1.0) < 0.05:
+			row.status.text = "Stopped. " + eco.short_text(job)
+		elif eco.short_of.has(job):
+			row.status.text = "Slowed (%d%%). " % roundi(eco.made_share[job] * 100.0) + eco.short_text(job)
 		else:
 			row.status.text = "%d of %d workshop%s making them, from %s" % [working, places, "" if places == 1 else "s", " + ".join(needs).to_lower()]
 	var room: float = eco.storage.get("arms", 0.0)
