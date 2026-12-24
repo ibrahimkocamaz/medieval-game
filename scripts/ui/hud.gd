@@ -930,8 +930,8 @@ func _update_people() -> void:
 	var e: Estate = main.estate
 	population_label.text = "People %d: %d children, %d adults (the only ones who work), %d elders.  Homes %d.\nChildren grow up into adults, about a third of them each year; adults grow old after about 14 years." % [
 			e.people(), roundi(e.children), e.adults(), roundi(e.elders), eco.homes]
-	var arriving := "  A family is on its way (%d%%)." % roundi(e.arrivals / Economy.FAMILY * 100.0) if e.arrivals > 0.05 else ""
-	mood_label.text = "Satisfaction %d%% (heading to %d%%). Above 50%% families move in, below 35%% people leave.%s" % [
+	var arriving := "  %s is on the way (%d%%)." % [eco.group_text().capitalize(), roundi(e.arrivals / eco.group_size() * 100.0)] if e.arrivals > 0.05 else ""
+	mood_label.text = "Satisfaction %d%% (heading to %d%%). Above 50%% newcomers move in, below 35%% people leave.%s" % [
 			roundi(e.satisfaction), roundi(eco.mood), arriving]
 	mood_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	mood_label.custom_minimum_size = Vector2(580, 0)
@@ -1274,7 +1274,7 @@ func _update_top_bar() -> void:
 	chips.people.tooltip_text = "Everyone: %d children, %d adults, %d elders.\nHomes for %d.\nChildren grow up into adults (about a third of them each year)." % [
 			roundi(e.children), e.adults(), roundi(e.elders), eco.homes]
 	var eco_days: float = eco.days_to_family()
-	chips.people.tooltip_text += "\nNext family of 4: %s" % (("in about %d days" % ceili(eco_days)) if eco_days >= 0.0 else "won't come - " + eco.no_family_reason())
+	chips.people.tooltip_text += "\nNext to move in, %s: %s" % [eco.group_text(), ("in about %d days" % ceili(eco_days)) if eco_days >= 0.0 else "won't come - " + eco.no_family_reason()]
 	if pr.next_text() != "":
 		chips.people.tooltip_text += "\nNew buildings at the next stage - %s" % pr.next_text()
 	chips.workers.text = "Workers %d (%d free)" % [e.adults(), eco.unassigned]
@@ -1282,7 +1282,7 @@ func _update_top_bar() -> void:
 			e.adults(), e.adults() - eco.unassigned, eco.unassigned, roundi(e.children), roundi(e.elders)]
 	chips.workers.add_theme_color_override("font_color", INK)
 	chips.mood.text = "Happy %d%%" % roundi(e.satisfaction)
-	chips.mood.tooltip_text = "Satisfaction, heading to %d%%.\nAbove 50%% families move in (if there are 4 free homes and food), below 35%% people leave.\nSee People (P)." % roundi(eco.mood)
+	chips.mood.tooltip_text = "Satisfaction, heading to %d%%.\nAbove 50%% newcomers move in (if there are free homes and food), below 35%% people leave.\nSee People (P)." % roundi(eco.mood)
 	chips.mood.add_theme_color_override("font_color", INK if e.satisfaction >= 35.0 else RED_INK)
 	chips.silver.text = "Silver %d %s" % [e.silver, _rate_text(eco.silver_rate)]
 	chips.silver.tooltip_text = "Tax %s; soldiers' wages %.1f a day" % [Estate.TAX_NAMES[e.tax].to_lower(), eco.military.wages(eco)]

@@ -43,7 +43,11 @@ const ADULT_YEARS := 14.0
 const ELDER_YEARS := 4.0
 const STARVING_PER_DAY := 0.012  # share lost (dying or leaving) per day with no food at all
 const HOMELESS_LEAVING := 0.03  # share of the people without a home leaving per day
-const FAMILY := 4  # immigrants arrive as a family: 2 adults, 2 children
+const FAMILY := 4  # the biggest group that arrives together: 2 adults, 2 children
+## Who comes (Ibrahim 25 Dec: "why not 1 or 2"): [adults, children, weight].
+const NEWCOMERS := [[1, 0, 3.0], [2, 0, 3.0], [2, 1, 2.0], [2, 2, 2.0]]
+var next_group := Vector2i(2, 2)  # adults, children of the group on its way (rolled again after each arrival)
+var _arrival_rng := RandomNumberGenerator.new()
 ## Needs: weight in satisfaction.
 const NEEDS := {"food": 3.0, "homes": 2.0, "warmth": 2.0, "water": 1.5, "variety": 1.0, "clothes": 1.0,
 		"faith": 1.0, "drink": 0.5, "safety": 1.0, "roads": 1.0}
@@ -115,6 +119,8 @@ func _init(t: Territory, e: Estate, w: WalkGrid) -> void:
 	territory = t
 	estate = e
 	walk = w
+	_arrival_rng.randomize()
+	_roll_group()
 	military = Military.new(e)
 	haulage = Haulage.new(self)
 	t.plans_changed.connect(func(): _dirty = true)
@@ -876,15 +882,52 @@ func _people(dt_days: float) -> void:
 		e.elders *= 1.0 - lose
 	# Families move in when the town is good to live in and there are homes for them.
 	# Ibrahim 25 Dec: "it takes forever to reach 20 people": a family every ~6 days at 60% (was ~40).
+	_fit_group()
 	if no_family_reason() == "":
 		e.arrivals += arrival_rate() * dt_days
-		if e.arrivals >= FAMILY:
+		if e.arrivals >= group_size():
 			e.arrivals = 0.0
-			e.adults_f += 2.0
-			e.children += 2.0
-			news.emit("A family of %d moved into the village" % FAMILY)
+			e.adults_f += next_group.x
+			e.children += next_group.y
+			if folk != null:
+				folk.incoming.append(next_group)  # Folk makes the people (and says who came)
+			else:
+				news.emit("%s moved into the village" % group_text().capitalize())
+			_roll_group()
 	else:
 		e.arrivals = maxf(e.arrivals - 0.1 * dt_days, 0.0)
+
+
+func group_size() -> int:
+	return next_group.x + next_group.y
+
+
+## "a newcomer", "a couple", "a family of 3".
+func group_text() -> String:
+	if next_group.x == 1:
+		return "a newcomer"
+	return "a couple" if next_group.y == 0 else "a family of %d" % group_size()
+
+
+## A group too big for the free homes makes way for one that fits (a family of 4 never blocks a lone newcomer).
+func _fit_group() -> void:
+	var room := floori(homes - estate.population())
+	if room >= 1 and room < group_size():
+		_roll_group(room)
+
+
+func _roll_group(most := 99) -> void:
+	var fits := NEWCOMERS.filter(func(g): return g[0] + g[1] <= most)
+	var total := 0.0
+	for g in fits:
+		total += g[2]
+	var r := _arrival_rng.randf() * total
+	for g in fits:
+		r -= g[2]
+		if r <= 0.0:
+			next_group = Vector2i(g[0], g[1])
+			return
+	next_group = Vector2i(fits[-1][0], fits[-1][1]) if not fits.is_empty() else Vector2i(1, 0)
 
 
 ## Arrivals (people) a day while families can come: about a family every 6 days at 60%, faster when happier.
@@ -897,8 +940,10 @@ func no_family_reason() -> String:
 	var pop := estate.population()
 	if estate.satisfaction <= 50.0:
 		return "people are not happy enough (need over 50%)"
-	if homes - pop < FAMILY:
-		return "no room: a family needs %d free homes (you have %d) - build a cottage or house" % [FAMILY, maxi(floori(homes - pop), 0)]
+	if homes - pop < 1.0:
+		return "no free homes - build a cottage or house"
+	if homes - pop < group_size():
+		return "no room: %s needs %d free homes (you have %d) - build a cottage or house" % [group_text(), group_size(), floori(homes - pop)]
 	if needs.food < 0.99 or _food_stock() < pop * 20.0:
 		return "not enough food in store (need %d)" % roundi(pop * 20.0)
 	return ""
@@ -908,7 +953,7 @@ func no_family_reason() -> String:
 func days_to_family() -> float:
 	if no_family_reason() != "":
 		return -1.0
-	return maxf(FAMILY - estate.arrivals, 0.0) / maxf(arrival_rate(), 0.01)
+	return maxf(group_size() - estate.arrivals, 0.0) / maxf(arrival_rate(), 0.01)
 
 
 func _food_stock() -> float:
@@ -1183,7 +1228,7 @@ func warnings() -> PackedStringArray:
 	elif camp_id != 0:
 		out.append("Still in camp: it packs up once other homes house everyone (%d of %d) and the stores hold everything." % [homes - camp_homes, estate.people()])
 	if territory.manor_id() != 0 and estate.stage < 3 and no_family_reason() != "":
-		out.append("No new families will come: " + no_family_reason() + ".")
+		out.append("No newcomers will come: " + no_family_reason() + ".")
 	for job in short_of:
 		if made_share.get(job, 1.0) < 0.05 and workers.get(job, 0) > 0:
 			var how := short_text(job).get_slice(" - ", 1) if short_text(job).contains(" - ") else "buy some from merchants"

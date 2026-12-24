@@ -9,6 +9,7 @@ extends RefCounted
 ## What a person is doing right now comes from their figure (VillagerView.activity).
 
 signal news(text: String)
+var incoming: Array = []  # newcomer groups (Vector2i adults, children) Economy let in, made on the next update
 
 const MALE := ["John", "William", "Thomas", "Richard", "Robert", "Henry", "Walter", "Hugh", "Roger", "Ralph",
 		"Simon", "Geoffrey", "Nicholas", "Adam", "Peter", "Stephen", "Gilbert", "Alan", "Philip", "Godfrey",
@@ -159,6 +160,8 @@ func update(dt_days: float) -> void:
 			_grow_up(_oldest("child"))
 		elif have.elder < want.elder and have.adult > want.adult:
 			_grow_old(_oldest("adult"))
+		elif not incoming.is_empty() and have.adult + incoming[0].x <= want.adult and have.child + incoming[0].y <= want.child:
+			_group_arrives(incoming.pop_front())
 		elif have.adult + 2 <= want.adult and have.child + 2 <= want.child:
 			_family_arrives()
 		elif have.child < want.child:
@@ -242,17 +245,32 @@ func _birth() -> void:
 		child.home = mother.home
 
 
-func _family_arrives() -> void:
+## Newcomers Economy let in (Vector2i adults, children): one person, a couple, or a couple with children.
+func _group_arrives(g: Vector2i) -> void:
+	if g.x >= 2:
+		var ids := _family_arrives(g.y)
+		var first: Dictionary = people[ids[0]]
+		var what := "with %d child%s" % [g.y, "ren" if g.y > 1 else ""] if g.y > 0 else ""
+		news.emit(("%s and %s %s moved in %s" % [first.first, people[ids[1]].first, first.family, what]).strip_edges())
+		return
+	var p := _add("m" if rng.randf() < 0.6 else "f", _family_name(), rng.randf_range(17.0, 35.0), "adult", _new_household())
+	news.emit("%s, a newcomer, moved in" % full_name(p.id))
+
+
+func _family_arrives(children := 2) -> Array:
 	var hid := _new_household()
 	var family := _family_name()
 	var husband := _add("m", family, rng.randf_range(24.0, 40.0), "adult", hid)
 	var wife := _add("f", family, clampf(husband.age - rng.randf_range(0.0, 6.0), 19.0, 40.0), "adult", hid)
 	husband.spouse = wife.id
 	wife.spouse = husband.id
-	for k in 2:
+	var ids := [husband.id, wife.id]
+	for k in children:
 		var child := _add("m" if rng.randf() < 0.5 else "f", family, rng.randf_range(0.5, minf(12.0, wife.age - 18.0)), "child", hid)
 		child.father = husband.id
 		child.mother = wife.id
+		ids.append(child.id)
+	return ids
 
 
 ## Someone of this stage leaves: from a household already leaving if there is one, else the
