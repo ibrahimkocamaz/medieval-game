@@ -104,7 +104,8 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     stone, tools, 2 spears/shields, 100 silver) on EMPTY land, NO ROAD (Ibrahim 25 Dec: "remove the road and let me
     set up the camp where i want"). The lord places the CAMP (Building > Manor > Camp, first in the picker; once, before
     the hall; pitched at once, no order; WorldView._draw_camp tents + cart + fire; homes 10, storage food 1500 / goods
-    400 / arms 20, water 12). TIME WAITS (main: dt 0) until the camp exists. Then the manor hall. The camp PACKS UP BY
+    400 / arms 20, water 12). TIME WAITS (main: dt 0) until the camp exists. Then the manor hall. Campers MOVE INTO real homes as soon as one has room (Ibrahim 25 Dec;
+    Folk.house: camp homes are used last, households kept together). The camp PACKS UP BY
     ITSELF (Economy.camp_can_go / pack_camp, checked by main once a second, toast) once a manor hall exists, the other
     homes house everyone and the other stores hold every good in stock. Warnings guide each step. A hall + 80-square
     field + 4 farmers reaches 19 people in year 1. Save version 7 (older saves copied to user://territory_old_v<N>.json).

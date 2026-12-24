@@ -222,7 +222,7 @@ func recount() -> void:
 		homes += piece.get("homes", 0)
 		if piece.has("homes") and reachable:
 			home_cells.append(entrance.out)
-			houses.append({"id": id, "homes": piece.homes, "door": entrance.out, "road": piece.get("camp", false) or walk.touches_network(cells)})
+			houses.append({"id": id, "homes": piece.homes, "door": entrance.out, "road": piece.get("camp", false) or walk.touches_network(cells), "camp": piece.get("camp", false)})
 		for kind in piece.get("storage", {}):
 			if reachable:
 				storage[kind] += piece.storage[kind]

@@ -288,18 +288,24 @@ func _leave(stage: String) -> void:
 ## Puts everyone in a house: people keep their home while it stands and has room; households
 ## without one move in together where they fit (nearest the manor first), split if they must.
 ## `houses` is Economy.houses ([{"id", "homes", "door"}], nearest the manor first).
+## The camp is only a stopgap (Ibrahim 25 Dec: "when i make homes, people should move out from the camp"):
+## everyone in it looks for a real home each time, households first, and the camp is used last.
 func house(houses: Array) -> void:
 	var room := {}
+	var camps := {}
 	for h in houses:
 		room[h.id] = h.homes
+		if h.get("camp", false):
+			camps[h.id] = true
+	houses = houses.filter(func(h): return not camps.has(h.id)) + houses.filter(func(h): return camps.has(h.id))
 	var ids := people.keys()
 	ids.sort_custom(func(a, b): return people[a].household < people[b].household or (people[a].household == people[b].household and a < b))
 	for id in ids:
 		var p: Dictionary = people[id]
-		if room.get(p.home, 0) > 0:
+		if room.get(p.home, 0) > 0 and not camps.has(p.home):
 			room[p.home] -= 1
 		else:
-			p.home = 0
+			p.home = 0  # also campers: they move into a house if one has room, else back to the camp
 	# Households (or the part of one) without a home.
 	var waiting := {}  # household -> [ids]
 	for id in ids:
@@ -314,7 +320,7 @@ func house(houses: Array) -> void:
 		var best := 0
 		for id in people:
 			var q: Dictionary = people[id]
-			if q.household == hid and q.home != 0 and room.get(q.home, 0) > 0:
+			if q.household == hid and q.home != 0 and room.get(q.home, 0) > 0 and not camps.has(q.home):
 				best = q.home
 				break
 		if best == 0:
