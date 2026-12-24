@@ -33,6 +33,7 @@ var elders := 0.0
 ## there are fewer places or people.
 var jobs := {}
 var stock := {}
+var orders := {}  # good (Catalog.ORDER_GOODS) -> {"make": still to make (float), "keep": spare to keep in the armouries}
 var silver := 0.0
 var tax := 2
 var satisfaction := 60.0  # 0-100, moves slowly towards what the needs say
@@ -58,6 +59,9 @@ func reset() -> void:
 	jobs.clear()
 	for job in Catalog.JOB_ORDER:
 		jobs[job] = int(START_JOBS.get(job, 0))
+	orders.clear()
+	for good in Catalog.ORDER_GOODS:
+		orders[good] = {"make": 0.0, "keep": 0}
 	stock.clear()
 	for good in Catalog.GOODS:
 		stock[good] = float(START_STOCK.get(good, 0.0))
@@ -126,7 +130,7 @@ func date_text() -> String:
 func save_data() -> Dictionary:
 	return {"day": day, "children": children, "adults": adults_f, "elders": elders, "jobs": jobs, "stock": stock,
 			"silver": silver, "tax": tax, "satisfaction": satisfaction, "levy": levy, "levy_called": levy_called,
-			"drill": drill, "training": training, "experience": experience, "arrivals": arrivals}
+			"drill": drill, "training": training, "experience": experience, "arrivals": arrivals, "orders": orders}
 
 
 func load_data(data: Dictionary) -> void:
@@ -141,6 +145,9 @@ func load_data(data: Dictionary) -> void:
 		if stock.has(key):
 			stock[key] = float(data.stock[key])
 	silver = float(data.get("silver", silver))
+	for key in data.get("orders", {}):
+		if orders.has(key):
+			orders[key] = {"make": float(data.orders[key].get("make", 0)), "keep": int(data.orders[key].get("keep", 0))}
 	tax = int(data.get("tax", tax))
 	satisfaction = float(data.get("satisfaction", satisfaction))
 	levy = int(data.get("levy", 0))

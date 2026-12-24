@@ -8,7 +8,8 @@ extends Node2D
 ## - woodcutters, quarrymen and miners work the next square the economy takes from,
 ## - foragers and hunters roam the forest, fishers stand on the bank, foresters plant,
 ## - craftsmen, priests and innkeepers work INSIDE, at their workstation (Interiors),
-## - builders work at building sites,
+## - builders work at building sites, carters drive their carts between the fullest piles and
+##   the stores (big loads, quicker), waiting at the cart shed when nothing needs carrying,
 ## - soldiers drill on the training yard or archery range, or stand guard at gates and towers,
 ## and after some work they carry what they made to the nearest store; unassigned
 ## villagers carry from the fullest piles. The loads are REAL (Haulage): taken off the
@@ -32,6 +33,7 @@ const SKIN := [Color(0.93, 0.78, 0.62), Color(0.85, 0.66, 0.5), Color(0.7, 0.5, 
 const HAIR := [Color(0.25, 0.17, 0.1), Color(0.12, 0.1, 0.08), Color(0.6, 0.45, 0.25), Color(0.5, 0.25, 0.12), Color(0.6, 0.6, 0.58)]
 const TOOLS := {"woodcutter": "axe", "quarryman": "pick", "miner": "pick", "builder": "hammer", "smith": "hammer",
 		"carpenter": "hammer", "farmer": "spade", "gardener": "spade", "forester": "spade"}
+const CART_PACE := 1.5  # carters with their cart are this much quicker
 const FIGURE := 0.36  # metres: body radius (a little larger than life, to be seen)
 
 var rig  # for the paper look (figures fade a little on the planning table)
@@ -199,7 +201,7 @@ func _next(p: Dictionary) -> void:
 		p.trips = 0
 		var source := _source_of(p)
 		var store := economy.haulage.main_kind(source) if source >= 0 else ""
-		if store != "" and economy.haulage.amount_for(source, store) >= 5.0 and _pick_up(p, source, store):
+		if store != "" and economy.haulage.amount_for(source, store) >= (1.0 if store == "arms" else 5.0) and _pick_up(p, source, store):
 			return
 	match kind:
 		"field":
@@ -229,6 +231,8 @@ func _next(p: Dictionary) -> void:
 				_go(p, territory.cell_of(i), "work")
 		"soldier":
 			_soldier(p)
+		"carry":
+			_carter(p)
 		_:
 			if job == "child":
 				_child(p)
@@ -279,6 +283,28 @@ func _carrier(p: Dictionary) -> void:
 		_go(p, market[_rng.randi_range(0, market.size() - 1)], "chat")
 		return
 	_go_home(p)
+
+
+## Carters: to the fullest pile (one cart per pile at a time), load the cart, to the store;
+## when nothing waits, back to the cart shed.
+func _carter(p: Dictionary) -> void:
+	var busy := {}
+	for q in _people:
+		if q.get("then", "") == "pickup" and (q.state == "walk" or q.state == "wait"):
+			busy[q.fetch] = busy.get(q.fetch, 0) + (3 if q.job == "carter" else 1)
+	var pick := economy.haulage.fullest(busy, 30.0)
+	if not pick.is_empty():
+		p.fetch = pick[0]
+		p.fetch_kind = pick[1]
+		if pick[0] == Haulage.FIELDS:
+			_go(p, _pick(economy.field_cells, p.home), "pickup")
+		else:
+			_go_in(p, pick[0], ["store", "work"], "pickup")
+		return
+	if p.place.get("id", 0) != 0:
+		_go_in(p, p.place.id, ["store", "sit"], "idle")
+	else:
+		_go(p, p.home, "idle")
 
 
 ## Children play near their home, and sometimes run to the market square.
@@ -334,7 +360,7 @@ func _source_of(p: Dictionary) -> int:
 
 ## Takes a load off a pile for stores of this kind and sets off to the store with it.
 func _pick_up(p: Dictionary, source: int, kind: String) -> bool:
-	var got := economy.haulage.take(source, kind)
+	var got := economy.haulage.take(source, kind, Haulage.CART_LOAD if p.job == "carter" else Haulage.LOAD)
 	if got.is_empty():
 		return false
 	p.token = got.token
@@ -524,7 +550,7 @@ func _update(p: Dictionary, dt: float) -> void:
 				var c := territory.cell_at(p.pos)
 				var cost: int = walk.cost[territory.cell_index(c)] if territory.in_bounds(c) and walk.cost[territory.cell_index(c)] > 0 else WalkGrid.COST_OPEN
 				p.pace = WALK_SPEED * float(WalkGrid.COST_OPEN) / cost  # quicker on roads, slower in fields
-				p.pace *= 0.7 if p.job == "elder" else 1.15 if p.job == "child" else 1.0
+				p.pace *= 0.7 if p.job == "elder" else 1.15 if p.job == "child" else CART_PACE if p.job == "carter" else 1.0
 				var step: float = p.pace * dt
 				if to.length() <= step:
 					p.pos = Vector3(target.x, 0, target.z)
@@ -592,6 +618,8 @@ func _draw_person(p: Dictionary, alpha: float) -> void:
 	var soldier: bool = SOLDIER_CLOTHES.has(p.job)
 	var clothes: Color = SOLDIER_CLOTHES[p.job] if soldier else CLOTHES[k % CLOTHES.size()]
 	var sway := sin(_clock * 9.0 + p.seed) if walking else 0.0
+	if p.job == "carter":
+		_draw_cart(at + fwd * 1.15, fwd, side, p.load != "", alpha)
 	draw_circle(at + Vector2(0.12, 0.14), fig * 1.05, Color(0, 0, 0, 0.28 * alpha))
 	# Arms and hands.
 	var hand_r := at + side * fig * 0.95 + fwd * fig * (0.35 * sway)
@@ -632,6 +660,26 @@ func _draw_person(p: Dictionary, alpha: float) -> void:
 	if p.job == "elder":
 		hair = Color(0.82, 0.82, 0.8)  # grey with age
 	draw_circle(head - fwd * fig * 0.12, fig * 0.48, Color(hair, alpha))
+
+
+## A handcart pulled ahead of the carter: shafts, a plank bed with sides, two wheels, the load.
+func _draw_cart(c: Vector2, fwd: Vector2, side: Vector2, loaded: bool, alpha: float) -> void:
+	var wood := Color(0.52, 0.36, 0.2, alpha)
+	var dark := Color(0.32, 0.21, 0.12, alpha)
+	var half_l := fwd * 0.75
+	var half_w := side * 0.5
+	var bed := PackedVector2Array([c - half_l - half_w, c + half_l - half_w, c + half_l + half_w, c - half_l + half_w])
+	draw_colored_polygon(PackedVector2Array([bed[0] + Vector2(0.15, 0.18), bed[1] + Vector2(0.15, 0.18), bed[2] + Vector2(0.15, 0.18), bed[3] + Vector2(0.15, 0.18)]), Color(0, 0, 0, 0.25 * alpha))
+	for s in [-1.0, 1.0]:
+		draw_line(c + side * 0.62 * s - fwd * 0.3, c + side * 0.62 * s + fwd * 0.3, Color(0.2, 0.18, 0.16, alpha), 0.16)  # wheels
+		draw_line(c - half_l + side * 0.3 * s, c - half_l - fwd * 0.75 + side * 0.25 * s, dark, 0.07)  # shafts to the carter
+	draw_colored_polygon(bed, wood)
+	draw_polyline(PackedVector2Array([bed[0], bed[1], bed[2], bed[3], bed[0]]), dark, 0.07)
+	if loaded:
+		for k in 3:
+			for j in 2:
+				var at := c + fwd * (-0.45 + 0.45 * k) + side * (-0.2 + 0.4 * j)
+				draw_circle(at, 0.2, Color(0.8, 0.7, 0.48, alpha))
 
 
 # --- Helpers -----------------------------------------------------------------------

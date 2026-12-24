@@ -217,14 +217,16 @@ Ibrahim: walking as the lord is one of the LAST things. Before that:
 5. DONE 24 Dec: the big step above (village start, walking, chains, seasons, people, military, zones, map items).
    Not done yet: raids (Ibrahim: later), manual guard posts, horses/cavalry, beehives/chickens, hay for winter,
    saplings shown before they grow, disease.
-ARMS ORDERS (Ibrahim 25 Dec, "before I forget"; PROPOSED, not built): no soldier without his kit (now a missing kit
-only weakens him). ORDERS are a SHARED PAGE in the bottom-left dock (Ibrahim: not by clicking one armoury; with 5
-smithies and 2 armouries the town shares the work): set amounts (e.g. 20 spears, 10 bows, or "keep 10 spare"); every
-workshop of that kind works on open orders, finished arms go to the nearest armoury with room. Weaponsmith spears/
-swords (iron + timber), bowyer bows (+ arrows later, with raids), carpenter shields, armourer mail; smithy = tools.
-CARTS (Ibrahim 25 Dec, "before I forget"; PROPOSED): a cart shed building gives carter places (new job): carters only
-carry, take bigger loads faster (more on roads), so goods don't pile up; villagers without work still help.
-Both wait for Ibrahim's go.
+- ARMS ORDERS (Ibrahim 25 Dec: one SHARED screen, not per armoury): Orders page (O, dock button) per arms good
+  (Catalog.ORDER_GOODS spears/shields/bows/mail): Make N (one-off, Estate.orders[good].make, float) and Keep spare N
+  (topped up). Economy.order_wanted(good) = make + missing spare (stock + Haulage.pending); arms workshops only work
+  while wanted ("No orders: resting" on the card), all workshops of the kind share it; carriers take arms to the
+  nearest armoury (WalkGrid stores "arms"). NO RETINUE SOLDIER WITHOUT HIS KIT: Economy.kits_for() caps spearmen/
+  archers/men-at-arms by arms in store (best first); the rest "wait for their kit" (warning, Army page). Levy unchanged.
+  Arrows later (with raids).
+- CARTS (Ibrahim 25 Dec): Cart shed (Town, 5x3, 3 carter places) -> job carter (kind "carry"): carters only carry,
+  load 300 (Haulage.CART_LOAD) vs 100, x1.5 pace, push a handcart (VillagerView._draw_cart), go to the fullest pile
+  (one cart per pile), wait in the shed when nothing waits.
 NEXT BIG STEP after the 2D city building is set up (Ibrahim 24 Dec, "just notice down"; docs/DESIGN_ROADMAP.txt
 "CHANGES SINCE 1.0"): the lord has LOST HIS HOME and starts with a few trusted followers on a HUGE generated world
 map (like Songs of Syx): locations, connections, trade routes, neighbour cities and towns. He picks a territory

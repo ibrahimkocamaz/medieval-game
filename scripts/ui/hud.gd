@@ -14,8 +14,8 @@ const GrainShader := preload("res://shaders/paper_grain.gdshader")
 const INK := Color(0.2, 0.15, 0.1)
 const RED_INK := Color(0.62, 0.13, 0.08)
 const PARCHMENT := Color(0.95, 0.91, 0.82, 0.94)
-const PAGES := ["Jobs", "People", "Army", "Trade"]
-const PAGE_KEYS := {KEY_J: "Jobs", KEY_P: "People", KEY_K: "Army", KEY_T: "Trade"}
+const PAGES := ["Jobs", "People", "Army", "Orders", "Trade"]
+const PAGE_KEYS := {KEY_J: "Jobs", KEY_P: "People", KEY_K: "Army", KEY_O: "Orders", KEY_T: "Trade"}
 const SHOWN_WARNINGS := 2
 
 var main
@@ -81,6 +81,8 @@ var trade_box: VBoxContainer
 var trade_scroll: ScrollContainer
 var trade_label: Label
 var _trade_rows := {}  # good -> Label
+var orders_note: Label
+var _arms_rows := {}  # good -> {"have", "make", "keep", "status"} labels (Orders page)
 var reset_dialog: ConfirmationDialog
 var details_panel: PanelContainer
 var person_panel: PersonPanel  # the villager clicked on the land view
@@ -132,7 +134,7 @@ func setup(m) -> void:
 	root.add_child(corner)
 	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN  # the page opens upwards
-	for builder in [_build_jobs_tab, _build_people_tab, _build_army_tab, _build_trade_tab]:
+	for builder in [_build_jobs_tab, _build_people_tab, _build_army_tab, _build_arms_orders_tab, _build_trade_tab]:
 		builder.call()
 	for name in PAGES:
 		page_box.add_child(pages[name])
@@ -899,6 +901,8 @@ func _update_army() -> void:
 		for good in Catalog.SOLDIERS[type].kit:
 			kit.append(Catalog.good_name(good).to_lower())
 		var text := "%d serving, %d with %s, trained %d%%" % [n, m.equipped[type], " + ".join(kit), roundi(e.training[type] * 100.0)]
+		if type != "levy" and e.jobs[type] > n:
+			text += " - %d waiting for their kit (Orders, O)" % (e.jobs[type] - n)
 		if m.squads(type) > 0:
 			text += ", %d squad%s" % [m.squads(type), "" if m.squads(type) == 1 else "s"]
 		row.status.text = text
@@ -912,6 +916,114 @@ func _update_army() -> void:
 	var range_room: int = eco.zone_squares.get("archery_range", 0) / int(Blueprints.CATALOG.archery_range.per)
 	army_label.text = "Places %d of %d.  Wages %.1f silver a day.  Strength %.0f (safe for %d people).\nTraining yard: room for %d.  Archery range: room for %d.  Drill = time on the yard; guards stand at gates and towers." % [
 			used, eco.soldier_slots, m.wages(eco), m.strength, int(m.strength * Economy.PEOPLE_PER_SOLDIER), yard, range_room]
+
+
+# --- Orders tab: arms for the whole town (Ibrahim 25 Dec: one shared screen, not per armoury) ---
+
+## Which workshop job makes a good.
+func _maker_of(good: String) -> String:
+	for job in Catalog.JOBS:
+		if Catalog.JOBS[job].get("out", {}).has(good):
+			return job
+	return ""
+
+
+func _build_arms_orders_tab() -> void:
+	var col := VBoxContainer.new()
+	pages["Orders"] = col
+	var note := Label.new()
+	note.text = "Arms are made only when ordered. Every workshop of the right kind shares the work; carriers take what is made to the nearest armoury. Make = a one-off order. Keep spare = always keep this many in the armouries (the workshops top it up). Soldiers can only serve with their kit. Shift = 5 at a time."
+	note.add_theme_font_size_override("font_size", 12)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD
+	note.custom_minimum_size = Vector2(640, 0)
+	col.add_child(note)
+	for good in Catalog.ORDER_GOODS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var name_label := Label.new()
+		name_label.text = Catalog.good_name(good)
+		name_label.custom_minimum_size = Vector2(80, 0)
+		row.add_child(name_label)
+		var have := Label.new()
+		have.custom_minimum_size = Vector2(90, 0)
+		have.add_theme_font_size_override("font_size", 13)
+		row.add_child(have)
+		var labels := {"have": have}
+		for what in ["make", "keep"]:
+			var title := Label.new()
+			title.text = "Make" if what == "make" else "Keep spare"
+			title.add_theme_font_size_override("font_size", 13)
+			row.add_child(title)
+			row.add_child(_small_button("-", _change_arms_order.bind(good, what, -1)))
+			var count := Label.new()
+			count.custom_minimum_size = Vector2(34, 0)
+			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			row.add_child(count)
+			row.add_child(_small_button("+", _change_arms_order.bind(good, what, 1)))
+			labels[what] = count
+		var status := Label.new()
+		status.add_theme_font_size_override("font_size", 12)
+		row.add_child(status)
+		labels["status"] = status
+		col.add_child(row)
+		_arms_rows[good] = labels
+	orders_note = Label.new()
+	orders_note.add_theme_font_size_override("font_size", 13)
+	orders_note.autowrap_mode = TextServer.AUTOWRAP_WORD
+	orders_note.custom_minimum_size = Vector2(640, 0)
+	col.add_child(orders_note)
+
+
+func _change_arms_order(good: String, what: String, step: int) -> void:
+	var o: Dictionary = main.estate.orders[good]
+	var amount := step * (5 if Input.is_key_pressed(KEY_SHIFT) else 1)
+	if what == "make":
+		o.make = maxf(float(ceili(o.make - 0.001)) + amount, 0.0)
+	else:
+		o.keep = maxi(o.keep + amount, 0)
+	_update_arms_orders()
+
+
+func _update_arms_orders() -> void:
+	if _arms_rows.is_empty() or not pages["Orders"].visible:
+		return
+	var eco: Economy = main.economy
+	var e: Estate = main.estate
+	for good in _arms_rows:
+		var row: Dictionary = _arms_rows[good]
+		var o: Dictionary = e.orders[good]
+		var coming: float = eco.haulage.pending(good)
+		row.have.text = "%d in store%s" % [int(e.stock[good]), " +%d" % roundi(coming) if coming >= 1.0 else ""]
+		row.make.text = str(ceili(o.make - 0.001))
+		row.keep.text = str(o.keep)
+		var job := _maker_of(good)
+		var places := 0
+		var working := 0
+		for w in eco.workplaces:
+			if w.job == job:
+				places += 1
+				if w.get("workers", 0) > 0:
+					working += 1
+		var maker: String = Catalog.JOBS[job].name.to_lower() if job != "" else "nobody"
+		var needs := PackedStringArray(Catalog.JOBS.get(job, {}).get("in", {}).keys().map(Catalog.good_name)).duplicate()
+		var want := eco.order_wanted(good)
+		if places == 0:
+			row.status.text = "No %s workshop yet: build one (Military)" % maker.trim_suffix("s")
+		elif working == 0:
+			row.status.text = "%d workshop%s, nobody working: set %s (Jobs)" % [places, "" if places == 1 else "s", maker]
+		elif want <= 0.001:
+			row.status.text = "%d workshop%s resting" % [places, "" if places == 1 else "s"]
+		else:
+			row.status.text = "%d of %d workshop%s making them, from %s" % [working, places, "" if places == 1 else "s", " + ".join(needs).to_lower()]
+	var room: float = eco.storage.get("arms", 0.0)
+	var kits := eco.kits_for()
+	var waiting := PackedStringArray()
+	for type in ["man_at_arms", "spearman", "archer"]:
+		var short: int = mini(e.jobs[type], eco.soldier_slots) - kits.get(type, 0)
+		if short > 0:
+			waiting.append("%d %s" % [short, Catalog.JOBS[type].name.to_lower()])
+	orders_note.text = "Armouries hold %d of each kind (the manor %d, each armoury %d).%s" % [room, Economy.BASE_STORAGE.arms,
+			Blueprints.CATALOG.armoury.storage.arms, ("\nWaiting for their kit: " + ", ".join(waiting)) if not waiting.is_empty() else ""]
 
 
 # --- Trade tab ------------------------------------------------------------------------
@@ -997,7 +1109,7 @@ func refresh() -> void:
 	else:
 		lines.append("WASD or middle/right drag: move    Scroll, pinch or - +: zoom")
 		lines.append("I: lift the roofs to see inside buildings    Click a villager: who they are")
-		lines.append("J: jobs    P: people    K: army    T: trade")
+		lines.append("J: jobs    P: people    K: army    O: orders (arms)    T: trade")
 	lines.append("Space: pause / resume    Ctrl+S: save    Ctrl+R: restart with new code")
 	lines.append("Tab: %s    H: this help    Esc: close panels" % ("back to the land" if planning else "the planning table"))
 	info.text = "\n".join(lines)
@@ -1144,6 +1256,7 @@ func _process(delta: float) -> void:
 		_update_people()
 		_update_army()
 		_update_trade()
+		_update_arms_orders()
 		_update_details()
 		_update_orders()
 		refresh()  # keep the built / planned counts current while workers build

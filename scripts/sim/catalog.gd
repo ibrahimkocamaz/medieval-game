@@ -81,6 +81,7 @@ const JOBS := {
 	"weaver": {"name": "Weavers", "in": {"wool": 2.0}, "out": {"cloth": 1.0}, "kind": "craft", "load": "sack"},
 	"tailor": {"name": "Tailors", "in": {"cloth": 1.0, "leather": 0.2}, "out": {"clothes": 1.5}, "kind": "craft", "load": "sack"},
 	"brickmaker": {"name": "Brickmakers", "in": {"clay": 2.0, "timber": 0.4}, "out": {"bricks": 3.0}, "kind": "craft", "load": "stone"},
+	"carter": {"name": "Carters", "kind": "carry"},  # only carry, with a cart: big loads, quick (cart shed)
 	"priest": {"name": "Priests", "kind": "service"},
 	"innkeeper": {"name": "Innkeepers", "kind": "service"},
 	"builder": {"name": "Builders", "kind": "build"},
@@ -92,7 +93,7 @@ const JOBS := {
 const JOB_ORDER := ["farmer", "gardener", "herder", "forager", "fisher", "hunter", "woodcutter", "forester",
 		"quarryman", "miner", "clay_digger", "miller", "baker", "brewer", "sawyer", "charcoal_burner", "smelter",
 		"smith", "weaponsmith", "bowyer", "carpenter", "armourer", "tanner", "weaver", "tailor", "brickmaker",
-		"priest", "innkeeper", "spearman", "archer", "man_at_arms", "builder"]
+		"carter", "priest", "innkeeper", "spearman", "archer", "man_at_arms", "builder"]
 
 ## Animals live in barns and graze the fenced pasture. The herd grows (breeds) up to what
 ## the grass can feed; herders slaughter what goes over SLAUGHTER_AT of that for meat and
@@ -109,6 +110,9 @@ const SLAUGHTER_AT := 0.8
 ## Soldier types. "kit": what each one needs from the armoury. "wage": silver per day
 ## (retinue only). "power": strength of one, fully equipped and trained. "trains_at":
 ## the painted zone where they drill. Levies are villagers who keep their job.
+## Goods made only when ordered (the Orders page): the arms of the army.
+const ORDER_GOODS := ["spears", "shields", "bows", "mail"]
+
 const SOLDIERS := {
 	"spearman": {"name": "Spearmen", "kit": {"spears": 1, "shields": 1}, "wage": 0.25, "power": 1.0, "trains_at": "training_yard"},
 	"archer": {"name": "Archers", "kit": {"bows": 1}, "wage": 0.3, "power": 0.9, "trains_at": "archery_range"},

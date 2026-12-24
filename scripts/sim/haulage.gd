@@ -12,6 +12,7 @@ extends RefCounted
 
 const FIELDS := 0  # source id of the fields' pile (every other source is a workplace piece id)
 const LOAD := 100.0  # most one person carries in one trip (a sack cart, a barrow: PROPOSED)
+const CART_LOAD := 300.0  # a carter's cart (PROPOSED)
 const PILE_DAYS := 20.0  # a pile holds this many days of its workplace's output, then work stops
 const MIN_PILE := 40.0
 const RATE_DAYS := 5.0  # the delivery rate shown in the stores is smoothed over about this long
@@ -150,13 +151,23 @@ func fullest(busy: Dictionary, at_least := 15.0) -> Array:
 		if kind == "":
 			continue
 		var n: float = amount_for(source, kind) - busy.get(source, 0) * LOAD
-		if n < at_least:
+		if n < (1.0 if kind == "arms" else at_least):  # arms are few but wanted: carry even one
 			continue
 		var fill: float = n / cap(source)
 		if fill > best_fill:
 			best_fill = fill
 			best = [source, kind]
 	return best
+
+
+## How much of a good waits on piles or is being carried (not in stock yet).
+func pending(good: String) -> float:
+	var n := 0.0
+	for source in piles:
+		n += piles[source].get(good, 0.0)
+	for token in in_transit:
+		n += in_transit[token].cargo.get(good, 0.0)
+	return n
 
 
 ## Lines for a building's card: what waits there to be carried.

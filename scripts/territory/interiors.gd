@@ -16,7 +16,7 @@ const USES := {
 	"forge": "work", "anvil": "work", "oven": "work", "millstone": "work", "loom": "work", "spin": "work",
 	"kettle": "work", "vat": "work", "workbench": "work", "block": "work", "pit": "work", "mound": "work",
 	"furnace": "work", "kiln": "work", "grindstone": "work", "counter": "work", "altar": "work",
-	"stonebench": "work", "tanvat": "work", "shaft": "work", "seedlings": "work",
+	"stonebench": "work", "tanvat": "work", "shaft": "work", "seedlings": "work", "cart": "work",
 	"crates": "store", "sacks": "store", "barrels": "store", "bin": "store", "logs": "store",
 	"woodpile": "store", "planks": "store", "blocks": "store", "ore": "store", "clay": "store",
 	"iron": "store", "hides": "store", "baskets": "store", "hay": "store",
@@ -181,6 +181,9 @@ const LAYOUTS := {
 		["round", 0.8, 5.8, 1.4, 1.4], ["round", 7.6, 5.0, 1.4, 1.4], ["round", 9.8, 5.0, 1.4, 1.4],
 		["chair", 2.4, 3.6, 0.6, 0.6], ["chair", 2.4, 6.2, 0.6, 0.6], ["chair", 7.0, 6.6, 0.6, 0.6],
 		["chair", 11.3, 5.4, 0.6, 0.6]],
+	"cart_shed": [  # 10 x 6 m, door x 4-6: carts wait here, the carters sit by the hay
+		["cart", 0.4, 0.4, 2.0, 3.4], ["cart", 7.6, 0.4, 2.0, 3.4], ["hooks", 3.0, 0.3, 4.0, 0.5],
+		["hay", 3.2, 1.4, 1.6, 1.4], ["wheel", 5.4, 1.5, 1.1, 1.1], ["bench", 0.4, 5.0, 2.0, 0.4]],
 	# --- Barns ---
 	"sheepfold": [  # 8 x 6 m
 		["hay", 0.3, 0.3, 2.0, 1.6], ["trough", 2.8, 0.3, 3.0, 0.5], ["pen", 0.3, 2.4, 1.6, 3.3],

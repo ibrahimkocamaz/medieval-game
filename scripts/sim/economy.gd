@@ -346,10 +346,11 @@ func assign(builder_demand: int) -> void:
 	if estate.levy_called:
 		free -= mini(estate.levy, free)
 	var soldier_room := soldier_slots
+	var kits := kits_for()  # no retinue soldier without his kit (Ibrahim 25 Dec)
 	for job in Catalog.JOB_ORDER:
 		var places: int = slots[job]
 		if Catalog.is_soldier(job):
-			places = soldier_room
+			places = mini(soldier_room, kits.get(job, 0))
 		var n := mini(mini(estate.jobs[job], places), free)
 		workers[job] = n
 		free -= n
@@ -368,6 +369,37 @@ func assign(builder_demand: int) -> void:
 		left[w.job] -= n
 		w["workers"] = n
 	effective["farmer"] = workers["farmer"] * fertility * field_haul
+
+
+## How many of each retinue soldier the arms in store can equip (best soldiers first, as
+## Military hands out the kits). The levy is not limited: it goes as it is.
+func kits_for() -> Dictionary:
+	var left := {}
+	for good in Catalog.GOODS:
+		if Catalog.GOODS[good].store == "arms":
+			left[good] = int(estate.stock[good])
+	var out := {}
+	for type in Catalog.SOLDIER_ORDER:
+		if type == "levy":
+			continue
+		var kit: Dictionary = Catalog.SOLDIERS[type].kit
+		var n: int = estate.jobs.get(type, 0)
+		for good in kit:
+			n = mini(n, left[good] / int(kit[good]))
+		out[type] = n
+		for good in kit:
+			left[good] -= n * int(kit[good])
+	return out
+
+
+## Arms still wanted from the workshops: what is left of the "make" order, plus what is
+## missing from the spare the lord wants kept (counting arms on their way to the armoury).
+func order_wanted(good: String) -> float:
+	var o: Dictionary = estate.orders.get(good, {})
+	if o.is_empty():
+		return INF  # not an ordered good: made freely
+	var have: float = estate.stock[good] + haulage.pending(good)
+	return maxf(o.make, 0.0) + maxf(o.keep - have, 0.0)
 
 
 func working_people() -> int:
@@ -420,6 +452,12 @@ func tick(dt_days: float, builder_demand: int) -> void:
 			full = full and s[good] >= storage_of(good) - 0.01
 		if full:
 			continue  # stores full: stop rather than waste
+		var ordered := INF  # arms are only made when ordered (the Orders page)
+		for good in job.out:
+			ordered = minf(ordered, order_wanted(good) / job.out[good])
+		if ordered <= 0.001:
+			continue
+		amount = minf(amount, ordered / dt_days)
 		for good in job.get("in", {}):  # only as much as the inputs allow
 			var have: float = s[good] / dt_days + change[good]
 			amount = minf(amount, maxf(have, 0.0) / job["in"][good])
@@ -430,6 +468,9 @@ func tick(dt_days: float, builder_demand: int) -> void:
 			change[good] -= amount * job["in"][good]
 		for good in job.out:
 			_to_piles(job_key, good, amount * job.out[good] * dt_days)
+			if estate.orders.has(good):
+				var o: Dictionary = estate.orders[good]
+				o.make = maxf(float(o.make) - amount * job.out[good] * dt_days, 0.0)
 
 	_herds(dt_days, season, change)
 	_forest(dt_days)
@@ -847,6 +888,10 @@ func describe_piece(id: int) -> PackedStringArray:
 			recipe += " + ".join(PackedStringArray(info.out.keys().map(Catalog.good_name)))
 		if recipe != "":
 			out.append("Makes: " + recipe)
+		for good in info.get("out", {}):
+			if estate.orders.has(good):
+				var want := order_wanted(good)
+				out.append("No orders: resting (Orders page, O)" if want <= 0.001 else "Working on orders: %d %s to go" % [ceili(want), Catalog.good_name(good).to_lower()])
 		var need := Blueprints.site_need(key)
 		if need != "" and not w.is_empty():
 			out.append("%s nearby: %d%%" % [need.capitalize(), roundi(w.site * 100.0)])
@@ -855,12 +900,16 @@ func describe_piece(id: int) -> PackedStringArray:
 				out.append("No way to the stores: nothing gets made")
 			if w.get("workers", 0) > 0:
 				var per_day: float = w.workers * w.site * work_factor * (0.0 if haulage.is_full(w.id) else 1.0)
+				for good in info.out:
+					if order_wanted(good) <= 0.001:
+						per_day = 0.0
 				if info.has("season"):
 					per_day *= Catalog.SEASON_FACTORS[info.season][estate.season()]
 				var made := PackedStringArray()
 				for good in info.out:
 					made.append("%.1f %s" % [per_day * info.out[good], Catalog.good_name(good).to_lower()])
-				out.append("Now: about %s a day" % ", ".join(made))
+				if per_day > 0.0:
+					out.append("Now: about %s a day" % ", ".join(made))
 	out.append_array(haulage.describe(id))
 	for kind in piece.get("serves", {}):
 		var what: String = {"faith": "Church services", "water": "Water", "drink": "Ale"}.get(kind, kind)
@@ -956,6 +1005,14 @@ func warnings() -> PackedStringArray:
 		if estate.jobs[job] > places and job != "builder":
 			out.append("%d %s have no place: build more %s." % [estate.jobs[job] - places, Catalog.JOBS[job].name.to_lower(),
 					"fields" if job == "farmer" else "barracks" if Catalog.is_soldier(job) else "workplaces"])
+	var kits := kits_for()
+	for type in ["man_at_arms", "spearman", "archer"]:
+		var short: int = mini(estate.jobs[type], soldier_slots) - kits.get(type, 0)
+		if short > 0:
+			var kit := PackedStringArray()
+			for good in Catalog.SOLDIERS[type].kit:
+				kit.append(Catalog.good_name(good).to_lower())
+			out.append("%d %s wait for their %s: order them on the Orders page (O)." % [short, Catalog.JOBS[type].name.to_lower(), " + ".join(kit)])
 	var piling := PackedStringArray()
 	for w in workplaces:
 		if w.get("workers", 0) > 0 and haulage.is_full(w.id):
@@ -963,7 +1020,7 @@ func warnings() -> PackedStringArray:
 	if workers.farmer > 0 and haulage.is_full(Haulage.FIELDS):
 		piling.append("the fields")
 	if not piling.is_empty():
-		out.append("Goods are piling up at %s: carry them to a store (villagers without work, a store nearer, roads)." % ", ".join(piling.slice(0, 3)))
+		out.append("Goods are piling up at %s: build a cart shed and set carters (Jobs), a store nearer, roads." % ", ".join(piling.slice(0, 3)))
 	if not cut_off.is_empty():
 		out.append("Nobody can reach: %s. Leave a way to its door (gates, roads)." % ", ".join(PackedStringArray(cut_off.slice(0, 3))))
 	for p in pastures:

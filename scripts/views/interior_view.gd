@@ -278,6 +278,17 @@ func _draw_item(kind: String, s: Vector2, n_seed: int) -> void:
 				var f: float = (k + 0.5) / n
 				var p := r.position + (Vector2(r.size.x * f, r.size.y * 0.5) if s.x > s.y else Vector2(r.size.x * 0.5, r.size.y * f))
 				draw_circle(p, small * 0.28, BLANKETS[(n_seed + k) % BLANKETS.size()].lightened(0.2))
+		"cart":
+			draw_rect(Rect2(r.position + Vector2(0.25, 0.2), Vector2(r.size.x - 0.5, r.size.y * 0.7)), WOOD)
+			draw_rect(Rect2(r.position + Vector2(0.25, 0.2), Vector2(r.size.x - 0.5, r.size.y * 0.7)), DARK_WOOD, false, 0.08)
+			for x in [r.position.x + 0.1, r.end.x - 0.1]:
+				draw_line(Vector2(x, -0.45), Vector2(x, 0.45), IRON, 0.16)  # wheels
+			draw_line(Vector2(-0.35, r.position.y + r.size.y * 0.9), Vector2(-0.35, r.end.y), DARK_WOOD, 0.07)
+			draw_line(Vector2(0.35, r.position.y + r.size.y * 0.9), Vector2(0.35, r.end.y), DARK_WOOD, 0.07)
+		"wheel":
+			draw_arc(Vector2.ZERO, small * 0.45, 0, TAU, 16, DARK_WOOD, 0.1)
+			for k in 4:
+				draw_line(Vector2.from_angle(k * PI / 4.0) * small * 0.45, -Vector2.from_angle(k * PI / 4.0) * small * 0.45, WOOD, 0.05)
 		"spin":
 			draw_arc(Vector2.ZERO, small * 0.45, 0, TAU, 16, DARK_WOOD, 0.07)
 			for k in 3:

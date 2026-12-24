@@ -55,6 +55,8 @@ const LOOKS := [
 	{"name": "Market square", "wash": Color(0.85, 0.65, 0.3)},
 	{"name": "Stockyard", "wash": Color(0.6, 0.55, 0.45)},
 	{"name": "Garden", "wash": Color(0.45, 0.62, 0.3)},
+	# 36-
+	{"name": "Cart shed", "wash": Color(0.6, 0.48, 0.3), "wall": Color(0.5, 0.38, 0.24), "roof": Color(0.5, 0.42, 0.3), "height": 3.0},
 ]
 
 const STONE_HEAVY := {"days": 6.0, "stone": 6.0, "timber": 1.0}
@@ -131,6 +133,8 @@ const CATALOG := {
 	"church": {"name": "Church", "kind": Territory.Plan.BUILDING, "type": 26, "work": {"job": "priest", "slots": 2}, "serves": {"faith": 220}, "door_cell": Vector2i(5, 7),
 			"rows": ["....###....", "###########", "###########", "....###....", "....###....", "....###....", "....###....", "....###...."],
 			"cost": {"days": 8.0, "stone": 8.0, "timber": 2.0, "bricks": 2.0}},
+	"cart_shed": {"name": "Cart shed", "kind": Territory.Plan.BUILDING, "type": 36, "work": {"job": "carter", "slots": 3},
+			"rows": ["#####", "#####", "#####"], "cost": {"days": 2.0, "timber": 3.0, "planks": 2.0}},
 	"tavern": {"name": "Tavern", "kind": Territory.Plan.BUILDING, "type": 15, "work": {"job": "innkeeper", "slots": 2}, "serves": {"drink": 80},
 			"rows": ["######", "######", "######", "######"], "cost": {"days": 3.0, "timber": 2.0, "planks": 3.0}},
 	"hall": {"name": "Great hall", "kind": Territory.Plan.BUILDING, "type": 4, "homes": 8, "hall": true,
@@ -160,7 +164,7 @@ const ORDER := {
 		"windmill", "watermill", "bakery", "brewery", "tavern",
 		"forager_hut", "fisher_hut", "hunter", "woodcutter", "forester", "quarry", "mine", "clay_pit",
 		"sawpit", "charcoal", "bloomery", "brick_kiln", "workshop", "tannery", "weaver", "tailor",
-		"weaponsmith", "bowyer", "carpenter", "armourer", "armoury", "barracks", "chapel", "church", "hall"],
+		"weaponsmith", "bowyer", "carpenter", "armourer", "armoury", "barracks", "chapel", "church", "hall", "cart_shed"],
 	Territory.Plan.PASTURE: ["sheepfold", "cowshed", "pigsty"],
 	Territory.Plan.ZONE: ["training_yard", "archery_range", "market_square", "stockyard", "garden"],
 }
@@ -172,7 +176,7 @@ const CATEGORIES := {
 	"Land": ["woodcutter", "forester", "quarry", "mine", "clay_pit"],
 	"Workshops": ["storehouse", "sawpit", "charcoal", "bloomery", "brick_kiln", "workshop", "tannery", "weaver", "tailor"],
 	"Military": ["barracks", "armoury", "weaponsmith", "bowyer", "carpenter", "armourer"],
-	"Town": ["well", "chapel", "church", "tavern"],
+	"Town": ["well", "chapel", "church", "tavern", "cart_shed"],
 }
 
 const DIRECTIONS := ["north", "east", "south", "west"]
