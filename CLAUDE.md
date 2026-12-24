@@ -113,8 +113,13 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     walking distance to the nearest food / goods store (Dial's algorithm). A building whose door can't be reached is
     cut off (no work, warning). VillagerView: persistent figures walk real paths, carry loads to stores; soldiers
     drill on yards or guard gates/towers; unassigned villagers carry goods.
-  - ECONOMY (economy.gd): workers fill the best workplaces first; output x site x haul factor 1/(1+dist/225)
-    (carriers = unassigned adults raise it); recipes (mill, bakery, brewery, sawpit, charcoal, bloomery, smithy,
+  - ECONOMY (economy.gd): workers fill the best workplaces first; output x site. CARRYING IS REAL (Ibrahim 25 Dec,
+    scripts/sim/haulage.gd, economy.haulage, saved as "piles"): what is made waits on the workplace's PILE (fields:
+    one pile out on the fields) until a figure carries a load (up to 100) to the nearest store of its kind; only then
+    is it in stock (Stores rates = used + delivered). Workers carry their own after 2 work rounds; villagers without
+    work fetch from the fullest piles. A full pile (20 days of output) stops that work ("Goods are piling up" warning,
+    card "Waiting to be carried"). Piles without figures (no view, figure cap) go to the stores by themselves.
+    Still instant: workshop inputs from the stores, building materials, eating. recipes (mill, bakery, brewery, sawpit, charcoal, bloomery, smithy,
     weaponsmith, bowyer, carpenter, armourer, tannery, weaver, tailor, clay pit, brick kiln); fishers (water),
     hunters/foragers (forest), foresters plant trees, forest spreads by itself (Territory.saplings, 60 days).
     Herds breed up to pasture capacity, herders slaughter above 80% (meat, hides), shear (wool), milk.

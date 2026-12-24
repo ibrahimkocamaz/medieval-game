@@ -76,7 +76,7 @@ func rebuild() -> void:
 	for id in t.piece_ids():
 		if t.plans[t.cell_index(t.piece_cells(id)[0])] in [Territory.Plan.BUILDING, Territory.Plan.ZONE]:
 			entrances[id] = t.entrance_of(id)
-	for kind in ["food", "goods"]:
+	for kind in ["food", "goods", "arms"]:
 		stores[kind] = _store_squares(kind)
 		distance[kind] = _distances(stores[kind])
 	version += 1

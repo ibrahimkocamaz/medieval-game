@@ -5,8 +5,9 @@ extends RefCounted
 ## - built pieces (Blueprints) give homes, stores, job places and services,
 ## - the lord sets a number for each job; as many as there are places and adults work it,
 ##   in Catalog.JOB_ORDER; the rest are unassigned and carry goods for the others,
-## - workers fill the best workplaces first; each workplace loses time walking its goods to
-##   the nearest store (WalkGrid distance; roads and carriers help; cut off = no work),
+## - workers fill the best workplaces first (nearest the stores); what they make waits on the
+##   workplace's pile until somebody CARRIES it to a store (Haulage): only then is it in
+##   stock; a full pile stops the work there (cut off = no work),
 ## - jobs turn goods into goods (Catalog.JOBS); the seasons set what grows,
 ## - woodcutters, quarrymen and miners use up the land around their workplace,
 ##   foresters plant trees, and forest slowly spreads by itself,
@@ -62,6 +63,7 @@ var territory: Territory
 var estate: Estate
 var walk: WalkGrid
 var military: Military
+var haulage: Haulage  # piles at the workplaces and the loads being carried to the stores
 var slots := {}  # job -> places available
 var workers := {}  # job -> villagers actually working it
 var effective := {}  # job -> workers counted by how well their workplace works (site, carrying)
@@ -105,6 +107,7 @@ func _init(t: Territory, e: Estate, w: WalkGrid) -> void:
 	estate = e
 	walk = w
 	military = Military.new(e)
+	haulage = Haulage.new(self)
 	t.plans_changed.connect(func(): _dirty = true)
 	t.land_changed.connect(func(_cells): _dirty = true)
 	for job in Catalog.JOBS:
@@ -389,18 +392,20 @@ func tick(dt_days: float, builder_demand: int) -> void:
 	var hunger: float = lerpf(0.5, 1.0, needs.food)
 	var levy_drill := 0.0 if estate.levy_called else Military.levy_work_lost(estate) * estate.levy / maxf(estate.adults(), 1.0)
 	work_factor = tools_factor() * (0.85 + 0.3 * estate.satisfaction / 100.0) * hunger * (1.0 - levy_drill)
-	# Unassigned villagers carry goods for the workers far from the stores.
-	var carrying_workers := 0
-	for w in workplaces:
-		if Catalog.JOBS[w.job].has("out"):
-			carrying_workers += w.get("workers", 0)
-	carrying_workers += workers.farmer
-	var help := clampf(unassigned / maxf(0.25 * carrying_workers, 1.0), 0.0, 1.0)
+	# Workplaces whose pile is full wait for carriers. How much a pile holds follows what its
+	# workers make (PILE_DAYS of it).
 	for w in workplaces:
 		var job: Dictionary = Catalog.JOBS[w.job]
-		if job.has("out"):
-			effective[w.job] += w.get("workers", 0) * w.site * haul_factor(w.dist, help)
-	effective["farmer"] = workers.farmer * fertility * _field_haul(help)
+		if job.has("out") or w.job == "herder":
+			var per_day := 0.0
+			for good in job.get("out", {"meat": 4.0}):
+				per_day += job.get("out", {"meat": 4.0})[good]
+			var f: float = maxf(Catalog.SEASON_FACTORS[job.season][season], 1.0) if job.has("season") else 1.0
+			haulage.caps[w.id] = w.get("workers", 0) * w.site * per_day * f * Haulage.PILE_DAYS
+		if job.has("out") and not haulage.is_full(w.id):
+			effective[w.job] += w.get("workers", 0) * w.site
+	haulage.caps[Haulage.FIELDS] = workers.farmer * fertility * 8.0 * maxf(Catalog.SEASON_FACTORS.crops[season], 1.0) * Haulage.PILE_DAYS
+	effective["farmer"] = 0.0 if haulage.is_full(Haulage.FIELDS) else workers.farmer * fertility
 
 	# Production.
 	for job_key in Catalog.JOB_ORDER:
@@ -424,7 +429,7 @@ func tick(dt_days: float, builder_demand: int) -> void:
 		for good in job.get("in", {}):
 			change[good] -= amount * job["in"][good]
 		for good in job.out:
-			change[good] += amount * job.out[good]
+			_to_piles(job_key, good, amount * job.out[good] * dt_days)
 
 	_herds(dt_days, season, change)
 	_forest(dt_days)
@@ -484,8 +489,10 @@ func tick(dt_days: float, builder_demand: int) -> void:
 		_unpaid = 0.0
 
 	for good in Catalog.GOODS:
-		rates[good] = change[good]
 		s[good] = clampf(s[good] + change[good] * dt_days, 0.0, storage_of(good))
+	haulage.tick(dt_days)
+	for good in Catalog.GOODS:
+		rates[good] = change[good] + haulage.rate.get(good, 0.0)  # what is used + what arrives
 
 	# Satisfaction moves slowly towards what the needs say.
 	var total := 0.0
@@ -496,6 +503,24 @@ func tick(dt_days: float, builder_demand: int) -> void:
 	mood = clampf(100.0 * total / weights + TAX_MOOD[estate.tax] + (5.0 if has_hall else 0.0), 0.0, 100.0)
 	estate.satisfaction += (mood - estate.satisfaction) * minf(1.0, 0.05 * dt_days)
 	_people(dt_days)
+
+
+## Shares out what a job made over its workplaces' piles (by workers and site); farmers'
+## grain goes onto the fields' pile.
+func _to_piles(job: String, good: String, amount: float) -> void:
+	if job == "farmer":
+		haulage.add(Haulage.FIELDS, good, amount)
+		return
+	var weights := {}
+	var total := 0.0
+	for w in workplaces:
+		if w.job == job and not w.cut_off and not haulage.is_full(w.id):
+			var k: float = w.get("workers", 0) * w.site
+			if k > 0.0:
+				weights[w.id] = k
+				total += k
+	for id in weights:
+		haulage.add(id, good, amount * weights[id] / total)
 
 
 func _field_haul(help: float) -> float:
@@ -548,11 +573,12 @@ func _herds(dt_days: float, season: int, change: Dictionary) -> void:
 		if herd > capacity * Catalog.SLAUGHTER_AT:
 			slaughter = (herd - capacity * Catalog.SLAUGHTER_AT) * minf(1.0, 0.2 * dt_days) * maxf(tending, 0.3 if herd > capacity else 0.0)
 		herd = maxf(herd - slaughter, 0.0)
-		change.meat += slaughter * info.meat / dt_days
-		change.hides += slaughter * info.hides / dt_days
+		haulage.add(w.id, "meat", slaughter * info.meat)
+		haulage.add(w.id, "hides", slaughter * info.hides)
 		for good in info.daily:
 			var f: float = Catalog.SEASON_FACTORS[info.daily_season][season] if info.has("daily_season") else 1.0
-			change[good] += info.daily[good] * herd * tending * f
+			if not haulage.is_full(w.id):
+				haulage.add(w.id, good, info.daily[good] * herd * tending * f * dt_days)
 		piece["animals"] = herd
 		for p in pastures:
 			for b in p.barns:
@@ -827,16 +853,15 @@ func describe_piece(id: int) -> PackedStringArray:
 		if info.has("out") and not w.is_empty():
 			if w.dist >= WalkGrid.FAR:
 				out.append("No way to the stores: nothing gets made")
-			else:
-				out.append("Carrying to the stores leaves %d%% of the time for work" % roundi(haul_factor(w.dist) * 100.0))
 			if w.get("workers", 0) > 0:
-				var per_day: float = w.workers * w.site * haul_factor(w.dist) * work_factor
+				var per_day: float = w.workers * w.site * work_factor * (0.0 if haulage.is_full(w.id) else 1.0)
 				if info.has("season"):
 					per_day *= Catalog.SEASON_FACTORS[info.season][estate.season()]
 				var made := PackedStringArray()
 				for good in info.out:
 					made.append("%.1f %s" % [per_day * info.out[good], Catalog.good_name(good).to_lower()])
 				out.append("Now: about %s a day" % ", ".join(made))
+	out.append_array(haulage.describe(id))
 	for kind in piece.get("serves", {}):
 		var what: String = {"faith": "Church services", "water": "Water", "drink": "Ale"}.get(kind, kind)
 		out.append("%s for %d people%s" % [what, piece.serves[kind], " (needs its %s)" % Catalog.JOBS[job].name.to_lower().trim_suffix("s") if job != "" else ""])
@@ -931,6 +956,14 @@ func warnings() -> PackedStringArray:
 		if estate.jobs[job] > places and job != "builder":
 			out.append("%d %s have no place: build more %s." % [estate.jobs[job] - places, Catalog.JOBS[job].name.to_lower(),
 					"fields" if job == "farmer" else "barracks" if Catalog.is_soldier(job) else "workplaces"])
+	var piling := PackedStringArray()
+	for w in workplaces:
+		if w.get("workers", 0) > 0 and haulage.is_full(w.id):
+			piling.append(territory.piece_name(w.id))
+	if workers.farmer > 0 and haulage.is_full(Haulage.FIELDS):
+		piling.append("the fields")
+	if not piling.is_empty():
+		out.append("Goods are piling up at %s: carry them to a store (villagers without work, a store nearer, roads)." % ", ".join(piling.slice(0, 3)))
 	if not cut_off.is_empty():
 		out.append("Nobody can reach: %s. Leave a way to its door (gates, roads)." % ", ".join(PackedStringArray(cut_off.slice(0, 3))))
 	for p in pastures:

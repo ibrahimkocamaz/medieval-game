@@ -17,6 +17,7 @@ var territory := Territory.new()
 var estate := Estate.new()
 var folk := Folk.new(estate)  # every villager as a person: name, family, home, job
 var _folk_loaded := false
+var _piles_loaded := {}  # Haulage piles from the save, given to the economy once it exists
 var construction: Construction
 var economy: Economy
 var walk: WalkGrid
@@ -54,6 +55,7 @@ func _ready() -> void:
 	walk = WalkGrid.new(territory)
 	walk.rebuild()
 	economy = Economy.new(territory, estate, walk)
+	economy.haulage.load_data(_piles_loaded)
 	construction.economy = economy
 	if not _folk_loaded:
 		folk.generate()  # a new start, or a save from before people had names
@@ -310,7 +312,7 @@ func save_game() -> void:
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"territory": territory.save_data(), "estate": estate.save_data(), "folk": folk.save_data()}))
+		f.store_string(JSON.stringify({"territory": territory.save_data(), "estate": estate.save_data(), "folk": folk.save_data(), "piles": economy.haulage.save_data()}))
 
 
 func _load_game() -> void:
@@ -322,6 +324,7 @@ func _load_game() -> void:
 	if data.has("territory") and territory.load_data(data.territory):
 		estate.load_data(data.get("estate", {}))
 		_folk_loaded = folk.load_data(data.get("folk", {}))
+		_piles_loaded = data.get("piles", {})
 	else:
 		# A save from before the current starting settlement: keep a copy, start fresh.
 		var version := int(data.get("territory", data).get("version", 1)) if data is Dictionary else 0

@@ -57,7 +57,7 @@ const SEASON_WORK := ["sowing", "growing", "harvest", "nothing grows"]
 const JOBS := {
 	"farmer": {"name": "Farmers", "out": {"grain": 8.0}, "season": "crops", "kind": "field", "load": "sack"},
 	"gardener": {"name": "Gardeners", "out": {"produce": 5.0}, "season": "garden", "kind": "field", "load": "sack"},
-	"herder": {"name": "Herders", "kind": "herd"},
+	"herder": {"name": "Herders", "kind": "herd", "load": "sack"},
 	"forager": {"name": "Foragers", "out": {"produce": 3.5}, "near": "forest", "season": "wild", "kind": "wild", "load": "sack"},
 	"fisher": {"name": "Fishers", "out": {"fish": 4.5}, "near": "water", "season": "fish", "kind": "water", "load": "sack"},
 	"hunter": {"name": "Hunters", "out": {"meat": 2.5, "hides": 0.4}, "near": "forest", "season": "wild", "kind": "wild", "load": "sack"},

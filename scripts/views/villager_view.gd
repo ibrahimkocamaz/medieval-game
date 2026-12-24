@@ -11,11 +11,12 @@ extends Node2D
 ## - builders work at building sites,
 ## - soldiers drill on the training yard or archery range, or stand guard at gates and towers,
 ## and after some work they carry what they made to the nearest store; unassigned
-## villagers carry goods from far workplaces (the carriers of Economy).
+## villagers carry from the fullest piles. The loads are REAL (Haulage): taken off the
+## workplace's pile at pickup, into stock only when the figure reaches the store.
 ## People go in through the door (Ibrahim 25 Dec: nobody waits outside houses or workplaces):
 ## home means a bed, a bench or the hearth inside their house, goods go into the store's stacks.
 ## Inside a building they are hidden under the roof, and seen when the roofs are lifted (I).
-## The figures show the work; the goods themselves are counted by Economy.
+## The work itself is counted by Economy; the carrying is done by these figures.
 ## Drawn on the 2D map as small top-down figures (Ibrahim 24 Dec: 2D, drawn in code): clothes,
 ## head and hair, a tool swinging at work, the load they carry, spears and bows for soldiers.
 
@@ -55,6 +56,7 @@ func setup(t: Territory, eco: Economy, e: Estate, c: Construction) -> void:
 	estate = e
 	construction = c
 	walk = eco.walk
+	eco.haulage.visible = true  # these figures carry the goods
 	_rng.seed = 7
 
 
@@ -84,6 +86,7 @@ func _sync() -> void:
 		wanted[order[k].id] = order[k]
 	for k in range(_people.size() - 1, -1, -1):
 		if not wanted.has(_people[k].pid):
+			_drop_load(_people[k])
 			_waiting.erase(_people[k])
 			_people.remove_at(k)
 	var have := {}
@@ -95,7 +98,7 @@ func _sync() -> void:
 			p.job = job
 			p.work_id = person.work
 			p.place = _pick_place(job, person.work)
-			p.load = ""
+			_drop_load(p)
 			p.trips = 0
 			if p.state == "wait":
 				_waiting.erase(p)
@@ -104,6 +107,14 @@ func _sync() -> void:
 		if person.home != p.house:
 			p.house = person.home
 			p.home = _door_of(person.home)
+	# Who carries for which pile (a pile nobody here works at goes to the stores by itself).
+	var counts := {}
+	for p in _people:
+		if Catalog.JOBS.get(p.job, {}).has("load"):
+			var source := _source_of(p)
+			if source >= 0:
+				counts[source] = counts.get(source, 0) + 1
+	economy.haulage.figured = counts
 	for id in wanted:
 		if not have.has(id):
 			var p := _new_person(wanted[id])
@@ -182,17 +193,14 @@ func _next(p: Dictionary) -> void:
 		p.place = _pick_place(job, p.get("work_id", 0))
 	var place: Dictionary = p.place
 	var at: Vector2i = place.get("out", p.home)
-	# After a few rounds of work, carry the goods to the store.
+	# After a few rounds of work, carry what waits on the pile to the store (a real load).
 	var load: String = Catalog.JOBS.get(job, {}).get("load", "")
-	if load != "" and p.load == "" and p.trips >= 2 and not place.is_empty():
+	if load != "" and p.load == "" and p.trips >= 2:
 		p.trips = 0
-		p.load = load
-		var kind_of_store := "goods"
-		for good in Catalog.JOBS[job].get("out", {}):
-			if Catalog.GOODS[good].store == "food":
-				kind_of_store = "food"
-		_go_store(p, kind_of_store)
-		return
+		var source := _source_of(p)
+		var store := economy.haulage.main_kind(source) if source >= 0 else ""
+		if store != "" and economy.haulage.amount_for(source, store) >= 5.0 and _pick_up(p, source, store):
+			return
 	match kind:
 		"field":
 			var cells: Array = economy.garden_cells if job == "gardener" else economy.field_cells
@@ -252,14 +260,19 @@ func _soldier(p: Dictionary) -> void:
 ## they meet at the market square and talk (Ibrahim: not walking aimlessly or waiting at
 ## home), or go back to their own house for a while.
 func _carrier(p: Dictionary) -> void:
-	if p.load == "" and _rng.randf() < 0.25:
-		# Only places that make goods (not a church, tavern or barracks: nothing to carry from there).
-		var far: Array = economy.workplaces.filter(func(w): return w.dist > 60 and w.dist < WalkGrid.FAR and w.get("workers", 0) > 0 \
-				and not Catalog.JOBS.get(w.job, {}).get("out", {}).is_empty())
-		if not far.is_empty():
-			var w: Dictionary = far[_rng.randi_range(0, far.size() - 1)]
-			p.place = w
-			_go(p, w.out, "pickup")
+	if p.load == "" and _rng.randf() < 0.6:
+		var busy := {}
+		for q in _people:
+			if q.get("then", "") == "pickup" and (q.state == "walk" or q.state == "wait"):
+				busy[q.fetch] = busy.get(q.fetch, 0) + 1
+		var pick := economy.haulage.fullest(busy)
+		if not pick.is_empty():
+			p.fetch = pick[0]
+			p.fetch_kind = pick[1]
+			if pick[0] == Haulage.FIELDS:
+				_go(p, _pick(economy.field_cells, p.home), "pickup")
+			else:
+				_go_in(p, pick[0], ["store", "work"], "pickup")
 			return
 	var market := _zone_cells("market_square")
 	if not market.is_empty() and _rng.randf() < 0.8:
@@ -309,6 +322,49 @@ func _go_in(p: Dictionary, id: int, uses: Array, then: String, pick := -1) -> vo
 	if not way.is_empty():
 		p.into = id
 		p.post = way
+
+
+## Which pile a worker carries from: their workplace's, or the fields' for farmers (-1 = none).
+func _source_of(p: Dictionary) -> int:
+	if p.job == "farmer":
+		return Haulage.FIELDS
+	var id: int = p.place.get("id", 0) if not p.place.is_empty() else 0
+	return id if id != 0 else -1
+
+
+## Takes a load off a pile for stores of this kind and sets off to the store with it.
+func _pick_up(p: Dictionary, source: int, kind: String) -> bool:
+	var got := economy.haulage.take(source, kind)
+	if got.is_empty():
+		return false
+	p.token = got.token
+	p.cargo_text = _cargo_text(got.cargo)
+	var main := ""
+	var most := 0.0
+	for good in got.cargo:
+		if got.cargo[good] > most:
+			most = got.cargo[good]
+			main = good
+	p.load = {"timber": "log", "planks": "log", "stone": "stone", "clay": "stone", "bricks": "stone", "ore": "ore", "iron": "ore"}.get(main, "sack")
+	_go_store(p, kind)
+	return true
+
+
+## A load that is not delivered goes back onto its pile.
+func _drop_load(p: Dictionary) -> void:
+	if p.get("token", 0) != 0:
+		economy.haulage.give_back(p.token)
+	p.token = 0
+	p.load = ""
+	p.cargo_text = ""
+
+
+func _cargo_text(cargo: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for good in cargo:
+		if cargo[good] >= 0.5:
+			parts.append("%d %s" % [roundi(cargo[good]), Catalog.good_name(good).to_lower()])
+	return " and ".join(parts) if not parts.is_empty() else "a little"
 
 
 ## Home: a bed, a bench or the hearth inside their own house (the homeless wait by the manor).
@@ -413,16 +469,17 @@ func _bank_near(c: Vector2i) -> Vector2i:
 func _arrive(p: Dictionary) -> void:
 	match p.then:
 		"deliver":
+			if p.get("token", 0) != 0:
+				economy.haulage.deliver(p.token)
+			p.token = 0
 			p.load = ""
+			p.cargo_text = ""
 			p.state = "idle"
 			p.timer = _rng.randf_range(0.5, 1.5)
 		"pickup":
-			p.load = "sack"
-			var kind := "goods"
-			for good in Catalog.JOBS[p.place.job].get("out", {}):
-				if Catalog.GOODS[good].store == "food":
-					kind = "food"
-			_go_store(p, kind)
+			if not _pick_up(p, p.fetch, p.fetch_kind):
+				p.state = "idle"  # somebody else took it
+				p.timer = _rng.randf_range(0.5, 2.0)
 		"work", "drill", "guard":
 			p.state = p.then
 			p.timer = _rng.randf_range(3.0, 7.0) if p.then == "work" else _rng.randf_range(6.0, 14.0)
@@ -631,9 +688,10 @@ func activity(pid: int) -> String:
 	if moving:
 		match then:
 			"deliver":
-				return "Carrying %s to the store" % _load_name(p)
+				return "Carrying %s to the store" % (p.cargo_text if p.get("cargo_text", "") != "" else _load_name(p))
 			"pickup":
-				return "Going to fetch goods%s" % (" from the " + place_name if place_name != "" else "")
+				var from: int = p.get("fetch", -1)
+				return "Going to fetch goods from %s" % ("the fields" if from == Haulage.FIELDS else "the " + territory.piece_name(from) if from > 0 else "a workplace")
 			"work":
 				if DOING.has(p.job):
 					return "On the way to work (%s)" % DOING[p.job].to_lower()
