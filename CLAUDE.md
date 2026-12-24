@@ -175,6 +175,11 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     fix_blueprints picks an open one). Rooms show only once a hall stands; the camp only until it is made. main checks
     every 30 frames; a toast names what opened. Top bar: "<Stage>: People N", its tooltip says what the next stage needs.
     The camp counts as on a road. All thresholds PROPOSED (Progress.NEEDS / PIECES / TOOLS).
+  - THE LORD ON THE LAND (Ibrahim 25 Dec: "lets see the lord ... for now as lord in manor"; own banner and character
+    come later): scripts/views/lord_view.gd (LordView, main.lord_view, above VillagerView). Appears once the camp is made;
+    lives at the manor (hall, else camp; walks over when the hall replaces it), stands at its door, walks its grounds,
+    goes to look over a random built building. Larger figure: blue cloak with gold edge, red tunic, gold circlet, sword,
+    gold ring on the ground. Hover -> HoverCard "The Lord" with what he does now. Not saved (starts at the manor door).
   - BUILDING CARD (Ibrahim 25 Dec: what each is for and its cost; "floating info not under the menu", "short info
     dont write a book"): pointing at a piece button shows HUD.piece_card above the piece panel: name + size, the
     Blueprints.ABOUT line (keep these short), "Cost: ... days" (Blueprints.build_cost; zones per square; camp free)

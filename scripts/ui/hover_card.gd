@@ -81,6 +81,20 @@ func _process(delta: float) -> void:
 	if main == null:
 		return
 	var ok := _may_show()
+	if ok and not main.rig.planning and _on_lord():
+		main.hover_view.person = 0
+		main.hover_view.piece = 0
+		_id = 0
+		_person = 0
+		_title.text = LordView.TITLE
+		_kind.text = "Lord of the manor"
+		_kind.visible = true
+		_body.text = "\n".join(main.lord_view.describe())
+		_body.visible = true
+		reset_size()
+		visible = true
+		_place_card()
+		return
 	var person := _hovered_person() if ok else 0
 	if person != 0 and person == main.ui.person_panel.person:
 		person = -1  # already pinned on the left: no card, and no building card under them either
@@ -103,7 +117,16 @@ func _process(delta: float) -> void:
 		else:
 			_fill(id)
 	visible = true
-	# Beside the mouse, kept on screen.
+	_place_card()
+
+
+func _on_lord() -> bool:
+	var zoom: float = main.get_viewport().get_canvas_transform().get_scale().x
+	return main.lord_view != null and main.lord_view.is_at(main.rig.mouse_world(), 9.0 / maxf(zoom, 0.001))
+
+
+## Beside the mouse, kept on screen.
+func _place_card() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	var at := get_global_mouse_position() + OFFSET
 	if at.x + size.x > screen.x - 8:

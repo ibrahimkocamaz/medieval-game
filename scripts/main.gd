@@ -42,6 +42,7 @@ var _door_bytes := PackedByteArray()  # per square: which side of a building's d
 @onready var ui = $UI
 var interiors: Interiors  # every building's furnished inside (layouts turned with the piece)
 var interior_view: InteriorView  # draws the insides when the roofs are lifted (I)
+var lord_view: LordView  # the lord himself, at his manor (above the villagers)
 var hover_view: HoverView  # outlines the piece under the mouse (HoverCard in the HUD names it)
 
 
@@ -103,6 +104,12 @@ func _ready() -> void:
 	villager_view.folk = folk
 	villager_view.interiors = interiors
 	villager_view.interior_view = interior_view
+	lord_view = LordView.new()
+	lord_view.name = "LordView"
+	add_child(lord_view)
+	move_child(lord_view, villager_view.get_index() + 1)
+	lord_view.setup(territory, walk, estate)
+	lord_view.rig = rig
 	pasture_view.setup(territory, economy, estate, construction)
 	pasture_view.rig = rig
 	label_layer.world_view = world_view
