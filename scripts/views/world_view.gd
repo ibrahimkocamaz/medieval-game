@@ -202,7 +202,8 @@ func _draw_keep(alpha: float) -> void:
 
 # --- towers ---------------------------------------------------------------------------
 
-func _draw_tower(cells: Array, shape: String, flat: Vector2i, built: bool) -> void:
+## Where a tower stands and how big it is: [centre, radius, flat side] (metres).
+func _tower_geometry(cells: Array, shape: String, flat: Vector2i) -> Array:
 	var r := _bounds(cells)
 	var cs := Territory.CELL_SIZE
 	var centre := (Vector2(r.position) + Vector2(r.size) / 2.0) * cs
@@ -213,6 +214,32 @@ func _draw_tower(cells: Array, shape: String, flat: Vector2i, built: bool) -> vo
 		centre += Vector2(flat) * minf(r.size.x, r.size.y) * cs / 2.0
 	else:
 		flat = Vector2i.ZERO
+	return [centre, radius, flat]
+
+
+## The real outline of a piece that isn't drawn as squares (towers, the well), in metres;
+## empty for pieces whose squares are their shape. HoverView outlines with it.
+func piece_outline(id: int) -> PackedVector2Array:
+	var t := territory
+	var cells: Array = t.piece_cells(id)
+	if cells.is_empty():
+		return PackedVector2Array()
+	var key := t.preset_of(id)
+	var piece: Dictionary = Blueprints.CATALOG.get(key, {})
+	if piece.get("door", "") == "none" and key == "well":
+		return _tower_outline(_centre(cells), 0.95, "round", Vector2i.ZERO)
+	if t.plans[t.cell_index(cells[0])] == Territory.Plan.TOWER:
+		var shape: String = piece.get("shape", "round")
+		var g := _tower_geometry(cells, shape, Blueprints.flat_side(t.pieces[id].get("rot", 0)))
+		return _tower_outline(g[0], g[1], shape, g[2])
+	return PackedVector2Array()
+
+
+func _draw_tower(cells: Array, shape: String, flat: Vector2i, built: bool) -> void:
+	var g := _tower_geometry(cells, shape, flat)
+	var centre: Vector2 = g[0]
+	var radius: float = g[1]
+	flat = g[2]
 	var done := 0.0
 	for c in cells:
 		done += territory.progress[territory.cell_index(c)]

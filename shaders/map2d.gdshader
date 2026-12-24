@@ -112,6 +112,8 @@ vec4 draw_door(vec4 col, vec2 f, int door, vec3 ink, float lw, float px) {
 	return col;
 }
 
+const int WELL_LOOK = 25;  // Blueprints "well" type: round, WorldView draws it and its shadow
+
 bool roadish(int p) { return p == 2 || p == 5; }
 
 // How many road squares follow from c in direction d (up to 3).
@@ -348,7 +350,7 @@ void fragment() {
 		if (look == 33) { yard = mix(vec3(0.6, 0.57, 0.52), vec3(0.7, 0.67, 0.6), step(0.08, min(fract(cf.x * 2.0), fract(cf.y * 2.0 + step(0.5, fract(cf.x)) * 0.5)))); }  // market: cobbles
 		if (look == 35) { float bed = step(0.3, fract(cf.x * 2.0)); yard = mix(vec3(0.34, 0.25, 0.16), vec3(0.3, 0.5, 0.18) * (0.8 + 0.4 * vnoise(cf * 7.0)), bed); }  // garden beds
 		land = mixc(land, yard, built);
-	} else if (p == 7) {  // under a building: a trodden site (the roof is drawn on top)
+	} else if (p == 7 && look_at(c) != WELL_LOOK) {  // under a building: a trodden site (the roof is drawn on top)
 		land = mixc(land, vec3(0.45, 0.39, 0.3) * (0.85 + 0.3 * n), step(0.001, built));
 	}
 
@@ -445,7 +447,7 @@ void fragment() {
 		for (int k = 0; k < 4; k++) {
 			ivec2 sc = ivec2(floor(cf - vec2(0.44 + 0.07 * float(k))));
 			int sp = plan_at(sc);
-			if ((sp == 1 || sp == 7 || sp == 9) && built_at(sc)) {
+			if ((sp == 1 || (sp == 7 && look_at(sc) != WELL_LOOK) || sp == 9) && built_at(sc)) {
 				shade += 0.25;
 			}
 			// A bridge throws a short shadow on the water beside it.

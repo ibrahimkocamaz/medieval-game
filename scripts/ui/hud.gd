@@ -246,6 +246,10 @@ func setup(m) -> void:
 	details_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	main.build_mode.inspected.connect(func(_id): _update_details())
 
+	var card := HoverCard.new()
+	root.add_child(card)
+	card.setup(main)
+
 	reset_dialog = ConfirmationDialog.new()
 	reset_dialog.title = "New start"
 	reset_dialog.dialog_text = "Start again from the starting lordship?\nEverything built since will be gone."

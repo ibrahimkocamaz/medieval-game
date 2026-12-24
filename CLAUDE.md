@@ -51,6 +51,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   R over a placed piece turns it in place (Territory.rotate_piece, undoable); the piece row has a Rotate button.
   Towers are drawn in their real shape (round / square / D) by WorldView, not as squares.
   Ink labels with the piece name are shown on the planning table (LabelLayer, screen space).
+- HOVER CARD (Ibrahim 24 Dec: from above every building looks alike): pointing at a piece on the land view (or with
+  the Select tool) outlines it (HoverView: gold edge of its squares; towers and the well in their real round/D shape
+  via WorldView.piece_outline) and shows a card beside the mouse (scripts/ui/hover_card.gd): name, picker group,
+  Economy.describe_piece lines without cost. Hidden while placing/painting, over the UI, or mid-blend.
 - COLLISION (Ibrahim, 24 Dec): plans never overlap (Territory.why_not gives the reason; erase or demolish first).
   Fields, pastures, buildings and towers can't go on forest (woodcutters clear it first; towers added by Ibrahim
   24 Dec); walls, gates and roads may cut through forest. Blocked strokes/pieces show a message (Territory.blocked_text).
@@ -140,6 +144,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - world_view.gd: keep, buildings (gable roofs per rectangle, building sites by progress), towers in their shape,
     zone props, field labels, placement ghost (show_ghost/clear_ghost; redraws only when the ghost changes; field
     labels are cached until plans change). Redraws on plans_changed, wall sites, paper changes.
+  - hover_view.gd: outline of the piece under the mouse (land view).
   - label_layer.gd: piece names on the planning table, in screen space (CanvasLayer "Labels").
   - villager_view.gd / pasture_view.gd: people and animals drawn from above (logic unchanged from 3D).
 - main.tscn: Main (Node2D), CameraRig (Camera2D), MapView, WorldView, PastureView, VillagerView, Labels, BuildMode,

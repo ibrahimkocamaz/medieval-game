@@ -36,6 +36,7 @@ var _door_bytes := PackedByteArray()  # per square: which side of a building's d
 @onready var label_layer = $Labels/LabelLayer
 @onready var build_mode = $BuildMode
 @onready var ui = $UI
+var hover_view: HoverView  # outlines the piece under the mouse (HoverCard in the HUD names it)
 
 
 func _ready() -> void:
@@ -69,6 +70,12 @@ func _ready() -> void:
 	map_view.build(territory, estate, _textures)
 	world_view.economy = economy
 	world_view.setup(territory, construction, rig)
+	hover_view = HoverView.new()
+	hover_view.name = "HoverView"
+	hover_view.territory = territory
+	hover_view.world_view = world_view
+	add_child(hover_view)
+	move_child(hover_view, world_view.get_index() + 1)  # above roofs, under people and animals
 	villager_view.setup(territory, economy, estate, construction)
 	villager_view.rig = rig
 	pasture_view.setup(territory, economy, estate, construction)
