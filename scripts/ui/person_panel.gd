@@ -28,11 +28,12 @@ func setup(m) -> void:
 	var box := VBoxContainer.new()
 	add_child(box)
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 22)
+	_title.add_theme_font_size_override("font_size", UiTheme.TITLE)
+	_title.add_theme_font_override("font", UiTheme.title_font())
 	box.add_child(_title)
 	_kind = Label.new()
-	_kind.add_theme_font_size_override("font_size", 14)
-	_kind.add_theme_color_override("font_color", Color(0.45, 0.34, 0.22))
+	_kind.add_theme_font_size_override("font_size", UiTheme.SMALL)
+	_kind.add_theme_color_override("font_color", UiTheme.MUTED)
 	box.add_child(_kind)
 	_body = Label.new()
 	_body.custom_minimum_size = Vector2(380, 0)
@@ -47,8 +48,8 @@ func setup(m) -> void:
 	box.add_child(row)
 	_tag = PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.96, 0.92, 0.82, 0.92)
-	style.border_color = Color(0.45, 0.34, 0.22)
+	style.bg_color = UiTheme.IRON
+	style.border_color = UiTheme.IRON_HOVER
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(4)
 	style.content_margin_left = 8
@@ -58,8 +59,8 @@ func setup(m) -> void:
 	_tag.add_theme_stylebox_override("panel", style)
 	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tag_label = Label.new()
-	_tag_label.add_theme_font_size_override("font_size", 14)
-	_tag_label.add_theme_color_override("font_color", Color(0.2, 0.14, 0.09))
+	_tag_label.add_theme_font_size_override("font_size", UiTheme.SMALL)
+	_tag_label.add_theme_color_override("font_color", UiTheme.LIMEWASH)
 	_tag.add_child(_tag_label)
 	_tag.visible = false
 	add_child.call_deferred(_tag)

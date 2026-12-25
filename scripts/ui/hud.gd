@@ -10,10 +10,9 @@ extends CanvasLayer
 ##   with the Select tool the details of the clicked building (left).
 ## Keys: G stores, H help, J jobs, P people, K army, T trade, Esc closes what is open.
 
-const GrainShader := preload("res://shaders/paper_grain.gdshader")
-const INK := Color(0.2, 0.15, 0.1)
-const RED_INK := Color(0.62, 0.13, 0.08)
-const PARCHMENT := Color(0.95, 0.91, 0.82, 0.94)
+const INK := UiTheme.LIMEWASH  # text (the kit: limewash on iron)
+const RED_INK := UiTheme.DANGER_TEXT
+const PARCHMENT := UiTheme.IRON
 const PAGES := ["Jobs", "People", "Army", "Orders", "Trade"]
 const PAGE_KEYS := {KEY_J: "Jobs", KEY_P: "People", KEY_K: "Army", KEY_O: "Orders", KEY_T: "Trade"}
 const SHOWN_WARNINGS := 2
@@ -21,7 +20,11 @@ const SHOWN_WARNINGS := 2
 var main
 var info: Label
 var hint: Label
-var mode_button: Button
+var view_buttons := {}  # "blueprint" / "city" / "lord" -> Button (bottom right, the kit's view switch)
+var view_switch: PanelContainer
+var lord_follow := false  # Lord view: the camera stays on the lord until the view is moved by hand
+var fast_button: Button
+var stocks_panel: PanelContainer
 var toolbar: PanelContainer
 var tool_buttons := {}
 var brush_label: Label
@@ -103,17 +106,9 @@ func setup(m) -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.theme = _make_theme()
+	root.theme = UiTheme.make()
 	add_child(root)
 	_root = root
-
-	var grain := ColorRect.new()
-	grain.set_anchors_preset(Control.PRESET_FULL_RECT)
-	grain.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var grain_mat := ShaderMaterial.new()
-	grain_mat.shader = GrainShader
-	grain.material = grain_mat
-	root.add_child(grain)
 
 	_build_top_bar(root)
 	_build_drop_panels(root)
@@ -198,11 +193,13 @@ func setup(m) -> void:
 	column.add_child(row)
 	hint = Label.new()
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	column.add_child(hint)
 	toolbar.add_child(column)
 	root.add_child(toolbar)
-	toolbar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 16)
+	# Bottom left on the planning table (the pages' dock is hidden there), clear of the view switch.
+	toolbar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
+	toolbar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 	# Piece picker, above the toolbar for the Gate, Tower, Building, Pasture and Zone tools.
 	piece_panel = PanelContainer.new()
@@ -215,7 +212,7 @@ func setup(m) -> void:
 	piece_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	piece_card.visible = false
 	piece_info = Label.new()
-	piece_info.add_theme_font_size_override("font_size", 14)
+	piece_info.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	piece_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	piece_card.add_child(piece_info)
 	piece_row = HFlowContainer.new()
@@ -238,9 +235,7 @@ func setup(m) -> void:
 	root.add_child(site_label)
 
 	toast_label = Label.new()
-	toast_label.add_theme_font_size_override("font_size", 20)
-	toast_label.add_theme_color_override("font_outline_color", PARCHMENT)
-	toast_label.add_theme_constant_override("outline_size", 8)
+	toast_label.add_theme_stylebox_override("normal", UiTheme.box(UiTheme.IRON, UiTheme.RADIUS, 10.0 * UiTheme.S))
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(toast_label)
@@ -309,55 +304,95 @@ func setup(m) -> void:
 
 ## The slim bar along the top of the screen.
 func _build_top_bar(root: Control) -> void:
-	var bar := PanelContainer.new()
-	top_bar = bar
-	bar.add_theme_stylebox_override("panel", _style(PARCHMENT, 0, Vector4(16, 8, 16, 6)))
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 4)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	# Top left: the date and the speed (the kit: nothing else there).
+	var left := HBoxContainer.new()
+	left.add_theme_constant_override("separation", int(6 * UiTheme.S))
 	date_label = Label.new()
-	date_label.custom_minimum_size = Vector2(250, 0)
+	date_label.mouse_filter = Control.MOUSE_FILTER_STOP  # tooltip: the season's work
 	date_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(date_label)
-	var speed_group := ButtonGroup.new()
-	var speed_names := ["Pause", "1x", "3x", "10x"]
-	for k in speed_names.size():
-		var b := _small_button(speed_names[k], main.set_speed.bind(k))
+	date_label.custom_minimum_size = Vector2(0, UiTheme.BUTTON - 8.0 * UiTheme.S)
+	left.add_child(date_label)
+	left.add_child(_spacer(6 * UiTheme.S))
+	var pause := UiTheme.icon_button("pause", "Pause (Space)", main.set_speed.bind(0), UiTheme.BUTTON - 8.0 * UiTheme.S)
+	var play := UiTheme.icon_button("play", "Play", main.set_speed.bind(1), UiTheme.BUTTON - 8.0 * UiTheme.S)
+	fast_button = UiTheme.icon_button("fast", "Fast: x3, click again for x10", func(): main.set_speed(3 if main.estate.speed_index == 2 else 2), UiTheme.BUTTON - 8.0 * UiTheme.S)
+	fast_button.expand_icon = false
+	for b in [pause, play, fast_button]:
 		b.toggle_mode = true
-		b.button_group = speed_group
-		b.custom_minimum_size = Vector2(50, 34)
-		row.add_child(b)
-		speed_buttons.append(b)
-	row.add_child(_spacer(18))
-	for key in ["people", "workers", "mood", "silver", "food"]:
-		var chip := Label.new()
-		chip.mouse_filter = Control.MOUSE_FILTER_STOP  # so hovering shows its tooltip
-		chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		row.add_child(chip)
-		row.add_child(_spacer(14))
-		chips[key] = chip
-	stores_button = _small_button("Stores (G)", toggle_stores)
-	stores_button.toggle_mode = true
-	row.add_child(stores_button)
-	interiors_button = _small_button("Interiors (I)", func(): main.interior_view.toggle())
+		left.add_child(b)
+	speed_buttons = [pause, play, fast_button, fast_button]
+	top_bar = UiTheme.bar_panel(left)
+	root.add_child(top_bar)
+	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
+
+	# Top centre: the people (everyone, free workers, homes, happiness).
+	var mid := HBoxContainer.new()
+	mid.add_theme_constant_override("separation", int(10 * UiTheme.S))
+	for pair in [["people", "family"], ["workers", "hammer"], ["homes", "home"], ["mood", "heart"]]:
+		var b := UiTheme.stat(pair[1], open_page.bind("People"))
+		mid.add_child(b)
+		chips[pair[0]] = b
+	var centre := UiTheme.bar_panel(mid)
+	root.add_child(centre)
+	centre.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
+	centre.grow_horizontal = Control.GROW_DIRECTION_BOTH
+
+	# Top right: the four stocks that matter most; clicking opens every good (Stores, G).
+	var right := HBoxContainer.new()
+	right.add_theme_constant_override("separation", int(10 * UiTheme.S))
+	for pair in [["food", "food"], ["timber", "timber"], ["stone", "stone"], ["silver", "coin"]]:
+		var b := UiTheme.stat(pair[1], toggle_stores)
+		right.add_child(b)
+		chips[pair[0]] = b
+	stores_button = chips.food
+	stocks_panel = UiTheme.bar_panel(right)
+	root.add_child(stocks_panel)
+	stocks_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
+	stocks_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+
+	# Bottom right: the view switch (Blueprint / City / Lord), then the roofs and the menu.
+	var views := HBoxContainer.new()
+	views.add_theme_constant_override("separation", int(6 * UiTheme.S))
+	var group := ButtonGroup.new()
+	for v in [["blueprint", "grid", "Blueprint (Tab)\nThe planning table: draw what to build"],
+			["city", "home", "City (Tab)\nThe land as it is"], ["lord", "crown", "Lord\nFollow the lord around his manor"]]:
+		var b := UiTheme.icon_button(v[1], v[2], set_view.bind(v[0]))
+		b.toggle_mode = true
+		b.button_group = group
+		views.add_child(b)
+		view_buttons[v[0]] = b
+	views.add_child(VSeparator.new())
+	interiors_button = UiTheme.icon_button("cube", "Interiors (I)\nLift the roofs to see inside", func(): main.interior_view.toggle())
 	interiors_button.toggle_mode = true
-	interiors_button.tooltip_text = "Lift the roofs to see inside every building, and the people in there"
 	main.interior_view.toggled.connect(func(on): interiors_button.set_pressed_no_signal(on))
-	row.add_child(interiors_button)
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(gap)
-	mode_button = _small_button("Planning table (Tab)", main.toggle_planning)
-	row.add_child(mode_button)
-	var help := _small_button("Help (H)", toggle_help)
-	row.add_child(help)
-	row.add_child(_small_button("Menu", func(): menu_panel.visible = not menu_panel.visible))
-	rows.add_child(row)
-	bar.add_child(rows)
-	root.add_child(bar)
-	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 0)
+	views.add_child(interiors_button)
+	views.add_child(UiTheme.icon_button("help", "Help (H)\nKeys and controls", toggle_help))
+	views.add_child(UiTheme.icon_button("menu", "Menu\nSave, interface size, new start", func(): _show_only(menu_panel)))
+	view_switch = UiTheme.bar_panel(views)
+	root.add_child(view_switch)
+	view_switch.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
+	view_switch.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	view_switch.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	main.rig.panned.connect(func(): if lord_follow: lord_follow = false; refresh())
+
+
+## The kit's view switch. Lord: the land view with the camera on the lord (no build bar).
+func set_view(view: String) -> void:
+	lord_follow = view == "lord"
+	if lord_follow:
+		main.rig.view_height = minf(main.rig.view_height, 45.0)  # close enough to see him
+	if (view == "blueprint") != main.rig.planning:
+		main.toggle_planning()
+	refresh()
+
+
+## One panel at a time (the kit): opens this one, closes the others of its kind (or closes it if open).
+func _show_only(panel: Control) -> void:
+	var open := not panel.visible
+	for p in [menu_panel, help_panel, stores_panel]:
+		p.visible = false
+	panel.visible = open
+	_position_drop_panels()
 
 
 ## Panels that open under the top bar: stores, warnings, help, menu.
@@ -371,8 +406,8 @@ func _build_drop_panels(root: Control) -> void:
 		var col := VBoxContainer.new()
 		var head := Label.new()
 		head.text = group.to_upper()
-		head.add_theme_font_size_override("font_size", 13)
-		head.add_theme_color_override("font_color", Color(0.45, 0.34, 0.22))
+		head.add_theme_font_size_override("font_size", UiTheme.SMALL)
+		head.add_theme_color_override("font_color", UiTheme.MUTED)
 		col.add_child(head)
 		var grid := GridContainer.new()
 		grid.columns = 3
@@ -384,7 +419,7 @@ func _build_drop_panels(root: Control) -> void:
 			var cells := []
 			for k in 3:
 				var label := Label.new()
-				label.add_theme_font_size_override("font_size", 15)
+				label.add_theme_font_size_override("font_size", UiTheme.SMALL)
 				label.mouse_filter = Control.MOUSE_FILTER_STOP  # tooltip: what the stores hold
 				if k > 0:
 					label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -396,21 +431,21 @@ func _build_drop_panels(root: Control) -> void:
 		groups.add_child(col)
 	stores_col.add_child(groups)
 	stores_note = Label.new()
-	stores_note.add_theme_font_size_override("font_size", 13)
+	stores_note.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	stores_col.add_child(stores_note)
 	stores_panel.add_child(stores_col)
 	stores_panel.visible = false
 	root.add_child(stores_panel)
 
 	warn_panel = PanelContainer.new()
-	warn_panel.add_theme_stylebox_override("panel", _style(Color(0.97, 0.9, 0.84, 0.95), 6, Vector4(12, 6, 12, 6), RED_INK))
+	warn_panel.add_theme_stylebox_override("panel", _style(UiTheme.IRON, 6, Vector4(12, 6, 12, 6), UiTheme.MADDER))
 	var warn_row := HBoxContainer.new()
 	warn_label = Label.new()
 	warn_label.add_theme_color_override("font_color", RED_INK)
-	warn_label.add_theme_font_size_override("font_size", 15)
+	warn_label.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	warn_row.add_child(warn_label)
 	warn_more = _small_button("more", func(): _warn_open = not _warn_open; _update_warnings())
-	warn_more.add_theme_font_size_override("font_size", 13)
+	warn_more.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	warn_more.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	warn_row.add_child(warn_more)
 	warn_panel.add_child(warn_row)
@@ -422,8 +457,6 @@ func _build_drop_panels(root: Control) -> void:
 	help_panel.add_child(info)
 	help_panel.visible = false
 	root.add_child(help_panel)
-	help_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	help_panel.offset_top = bar_bottom + 10.0
 
 	menu_panel = PanelContainer.new()
 	var menu := VBoxContainer.new()
@@ -452,19 +485,20 @@ func _build_drop_panels(root: Control) -> void:
 	menu_panel.add_child(menu)
 	menu_panel.visible = false
 	root.add_child(menu_panel)
-	menu_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
-	menu_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	menu_panel.offset_top = bar_bottom + 10.0
 
 
 ## Keeps everything that hangs under the top bar just below it (the goods row may wrap
 ## onto a second line on a narrow window) and the warnings centred.
 func _position_drop_panels() -> void:
 	bar_bottom = top_bar.get_rect().end.y
-	for panel in [help_panel, menu_panel, orders_panel, details_panel, person_panel]:
+	for panel in [orders_panel, details_panel, person_panel]:
 		panel.offset_top = bar_bottom + 10.0
+	# Menu and help open above the view switch (bottom right), the stores under the stocks (top right).
+	for panel in [help_panel, menu_panel]:
+		panel.reset_size()
+		panel.position = Vector2(_root.size.x - panel.size.x - UiTheme.EDGE, view_switch.get_rect().position.y - panel.size.y - 10.0)
 	stores_panel.reset_size()
-	stores_panel.position = Vector2(clampf(stores_button.get_global_rect().position.x - 12.0, 16.0, _root.size.x - stores_panel.size.x - 16.0), bar_bottom + 6.0)
+	stores_panel.position = Vector2(_root.size.x - stores_panel.size.x - UiTheme.EDGE, stocks_panel.get_rect().end.y + 6.0)
 	var top := bar_bottom + 6.0
 	if stores_panel.visible:
 		top = stores_panel.get_rect().end.y + 6.0
@@ -474,14 +508,12 @@ func _position_drop_panels() -> void:
 
 
 func toggle_stores() -> void:
-	stores_panel.visible = not stores_panel.visible
-	stores_button.set_pressed_no_signal(stores_panel.visible)
+	_show_only(stores_panel)
 	_update_top_bar()
-	_position_drop_panels()
 
 
 func toggle_help() -> void:
-	help_panel.visible = not help_panel.visible
+	_show_only(help_panel)
 
 
 ## Opens a page (Jobs, People, Army, Trade) at the bottom left, or closes it if it is open.
@@ -560,11 +592,11 @@ func _refresh_pieces() -> void:
 				var cb := _small_button(c, bm.set_blueprint.bind(open[0]))
 				cb.toggle_mode = true
 				cb.set_pressed_no_signal(c == category)
-				cb.add_theme_font_size_override("font_size", 14)
+				cb.add_theme_font_size_override("font_size", UiTheme.SMALL)
 				category_row.add_child(cb)
 		if bm.placing():
 			var rotate := _small_button("Rotate (R)", func(): bm.rotation = (bm.rotation + 1) % 4; bm.blueprint_changed.emit())
-			rotate.add_theme_font_size_override("font_size", 13)
+			rotate.add_theme_font_size_override("font_size", UiTheme.SMALL)
 			piece_row.add_child(rotate)
 			piece_row.add_child(VSeparator.new())
 		else:
@@ -584,7 +616,7 @@ func _refresh_pieces() -> void:
 			elif piece.kind == Territory.Plan.ZONE:
 				text = "%s (at least %dx%d)" % [piece.name, piece.min.x, piece.min.y]
 			var b := _small_button(text, bm.set_blueprint.bind(key))
-			b.add_theme_font_size_override("font_size", 13)
+			b.add_theme_font_size_override("font_size", UiTheme.SMALL)
 			b.custom_minimum_size = Vector2(0, 30)
 			b.toggle_mode = true
 			b.button_group = group
@@ -596,7 +628,7 @@ func _refresh_pieces() -> void:
 		if b.has_meta("key"):
 			b.set_pressed_no_signal(b.get_meta("key") == bm.current_blueprint())
 	piece_panel.reset_size()
-	piece_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 112)
+	piece_panel.position = Vector2(UiTheme.EDGE, toolbar.get_rect().position.y - piece_panel.size.y - 8.0)
 
 
 func _hover_piece(key: String, button: Control) -> void:
@@ -689,7 +721,7 @@ func _spacer(width: float) -> Control:
 	return c
 
 
-func _style(color: Color, radius: int, margins := Vector4(12, 12, 12, 12), border := Color(0.35, 0.27, 0.2)) -> StyleBoxFlat:
+func _style(color: Color, radius: int, margins := Vector4(12, 12, 12, 12), border := UiTheme.IRON_HOVER) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = color
 	sb.border_color = border
@@ -710,7 +742,7 @@ func _build_jobs_tab() -> void:
 	pages["Jobs"] = col
 	var note := Label.new()
 	note.text = "How many villagers do what. - / + by 1 (Shift: 5), All = every place. Jobs appear when you build their workplace."
-	note.add_theme_font_size_override("font_size", 12)
+	note.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.custom_minimum_size = Vector2(600, 0)
 	col.add_child(note)
@@ -722,7 +754,7 @@ func _build_jobs_tab() -> void:
 	labour_scroll.add_child(labour_box)
 	col.add_child(labour_scroll)
 	other_label = Label.new()
-	other_label.add_theme_font_size_override("font_size", 13)
+	other_label.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	col.add_child(other_label)
 
 
@@ -752,7 +784,7 @@ func _rebuild_labour() -> void:
 		row.add_child(_small_button("+", _change_job.bind(job, 1)))
 		row.add_child(_small_button("All", _change_job.bind(job, 1000)))
 		var status := Label.new()
-		status.add_theme_font_size_override("font_size", 13)
+		status.add_theme_font_size_override("font_size", UiTheme.SMALL)
 		row.add_child(status)
 		labour_box.add_child(row)
 		_labour_rows[job] = {"count": count, "status": status}
@@ -856,8 +888,8 @@ func _build_people_tab() -> void:
 	# Everyone by name, family by family; click a name to go to them.
 	var head := Label.new()
 	head.text = "Townsfolk (click a name to go to them)"
-	head.add_theme_font_size_override("font_size", 13)
-	head.add_theme_color_override("font_color", Color(0.45, 0.34, 0.22))
+	head.add_theme_font_size_override("font_size", UiTheme.SMALL)
+	head.add_theme_color_override("font_color", UiTheme.MUTED)
 	people_tab.add_child(head)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(640, 320)
@@ -886,13 +918,13 @@ func _update_folk_list() -> void:
 			b.flat = true
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.focus_mode = Control.FOCUS_NONE
-			b.add_theme_font_size_override("font_size", 14)
+			b.add_theme_font_size_override("font_size", UiTheme.SMALL)
 			var slim := StyleBoxEmpty.new()
 			slim.content_margin_left = 6
 			slim.content_margin_top = 2
 			slim.content_margin_bottom = 2
 			var slim_hover := StyleBoxFlat.new()
-			slim_hover.bg_color = Color(0.89, 0.84, 0.72)
+			slim_hover.bg_color = UiTheme.IRON_HOVER
 			slim_hover.content_margin_left = 6
 			slim_hover.content_margin_top = 2
 			slim_hover.content_margin_bottom = 2
@@ -938,7 +970,7 @@ func _update_people() -> void:
 	for need in _need_rows:
 		var v: float = eco.needs[need]
 		_need_rows[need].bar.value = v
-		_need_rows[need].label.add_theme_color_override("font_color", INK if v >= 0.6 else Color(0.65, 0.15, 0.08))
+		_need_rows[need].label.add_theme_color_override("font_color", INK if v >= 0.6 else UiTheme.DANGER_TEXT)
 	tax_buttons[e.tax].set_pressed_no_signal(true)
 
 
@@ -949,7 +981,7 @@ func _build_army_tab() -> void:
 	pages["Army"] = army_box
 	var note := Label.new()
 	note.text = "Retinue: full-time, paid soldiers. They need places in barracks, their kit, and a training ground (training yard; archers: archery range) where new recruits train %d days before they serve. Levy: villagers who keep their job and fight when called." % int(Military.RECRUIT_DAYS)
-	note.add_theme_font_size_override("font_size", 12)
+	note.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.custom_minimum_size = Vector2(600, 0)
 	army_box.add_child(note)
@@ -966,7 +998,7 @@ func _build_army_tab() -> void:
 		row.add_child(count)
 		row.add_child(_small_button("+", _change_soldiers.bind(type, 1)))
 		var status := Label.new()
-		status.add_theme_font_size_override("font_size", 13)
+		status.add_theme_font_size_override("font_size", UiTheme.SMALL)
 		row.add_child(status)
 		army_box.add_child(row)
 		_army_rows[type] = {"count": count, "status": status}
@@ -975,7 +1007,7 @@ func _build_army_tab() -> void:
 	call_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	army_box.add_child(call_button)
 	army_label = Label.new()
-	army_label.add_theme_font_size_override("font_size", 13)
+	army_label.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	army_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	army_label.custom_minimum_size = Vector2(600, 0)
 	army_box.add_child(army_label)
@@ -1055,7 +1087,7 @@ func _build_arms_orders_tab() -> void:
 	pages["Orders"] = col
 	var note := Label.new()
 	note.text = "Arms are made only when ordered. Every workshop of the right kind shares the work; carriers take what is made to the nearest armoury. Make = a one-off order. Keep spare = always keep this many in the armouries (the workshops top it up). Soldiers can only serve with their kit. Shift = 5 at a time."
-	note.add_theme_font_size_override("font_size", 12)
+	note.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.custom_minimum_size = Vector2(640, 0)
 	col.add_child(note)
@@ -1068,13 +1100,13 @@ func _build_arms_orders_tab() -> void:
 		row.add_child(name_label)
 		var have := Label.new()
 		have.custom_minimum_size = Vector2(90, 0)
-		have.add_theme_font_size_override("font_size", 13)
+		have.add_theme_font_size_override("font_size", UiTheme.SMALL)
 		row.add_child(have)
 		var labels := {"have": have}
 		for what in ["make", "keep"]:
 			var title := Label.new()
 			title.text = "Make" if what == "make" else "Keep spare"
-			title.add_theme_font_size_override("font_size", 13)
+			title.add_theme_font_size_override("font_size", UiTheme.SMALL)
 			row.add_child(title)
 			row.add_child(_small_button("-", _change_arms_order.bind(good, what, -1)))
 			var count := Label.new()
@@ -1084,13 +1116,13 @@ func _build_arms_orders_tab() -> void:
 			row.add_child(_small_button("+", _change_arms_order.bind(good, what, 1)))
 			labels[what] = count
 		var status := Label.new()
-		status.add_theme_font_size_override("font_size", 12)
+		status.add_theme_font_size_override("font_size", UiTheme.SMALL)
 		row.add_child(status)
 		labels["status"] = status
 		col.add_child(row)
 		_arms_rows[good] = labels
 	orders_note = Label.new()
-	orders_note.add_theme_font_size_override("font_size", 13)
+	orders_note.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	orders_note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	orders_note.custom_minimum_size = Vector2(640, 0)
 	col.add_child(orders_note)
@@ -1173,7 +1205,7 @@ func _build_trade_tab() -> void:
 		var row := HBoxContainer.new()
 		var label := Label.new()
 		label.custom_minimum_size = Vector2(330, 0)
-		label.add_theme_font_size_override("font_size", 13)
+		label.add_theme_font_size_override("font_size", UiTheme.SMALL)
 		row.add_child(label)
 		row.add_child(_small_button("Buy 10", _trade.bind(good, 10.0)))
 		row.add_child(_small_button("Sell 10", _trade.bind(good, -10.0)))
@@ -1241,7 +1273,11 @@ func refresh() -> void:
 	lines.append("Space: pause / resume    Ctrl+S: save    Ctrl+R: restart with new code")
 	lines.append("Tab: %s    H: this help    Esc: close panels" % ("back to the land" if planning else "the planning table"))
 	info.text = "\n".join(lines)
-	mode_button.text = "Back to the land (Tab)" if planning else "Planning table (Tab)"
+	if planning:
+		lord_follow = false
+	var view := "blueprint" if planning else "lord" if lord_follow else "city"
+	for v in view_buttons:
+		view_buttons[v].set_pressed_no_signal(v == view)
 	toolbar.visible = planning
 	_update_details()
 	dock.get_parent().get_parent().visible = not planning  # the planning table needs the room
@@ -1251,7 +1287,15 @@ func refresh() -> void:
 	var bm = main.build_mode
 	tool_buttons[bm.tool].button_pressed = true
 	brush_label.text = "Brush %d" % bm.brush
-	speed_buttons[main.estate.speed_index].button_pressed = true
+	for k in speed_buttons.size():
+		speed_buttons[k].set_pressed_no_signal(k == mini(main.estate.speed_index, 2))
+	fast_button.text = "x10" if main.estate.speed_index == 3 else "x3"
+
+
+## Danger text colour on a stat only when the player must act.
+func _tint(b: Button, bad: bool) -> void:
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(state, UiTheme.DANGER_TEXT if bad else UiTheme.LIMEWASH)
 
 
 ## The key numbers in the top bar; hovering one tells more.
@@ -1267,29 +1311,38 @@ func _update_top_bar() -> void:
 			food_rate += eco.rates[good]
 			if e.stock[good] >= 0.5:
 				food_parts.append("%s %d %s" % [Catalog.GOODS[good].name, e.stock[good], _rate_text(eco.rates[good])])
-	# Ibrahim 25 Dec: "People 66" read as 66 workers. Two chips: everyone (and homes), and the adults who can work.
-	chips.people.text = "People %d (homes %d)" % [e.people(), eco.homes]
+	# The kit: icon + number, words only in the tooltips. Red only when the player must act.
 	var pr: Progress = main.progress
-	chips.people.text = "%s: %s" % [pr.stage_name(), chips.people.text]
-	chips.people.tooltip_text = "Everyone: %d children, %d adults, %d elders.\nHomes for %d.\nChildren grow up into adults (about a third of them each year)." % [
-			roundi(e.children), e.adults(), roundi(e.elders), eco.homes]
 	var eco_days: float = eco.days_to_family()
-	chips.people.tooltip_text += "\nNext to move in, %s: %s" % [eco.group_text(), ("in about %d days" % ceili(eco_days)) if eco_days >= 0.0 else "won't come - " + eco.no_family_reason()]
+	chips.people.text = str(e.people())
+	chips.people.tooltip_text = "People - %s\n%d children, %d adults, %d elders. Children grow up (about a third each year).\nNext to move in, %s: %s" % [
+			pr.stage_name(), roundi(e.children), e.adults(), roundi(e.elders), eco.group_text(),
+			("in about %d days" % ceili(eco_days)) if eco_days >= 0.0 else "won't come - " + eco.no_family_reason()]
 	if pr.next_text() != "":
-		chips.people.tooltip_text += "\nNew buildings at the next stage - %s" % pr.next_text()
-	chips.workers.text = "Workers %d (%d free)" % [e.adults(), eco.unassigned]
-	chips.workers.tooltip_text = "Only adults work: %d adults, %d with a job, %d free.\nFree adults carry goods; give them a job on a building (click it) or the Jobs page (J).\n%d children and %d elders don't work." % [
-			e.adults(), e.adults() - eco.unassigned, eco.unassigned, roundi(e.children), roundi(e.elders)]
-	chips.workers.add_theme_color_override("font_color", INK)
-	chips.mood.text = "Happy %d%%" % roundi(e.satisfaction)
-	chips.mood.tooltip_text = "Satisfaction, heading to %d%%.\nAbove 50%% newcomers move in (if there are free homes and food), below 35%% people leave.\nSee People (P)." % roundi(eco.mood)
-	chips.mood.add_theme_color_override("font_color", INK if e.satisfaction >= 35.0 else RED_INK)
-	chips.silver.text = "Silver %d %s" % [e.silver, _rate_text(eco.silver_rate)]
-	chips.silver.tooltip_text = "Tax %s; soldiers' wages %.1f a day" % [Estate.TAX_NAMES[e.tax].to_lower(), eco.military.wages(eco)]
-	chips.food.text = "Food %d %s" % [food, _rate_text(food_rate)]
-	chips.food.tooltip_text = "\n".join(food_parts) + "\nStores hold %d of each" % eco.storage.food
-	chips.food.add_theme_color_override("font_color", INK if eco.needs.food >= 0.99 else RED_INK)
-	date_label.text = "%s  -  %s" % [e.date_text(), Catalog.SEASON_WORK[e.season()]]
+		chips.people.tooltip_text += "\nNext stage - %s" % pr.next_text()
+	chips.workers.text = "%d / %d" % [eco.unassigned, e.adults()]
+	chips.workers.tooltip_text = "Free workers / adults\n%d with a job. Free adults carry goods; click a building to give it workers." % (e.adults() - eco.unassigned)
+	chips.homes.text = "%d / %d" % [mini(e.people(), eco.homes), eco.homes]
+	chips.homes.tooltip_text = "Living space: housed / homes\n%s" % ("%d without a home" % (e.people() - eco.homes) if e.people() > eco.homes else "%d free homes" % (eco.homes - e.people()))
+	_tint(chips.homes, e.people() > eco.homes)
+	chips.mood.text = "%d%%" % roundi(e.satisfaction)
+	chips.mood.tooltip_text = "Approval, heading to %d%%\nAbove 50%% newcomers move in, below 35%% people leave." % roundi(eco.mood)
+	_tint(chips.mood, e.satisfaction < 35.0)
+	chips.food.text = "%d" % food
+	chips.food.tooltip_text = "Food (G: all goods)  %s a day\n" % (_rate_text(food_rate) if _rate_text(food_rate) != "" else "no change") + "\n".join(food_parts) + "\nStores hold %d of each" % eco.storage.food
+	_tint(chips.food, eco.needs.food < 0.99 or (food_rate < 0.0 and food < -food_rate * 10.0))
+	for good in ["timber", "stone"]:
+		var rate: float = eco.rates[good]
+		chips[good].text = "%d" % e.stock[good]
+		chips[good].tooltip_text = "%s (G: all goods)  %s a day" % [Catalog.GOODS[good].name, _rate_text(rate) if _rate_text(rate) != "" else "no change"]
+		_tint(chips[good], rate < -0.05 and e.stock[good] < -rate * 10.0)
+	chips.silver.text = "%d" % e.silver
+	chips.silver.tooltip_text = "Silver  %s a day\nTax %s; soldiers' wages %.1f a day" % [_rate_text(eco.silver_rate) if _rate_text(eco.silver_rate) != "" else "no change",
+			Estate.TAX_NAMES[e.tax].to_lower(), eco.military.wages(eco)]
+	_tint(chips.silver, eco.silver_rate < 0.0 and e.silver < -eco.silver_rate * 10.0)
+	var d := int(e.day)
+	date_label.text = "%d %s, Year %d" % [d % Estate.DAYS_PER_SEASON + 1, e.season_name(), e.year()]
+	date_label.tooltip_text = "%s\nSeason's work: %s" % [e.date_text(), Catalog.SEASON_WORK[e.season()]]
 	if not stores_panel.visible:
 		return
 	for good in goods_labels:
@@ -1362,7 +1415,7 @@ func _rebuild_orders() -> void:
 		bar.max_value = 1.0
 		col.add_child(bar)
 		var status := Label.new()
-		status.add_theme_font_size_override("font_size", 12)
+		status.add_theme_font_size_override("font_size", UiTheme.SMALL)
 		col.add_child(status)
 		row.add_child(col)
 		row.add_child(_small_button("Up", main.territory.move_project.bind(p.id, -1)))
@@ -1385,12 +1438,14 @@ func _update_orders() -> void:
 		if p.workers > 0:
 			status += " (%d builders)" % p.workers
 		r.status.text = "%s   %d of %d squares" % [status, s.y, s.x]
-		r.status.add_theme_color_override("font_color", Color(0.6, 0.15, 0.1) if status.begins_with("Needs") else INK)
+		r.status.add_theme_color_override("font_color", UiTheme.DANGER_TEXT if status.begins_with("Needs") else INK)
 
 
 func _process(delta: float) -> void:
 	if main == null:
 		return
+	if lord_follow and main.lord_view != null and main.lord_view.present():
+		main.rig.target = main.lord_view.pos  # Lord view: the camera walks with him
 	_slow_timer -= delta
 	if _slow_timer <= 0.0:
 		_slow_timer = 0.25
@@ -1437,74 +1492,3 @@ func _process(delta: float) -> void:
 		hint.text = "%s     %s" % [bm.hover_info, tip]
 
 
-func _make_theme() -> Theme:
-	var theme := Theme.new()
-	theme.default_font_size = 16
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = PARCHMENT
-	panel.border_color = Color(0.35, 0.27, 0.2)
-	panel.set_border_width_all(2)
-	panel.set_corner_radius_all(6)
-	panel.set_content_margin_all(12)
-	theme.set_stylebox("panel", "PanelContainer", panel)
-	theme.set_color("font_color", "Label", INK)
-
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.89, 0.84, 0.72)
-	normal.border_color = Color(0.45, 0.36, 0.26)
-	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(4)
-	normal.set_content_margin_all(8)
-	var hover := normal.duplicate()
-	hover.bg_color = Color(0.96, 0.92, 0.8)
-	var pressed := normal.duplicate()
-	pressed.bg_color = Color(0.4, 0.28, 0.18)
-	pressed.border_color = Color(0.25, 0.17, 0.1)
-	theme.set_stylebox("normal", "Button", normal)
-	theme.set_stylebox("hover", "Button", hover)
-	theme.set_stylebox("pressed", "Button", pressed)
-	theme.set_stylebox("hover_pressed", "Button", pressed)
-	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	theme.set_color("font_color", "Button", INK)
-	theme.set_color("font_hover_color", "Button", INK)
-	theme.set_color("font_pressed_color", "Button", Color(0.97, 0.93, 0.84))
-	theme.set_color("font_hover_pressed_color", "Button", Color(0.97, 0.93, 0.84))
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		theme.set_color(state, "CheckButton", INK)
-	for box in ["normal", "hover", "pressed", "hover_pressed"]:
-		theme.set_stylebox(box, "CheckButton", StyleBoxEmpty.new())
-	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color(0.82, 0.76, 0.64)
-	bar_bg.set_corner_radius_all(3)
-	var bar_fill := StyleBoxFlat.new()
-	bar_fill.bg_color = Color(0.45, 0.32, 0.2)
-	bar_fill.set_corner_radius_all(3)
-	theme.set_stylebox("background", "ProgressBar", bar_bg)
-	# Hover boxes (tooltips): solid parchment with a dark border, easy to read over the land.
-	var tip := StyleBoxFlat.new()
-	tip.bg_color = Color(0.97, 0.94, 0.86)
-	tip.border_color = Color(0.35, 0.27, 0.2)
-	tip.set_border_width_all(2)
-	tip.set_corner_radius_all(4)
-	tip.set_content_margin_all(8)
-	tip.shadow_color = Color(0, 0, 0, 0.25)
-	tip.shadow_size = 4
-	theme.set_stylebox("panel", "TooltipPanel", tip)
-	theme.set_color("font_color", "TooltipLabel", INK)
-	theme.set_font_size("font_size", "TooltipLabel", 15)
-	# Tabs (Jobs, People, Army, Trade): parchment page, tabs like the buttons.
-	var page := StyleBoxFlat.new()
-	page.bg_color = Color(0.97, 0.94, 0.86)
-	page.border_color = Color(0.45, 0.36, 0.26)
-	page.set_border_width_all(1)
-	page.set_corner_radius_all(4)
-	page.set_content_margin_all(8)
-	theme.set_stylebox("panel", "TabContainer", page)
-	theme.set_stylebox("tab_selected", "TabContainer", pressed)
-	theme.set_stylebox("tab_unselected", "TabContainer", normal)
-	theme.set_stylebox("tab_hovered", "TabContainer", hover)
-	theme.set_color("font_selected_color", "TabContainer", Color(0.97, 0.93, 0.84))
-	theme.set_color("font_unselected_color", "TabContainer", INK)
-	theme.set_color("font_hovered_color", "TabContainer", INK)
-	theme.set_stylebox("fill", "ProgressBar", bar_fill)
-	return theme

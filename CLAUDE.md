@@ -186,6 +186,18 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     and "(need N more stone)" when short.
   - TOP BAR PEOPLE (Ibrahim 25 Dec: "People 66" read as 66 workers): "People N (homes H)" and "Workers A (F free)" =
     adults (only they work) and those without a job; tooltips explain children grow up (~1/3 a year) and elders rest.
+  - UI KIT (Ibrahim 25 Dec: "i want a layout and ui like this"; his kit = docs/UI_GUIDELINES.md + ui/icons/*.svg,
+    "dont mind the isometric view": the world stays top-down). READ docs/UI_GUIDELINES.md before any UI work. Its order:
+    1 theme + top bar + view switch (DONE 25 Dec), 2 build bar + cursor tag, 3 building panel, 4 tooltips, 5 alerts;
+    stop after each for Ibrahim to test. scripts/ui/ui_theme.gd (UiTheme): all colours (Iron #23251f panels, Limewash
+    text, Wheat = selected, Madder/danger text only when he must act), fonts (ui/fonts: Grenze SemiBold titles, Alegreya
+    Sans Bold/ExtraBold, lining numerals, OFL), sizes = kit px x UiTheme.S (1.2, base 1920; full 1.5 was too big before),
+    icon_button / stat / bar_panel helpers, icon(name). Extra icons in kit style: coin, menu, help. Top left: date (season
+    work in tooltip) + pause/play/fast (fast = x3, again x10). Top centre: people, free workers / adults, housed / homes,
+    approval (click: People page). Top right: food, timber, stone, silver (no firewood good: winter fuel is timber; click:
+    all goods). Bottom right view switch: Blueprint (planning table) / City / Lord (land view, camera follows the lord,
+    zooms to <= 45 m, panning ends it), then Interiors, Help, Menu (menu/help open above it; one of menu/help/stores open).
+    Planning toolbar and piece picker sit bottom left. Still old style until their step: warnings text, pages dock, details.
   - HUD (cleaned up 24 Dec, Ibrahim: "ui cleanup"): slim top bar = date + season work, speed, key numbers with
     tooltips (people, happy, silver, food), Stores (G) / Planning / Help (H) / Menu. Stores panel lists EVERY good
     by group, also those at 0 (faded), with change per day (Ibrahim: see exactly what I have, under a menu).
