@@ -16,18 +16,31 @@ const PARCHMENT := UiTheme.IRON
 const PAGES := ["Jobs", "People", "Army", "Orders", "Trade"]
 const PAGE_KEYS := {KEY_J: "Jobs", KEY_P: "People", KEY_K: "Army", KEY_O: "Orders", KEY_T: "Trade"}
 const SHOWN_WARNINGS := 2
+## The build bar's six categories (UI only; BuildMode keeps the tools; numbers are BuildMode.Tool values).
+const BUILD_CATS := [
+	{"key": "build", "icon": "hammer", "tools": [3], "tip": "Buildings (6)\nHomes, workplaces, the manor. Click to place, R turns it"},
+	{"key": "road", "icon": "road", "tools": [4], "tip": "Roads (3)\nDrag a line; [ ] changes the width"},
+	{"key": "walls", "icon": "wall", "tools": [9, 0, 1, 2], "tip": "Walls\nPalisades, stone walls, gates and towers"},
+	{"key": "farm", "icon": "wheat", "tools": [5, 8], "tip": "Farms\nFields and pastures: drag a rectangle"},
+	{"key": "zone", "icon": "flag", "tools": [10], "tip": "Zones (9)\nTraining yards, markets, gardens: drag a rectangle"},
+	{"key": "remove", "icon": "demolish", "tools": [6, 7], "tip": "Remove\nErase plans, or demolish what is built"},
+]
+const TOOL_TIPS := {"Wall": "Drag a line of stone wall", "Palisade": "Drag a line of cheap timber wall",
+	"Gate": "Click to set a gate into a wall", "Tower": "Click to place a tower", "Field": "Drag a rectangle. Green = rich soil",
+	"Pasture": "Drag a rectangle; fence and barn come with it", "Erase": "Remove plans not built yet",
+	"Demolish": "Workers tear down what is built (half comes back)", "Road": "Drag a line", "Building": "Click to place", "Zone": "Drag a rectangle"}
 
 var main
 var info: Label
-var hint: Label
 var view_buttons := {}  # "blueprint" / "city" / "lord" -> Button (bottom right, the kit's view switch)
 var view_switch: PanelContainer
 var lord_follow := false  # Lord view: the camera stays on the lord until the view is moved by hand
-var fast_button: Button
 var stocks_panel: PanelContainer
 var toolbar: PanelContainer
-var tool_buttons := {}
-var brush_label: Label
+var tool_buttons := {}  # tool -> Button in the tool row above the build bar
+var cat_buttons := {}  # build category -> its icon Button
+var tool_row: HBoxContainer
+var cursor_tag: Label
 var toast_label: Label
 var piece_panel: PanelContainer  # choose which gate / tower / building to place
 var piece_col: VBoxContainer
@@ -55,7 +68,6 @@ var _warn_open := false
 var help_panel: PanelContainer
 var menu_panel: PanelContainer
 var ui_size_label: Label
-var site_label: Label  # big efficiency readout beside the mouse while placing a workplace
 var speed_buttons: Array[Button] = []
 var orders_box: VBoxContainer
 var orders_scroll: ScrollContainer
@@ -162,48 +174,55 @@ func setup(m) -> void:
 	orders_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN  # widen to the left, never off-screen
 	orders_panel.offset_top = bar_bottom + 10.0
 
+	# The build bar (Ibrahim 25 Dec: "simplify the build section ... hammer icon to open buildings, roads icons, wall
+	# icons, delete icons"; the kit: six categories, bottom centre, only on the planning table). A category with more
+	# than one tool shows them in a row above the bar; clicking the open category again goes back to Select (Esc).
 	toolbar = PanelContainer.new()
-	var column := VBoxContainer.new()
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	var group := ButtonGroup.new()
+	row.add_theme_constant_override("separation", int(6 * UiTheme.S))
 	var bm_tools = main.build_mode
-	for k in bm_tools.TOOL_ORDER.size():
-		var t: int = bm_tools.TOOL_ORDER[k]
-		var b := Button.new()
-		b.text = "%s %s" % [bm_tools.TOOL_KEYS[k], bm_tools.TOOL_NAMES[t]]
+	for cat in BUILD_CATS:
+		var tip: String = cat.tip
+		var b := UiTheme.icon_button(cat.icon, tip, _pick_category.bind(cat.key), UiTheme.BUILD_BUTTON)
+		b.add_theme_constant_override("icon_max_width", int(UiTheme.BUILD_ICON))
 		b.toggle_mode = true
-		b.button_group = group
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(70, 36)
-		b.pressed.connect(main.build_mode.set_tool.bind(t))
 		row.add_child(b)
-		tool_buttons[t] = b
+		cat_buttons[cat.key] = b
 	row.add_child(VSeparator.new())
-	var minus := _small_button("-", func(): main.build_mode.set_brush(main.build_mode.brush - 1))
-	row.add_child(minus)
-	brush_label = Label.new()
-	brush_label.custom_minimum_size = Vector2(80, 0)
-	brush_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	brush_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(brush_label)
-	row.add_child(_small_button("+", func(): main.build_mode.set_brush(main.build_mode.brush + 1)))
-	row.add_child(VSeparator.new())
-	row.add_child(_small_button("Undo", main.build_mode.undo))
-	column.add_child(row)
-	hint = Label.new()
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", UiTheme.SMALL)
-	column.add_child(hint)
-	toolbar.add_child(column)
+	row.add_child(UiTheme.icon_button("undo", "Undo (Ctrl+Z)", main.build_mode.undo, UiTheme.BUILD_BUTTON))
+	toolbar.add_child(row)
+	toolbar.add_theme_stylebox_override("panel", UiTheme.box(UiTheme.IRON, UiTheme.RADIUS, 8.0 * UiTheme.S))
 	root.add_child(toolbar)
-	# Bottom left on the planning table (the pages' dock is hidden there), clear of the view switch.
-	toolbar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
+	toolbar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
+	toolbar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	toolbar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# Tools of the open category (Walls: palisade, wall, gate, tower ...), as the first row of the picker.
+	tool_row = HBoxContainer.new()
+	tool_row.add_theme_constant_override("separation", int(6 * UiTheme.S))
+	var tool_group := ButtonGroup.new()
+	for t in bm_tools.TOOL_ORDER:
+		if t == bm_tools.Tool.SELECT:
+			continue
+		var tb := Button.new()
+		tb.text = bm_tools.TOOL_NAMES[t]
+		tb.toggle_mode = true
+		tb.button_group = tool_group
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.tooltip_text = "%s (%s)\n%s" % [bm_tools.TOOL_NAMES[t], bm_tools.TOOL_KEYS[bm_tools.TOOL_ORDER.find(t)], TOOL_TIPS.get(bm_tools.TOOL_NAMES[t], "")]
+		tb.pressed.connect(main.build_mode.set_tool.bind(t))
+		tool_row.add_child(tb)
+		tool_buttons[t] = tb
+	# The small tag beside the cursor while planning (the kit: size, length, what is wrong).
+	cursor_tag = Label.new()
+	cursor_tag.add_theme_stylebox_override("normal", UiTheme.box(UiTheme.IRON, 6, 8.0 * UiTheme.S))
+	cursor_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cursor_tag.visible = false
+	cursor_tag.top_level = true
 
 	# Piece picker, above the toolbar for the Gate, Tower, Building, Pasture and Zone tools.
 	piece_panel = PanelContainer.new()
 	piece_col = VBoxContainer.new()
+	piece_col.add_child(tool_row)
 	category_row = HBoxContainer.new()
 	category_row.add_theme_constant_override("separation", 4)
 	piece_col.add_child(category_row)
@@ -216,7 +235,7 @@ func setup(m) -> void:
 	piece_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	piece_card.add_child(piece_info)
 	piece_row = HFlowContainer.new()
-	piece_row.custom_minimum_size = Vector2(900, 0)
+	piece_row.custom_minimum_size = Vector2(0, 0)
 	piece_row.add_theme_constant_override("h_separation", 6)
 	piece_row.add_theme_constant_override("v_separation", 6)
 	piece_col.add_child(piece_row)
@@ -224,15 +243,9 @@ func setup(m) -> void:
 	piece_panel.add_child(piece_col)
 	piece_panel.visible = false
 	root.add_child(piece_panel)
+	root.add_child(cursor_tag)
 	main.build_mode.blueprint_changed.connect(_refresh_pieces)
 
-	site_label = Label.new()
-	site_label.add_theme_font_size_override("font_size", 26)
-	site_label.add_theme_color_override("font_outline_color", PARCHMENT)
-	site_label.add_theme_constant_override("outline_size", 10)
-	site_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	site_label.visible = false
-	root.add_child(site_label)
 
 	toast_label = Label.new()
 	toast_label.add_theme_stylebox_override("normal", UiTheme.box(UiTheme.IRON, UiTheme.RADIUS, 10.0 * UiTheme.S))
@@ -314,13 +327,13 @@ func _build_top_bar(root: Control) -> void:
 	left.add_child(date_label)
 	left.add_child(_spacer(6 * UiTheme.S))
 	var pause := UiTheme.icon_button("pause", "Pause (Space)", main.set_speed.bind(0), UiTheme.BUTTON - 8.0 * UiTheme.S)
-	var play := UiTheme.icon_button("play", "Play", main.set_speed.bind(1), UiTheme.BUTTON - 8.0 * UiTheme.S)
-	fast_button = UiTheme.icon_button("fast", "Fast: x3, click again for x10", func(): main.set_speed(3 if main.estate.speed_index == 2 else 2), UiTheme.BUTTON - 8.0 * UiTheme.S)
-	fast_button.expand_icon = false
-	for b in [pause, play, fast_button]:
+	var play := UiTheme.icon_button("play", "Play (x1)", main.set_speed.bind(1), UiTheme.BUTTON - 8.0 * UiTheme.S)
+	var fast := UiTheme.icon_button("fast", "Fast (x3)", main.set_speed.bind(2), UiTheme.BUTTON - 8.0 * UiTheme.S)
+	var fastest := UiTheme.icon_button("fastest", "Fastest (x10)", main.set_speed.bind(3), UiTheme.BUTTON - 8.0 * UiTheme.S)
+	for b in [pause, play, fast, fastest]:
 		b.toggle_mode = true
 		left.add_child(b)
-	speed_buttons = [pause, play, fast_button, fast_button]
+	speed_buttons = [pause, play, fast, fastest]
 	top_bar = UiTheme.bar_panel(left)
 	root.add_child(top_bar)
 	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
@@ -556,11 +569,40 @@ func _category_of(key: String) -> String:
 	return Blueprints.CATEGORIES.keys()[0]
 
 
+## The tools of a build category that are open (Progress).
+func _open_tools(cat: Dictionary) -> Array:
+	var bm = main.build_mode
+	return cat.tools.filter(func(t): return main.progress.tool_open(bm.TOOL_PLANS[t]))
+
+
+func _cat_of(tool: int) -> Dictionary:
+	for cat in BUILD_CATS:
+		if tool in cat.tools:
+			return cat
+	return {}
+
+
+## A build category's icon: its first open tool, or back to Select when it is already open.
+func _pick_category(key: String) -> void:
+	var bm = main.build_mode
+	var cat: Dictionary = {}
+	for c in BUILD_CATS:
+		if c.key == key:
+			cat = c
+	if _cat_of(bm.tool).get("key", "") == key:
+		bm.set_tool(bm.Tool.SELECT)
+	elif not _open_tools(cat).is_empty():
+		bm.set_tool(_open_tools(cat)[0])
+	refresh()
+
+
 ## A stage opened (Progress): show the new tools and pieces.
 func refresh_build_menu() -> void:
 	var bm = main.build_mode
 	for t in tool_buttons:
 		tool_buttons[t].visible = main.progress.tool_open(bm.TOOL_PLANS[t])
+	for cat in BUILD_CATS:
+		cat_buttons[cat.key].visible = not _open_tools(cat).is_empty()
 	bm.fix_blueprints()
 	_piece_menu = ""
 	refresh()
@@ -568,7 +610,11 @@ func refresh_build_menu() -> void:
 
 func _refresh_pieces() -> void:
 	var bm = main.build_mode
-	piece_panel.visible = main.rig.planning and bm.picks_piece()
+	var cat_tools := _open_tools(_cat_of(bm.tool)) if not _cat_of(bm.tool).is_empty() else []
+	tool_row.visible = cat_tools.size() > 1
+	for t in tool_buttons:
+		tool_buttons[t].visible = t in cat_tools
+	piece_panel.visible = main.rig.planning and (bm.picks_piece() or tool_row.visible)
 	if not piece_panel.visible:
 		piece_card.visible = false
 		return
@@ -584,6 +630,7 @@ func _refresh_pieces() -> void:
 		for child in category_row.get_children() + piece_row.get_children():
 			child.queue_free()
 		category_row.visible = plan == Territory.Plan.BUILDING
+		piece_row.visible = bm.picks_piece()
 		if category_row.visible:
 			for c in Blueprints.CATEGORIES:
 				var open: Array = Blueprints.CATEGORIES[c].filter(pr.piece_open)
@@ -594,17 +641,8 @@ func _refresh_pieces() -> void:
 				cb.set_pressed_no_signal(c == category)
 				cb.add_theme_font_size_override("font_size", UiTheme.SMALL)
 				category_row.add_child(cb)
-		if bm.placing():
-			var rotate := _small_button("Rotate (R)", func(): bm.rotation = (bm.rotation + 1) % 4; bm.blueprint_changed.emit())
-			rotate.add_theme_font_size_override("font_size", UiTheme.SMALL)
-			piece_row.add_child(rotate)
-			piece_row.add_child(VSeparator.new())
-		else:
-			var note := Label.new()
-			note.text = "Animals:" if bm.tool == bm.Tool.PASTURE else "Zone:"
-			piece_row.add_child(note)
 		var group := ButtonGroup.new()
-		var keys: Array = Blueprints.CATEGORIES[category] if category != "" else Blueprints.ORDER[plan]
+		var keys: Array = Blueprints.CATEGORIES[category] if category != "" else Blueprints.ORDER.get(plan, []) if bm.picks_piece() else []
 		for key in keys:
 			if not pr.piece_open(key):
 				continue
@@ -624,11 +662,16 @@ func _refresh_pieces() -> void:
 			b.mouse_entered.connect(_hover_piece.bind(key, b))
 			b.mouse_exited.connect(_hover_piece.bind("", null))
 			piece_row.add_child(b)
+	# As wide as its buttons (wrapping only past 1400 px), so the picker never has an empty half.
+	var row_w := 0.0
+	for b in piece_row.get_children():
+		row_w += b.get_combined_minimum_size().x + 6.0
+	piece_row.custom_minimum_size.x = minf(row_w, 1400.0)
 	for b in piece_row.get_children():
 		if b.has_meta("key"):
 			b.set_pressed_no_signal(b.get_meta("key") == bm.current_blueprint())
 	piece_panel.reset_size()
-	piece_panel.position = Vector2(UiTheme.EDGE, toolbar.get_rect().position.y - piece_panel.size.y - 8.0)
+	piece_panel.position = Vector2((_root.size.x - piece_panel.size.x) / 2.0, toolbar.get_rect().position.y - piece_panel.size.y - 8.0)
 
 
 func _hover_piece(key: String, button: Control) -> void:
@@ -1285,11 +1328,33 @@ func refresh() -> void:
 	ui_size_label.text = "%d%%" % roundi(main.ui_scale * 100.0)
 	_refresh_pieces()
 	var bm = main.build_mode
-	tool_buttons[bm.tool].button_pressed = true
-	brush_label.text = "Brush %d" % bm.brush
+	var open_cat: String = _cat_of(bm.tool).get("key", "")
+	for k in cat_buttons:
+		cat_buttons[k].set_pressed_no_signal(k == open_cat)
+	for tool in tool_buttons:
+		tool_buttons[tool].set_pressed_no_signal(tool == bm.tool)
 	for k in speed_buttons.size():
-		speed_buttons[k].set_pressed_no_signal(k == mini(main.estate.speed_index, 2))
-	fast_button.text = "x10" if main.estate.speed_index == 3 else "x3"
+		speed_buttons[k].set_pressed_no_signal(k == main.estate.speed_index)
+
+
+## The tag beside the cursor on the planning table: size / length / what is wrong, and how good the site is.
+func _update_cursor_tag() -> void:
+	var bm = main.build_mode
+	var text: String = bm.hover_info if main.rig.planning and bm.tool != bm.Tool.SELECT else ""
+	if bm.site_quality >= 0.0 and bm.site_text != "":
+		text += ("\n" if text != "" else "") + bm.site_text
+	cursor_tag.visible = text != "" and get_viewport().gui_get_hovered_control() == null
+	if not cursor_tag.visible:
+		return
+	cursor_tag.text = text
+	var bad: bool = text.contains("first") or text.contains("can't") or text.contains("Can't") or text.contains("not ")
+	cursor_tag.add_theme_color_override("font_color", UiTheme.DANGER_TEXT if bad else UiTheme.LIMEWASH)
+	cursor_tag.reset_size()
+	var screen := get_viewport().get_visible_rect().size
+	var at := get_viewport().get_mouse_position() + Vector2(24, 24) * UiTheme.S
+	at.x = minf(at.x, screen.x - cursor_tag.size.x - 8.0)
+	at.y = minf(at.y, toolbar.get_global_rect().position.y - cursor_tag.size.y - 8.0)  # never over the build bar
+	cursor_tag.global_position = at
 
 
 ## Danger text colour on a stat only when the player must act.
@@ -1460,35 +1525,8 @@ func _process(delta: float) -> void:
 		_update_details()
 		_update_orders()
 		refresh()  # keep the built / planned counts current while workers build
-	var bm_site = main.build_mode
-	site_label.visible = bm_site.site_quality >= 0.0
-	if site_label.visible:
-		var q: float = bm_site.site_quality
-		site_label.text = bm_site.site_text
-		site_label.add_theme_color_override("font_color", Color(0.15, 0.45, 0.12) if q >= 0.7 else Color(0.7, 0.45, 0.05) if q >= 0.3 else Color(0.7, 0.1, 0.06))
-		site_label.position = site_label.get_parent().get_local_mouse_position() + Vector2(28, 20)
 	_toast_time = maxf(0.0, _toast_time - delta)
 	toast_label.modulate.a = clampf(_toast_time * 2.0, 0.0, 1.0)
-	if toolbar.visible:
-		var bm = main.build_mode
-		var tip := "Hold Shift for a straight line"
-		if bm.tool == bm.Tool.SELECT:
-			tip = "Pick a tool to plan (1-9), or click a building for its details. Esc: back to Select"
-		elif bm.tool in [bm.Tool.WALL, bm.Tool.ROAD, bm.Tool.PALISADE]:
-			tip = "Drag from a square: a straight line that bends the way you move first. Let go to plan it"
-		elif bm.tool == bm.Tool.FIELD:
-			tip = "Field: drag a rectangle. Green = rich soil, brown = poor"
-		elif bm.tool == bm.Tool.ZONE:
-			tip = "Zone: drag a rectangle of any size; bigger = more room"
-		elif bm.tool == bm.Tool.PASTURE:
-			tip = "Pasture: drag a rectangle (at least %d x %d). Fence and barn come with it; touching pastures join" % [
-					Economy.MIN_PASTURE, Economy.MIN_PASTURE]
-		elif bm.placing():
-			tip = "Click to place   R: rotate (over a placed piece: turns it)   Right drag: erase"
-		elif bm.tool == bm.Tool.DEMOLISH:
-			tip = "Paint over built things; workers tear them down (half the stone comes back)"
-		elif bm.tool == bm.Tool.ERASE:
-			tip = "Erase removes plans that are not built yet"
-		hint.text = "%s     %s" % [bm.hover_info, tip]
+	_update_cursor_tag()
 
 

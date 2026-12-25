@@ -197,7 +197,15 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     approval (click: People page). Top right: food, timber, stone, silver (no firewood good: winter fuel is timber; click:
     all goods). Bottom right view switch: Blueprint (planning table) / City / Lord (land view, camera follows the lord,
     zooms to <= 45 m, panning ends it), then Interiors, Help, Menu (menu/help open above it; one of menu/help/stores open).
-    Planning toolbar and piece picker sit bottom left. Still old style until their step: warnings text, pages dock, details.
+    Speed: pause / x1 / x3 / x10, one button each (Ibrahim: "we have 3 speed up ... make it 3"; icon fastest.svg).
+    BUILD BAR (step 2, Ibrahim 25 Dec: "simplify the build section ... hammer icon to open buildings, roads icons, wall
+    icons, delete icons"): bottom centre, planning table only: HUD.BUILD_CATS = hammer Buildings, road Roads, wall Walls
+    (palisade, wall, gate, tower), wheat Farms (field, pasture), flag Zones, demolish Remove (erase, demolish), then Undo.
+    A category with several tools shows them as a row above the bar (tool_row, first row of piece_panel); clicking the
+    open category again = Select (Esc). Locked tools/categories hidden (Progress). The old text toolbar, brush buttons,
+    Rotate button and long hint line are gone ([ ] brush, R rotate, Ctrl+Z still work, said in tooltips). CURSOR TAG
+    (HUD.cursor_tag): BuildMode.hover_info + site_text beside the mouse, danger colour when blocked, never over the bar
+    (replaces site_label). Still old style until their step: warnings text, pages dock, details panel.
   - HUD (cleaned up 24 Dec, Ibrahim: "ui cleanup"): slim top bar = date + season work, speed, key numbers with
     tooltips (people, happy, silver, food), Stores (G) / Planning / Help (H) / Menu. Stores panel lists EVERY good
     by group, also those at 0 (faded), with change per day (Ibrahim: see exactly what I have, under a menu).

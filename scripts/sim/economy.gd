@@ -1220,11 +1220,11 @@ func warnings() -> PackedStringArray:
 			food_rate += rates[good]
 			food += s[good]
 	if territory.manor_id() == 0:
-		out.append("Choose where to make camp: planning table (Tab) > Building > Manor > Camp. Time waits until then.")
+		out.append("Choose where to make camp: Blueprint view (Tab) > hammer > Manor > Camp. Time waits until then.")
 	elif not territory.has_preset("manor_hall") and estate.stage < 2:
 		out.append("Your people are camping: set them to work (woodcutter, forager, a field). The manor hall opens at %d people." % Progress.NEEDS[2].people)
 	elif not territory.has_preset("manor_hall"):
-		out.append("Your people are camping: place the MANOR HALL next (planning table, Tab > Building > Manor).")
+		out.append("Your people are camping: place the MANOR HALL next (Blueprint view, Tab > hammer > Manor).")
 	elif camp_id != 0:
 		out.append("Still in camp: it packs up once other homes house everyone (%d of %d) and the stores hold everything." % [homes - camp_homes, estate.people()])
 	if territory.manor_id() != 0 and estate.stage < 3 and no_family_reason() != "":
