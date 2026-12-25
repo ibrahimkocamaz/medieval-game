@@ -22,6 +22,9 @@ extends RefCounted
 
 signal news(text: String)
 
+## A family works as its 3 people did (the per-worker rates below are per person); step 3 (food and fuel)
+## brings Ibrahim's per-family numbers.
+const PER_FAMILY := 3.0
 const FOOD_PER_PERSON := 1.0  # eaten per person per day
 const FIELD_SQUARES_PER_FARMER := 20  # (Ibrahim 25 Dec: fewer farmers per field, each feeding more people)
 const MIN_PASTURE := 6  # smallest pasture rectangle, squares per side (the barn stands inside it)
@@ -198,7 +201,7 @@ func recount() -> void:
 			field_cells.append(c)
 			fert += t.fertility_at(i)
 			haul += haul_factor(walk.to_store("food", c))
-	slots["farmer"] = field_cells.size() / FIELD_SQUARES_PER_FARMER
+	slots["farmer"] = ceili(field_cells.size() / float(Families.FIELD_SQUARES_PER_FAMILY))  # 1 family works 120 squares
 	fertility = fert / field_cells.size() if not field_cells.is_empty() else 1.0
 	field_haul = haul / field_cells.size() if not field_cells.is_empty() else 1.0
 	var market := Vector2i(-1, -1)
@@ -362,10 +365,10 @@ func _take_from_land(job: String, amount: float) -> float:
 ## A called-up levy stops work first.
 func assign(builder_demand: int) -> void:
 	recount_if_needed()
-	slots["builder"] = builder_demand
-	var free := estate.adults()
+	slots["builder"] = Families.for_people(builder_demand)
+	var free := estate.families  # FAMILY SYSTEM: every job place is one family of 3
 	if estate.levy_called:
-		free -= mini(estate.levy, free)
+		free -= mini(ceili(estate.levy / float(Families.SOLDIERS_PER_FAMILY)), free)
 	var soldier_room := soldier_slots
 	var kits := kits_for()  # no retinue soldier without his kit (Ibrahim 25 Dec)
 	for job in Catalog.JOB_ORDER:
@@ -374,11 +377,13 @@ func assign(builder_demand: int) -> void:
 			places = mini(soldier_room, kits.get(job, 0))
 			if zone_squares.get(Catalog.SOLDIERS[job].trains_at, 0) == 0:
 				places = mini(places, estate.serving[job])  # no training ground: no new recruits
-		var n := mini(mini(estate.jobs[job], places), free)
-		workers[job] = n
-		free -= n
+		var n := mini(estate.jobs[job], places)
 		if Catalog.is_soldier(job):
-			soldier_room -= n
+			soldier_room -= n  # the retinue is hired from outside: no families taken
+		else:
+			n = mini(n, free)
+			free -= n
+		workers[job] = n
 	for job in Catalog.JOBS:
 		if Catalog.is_soldier(job):
 			slots[job] = soldier_slots
@@ -405,7 +410,13 @@ func assign(builder_demand: int) -> void:
 			left[w.job] -= add
 			if territory.pieces.get(w.id, {}).has("staff"):
 				territory.pieces[w.id].staff = w.workers
-	effective["farmer"] = workers["farmer"] * fertility * field_haul
+	effective["farmer"] = farm_units() * fertility * field_haul
+
+
+## Fields worked, in the old farmer units (FIELD_SQUARES_PER_FARMER squares each): a family works up to
+## 120 squares (Families.FIELD_SQUARES_PER_FAMILY). Step 4 (fields) brings the yearly harvest.
+func farm_units() -> float:
+	return minf(field_cells.size(), workers.get("farmer", 0) * Families.FIELD_SQUARES_PER_FAMILY) / float(FIELD_SQUARES_PER_FARMER)
 
 
 ## The camp packs up by itself (Ibrahim 25 Dec) once the other buildings house everyone and
@@ -462,11 +473,11 @@ func change_staff(id: int, step: int, builder_demand: int) -> String:
 	var now: int = w.get("workers", 0)
 	if step > 0:
 		if now >= w.slots:
-			return "All %d places are taken" % w.slots
+			return "All %d family places are taken" % w.slots
 		var before: int = estate.jobs[job]
 		estate.set_job(job, maxi(estate.jobs[job], workers[job]) + 1, slots[job])
 		if estate.jobs[job] <= before and workers[job] >= estate.jobs[job]:
-			return "No free adults: take someone off another job"
+			return "No free families"
 		territory.pieces[id]["staff"] = now + 1
 	else:
 		if now <= 0:
@@ -562,7 +573,7 @@ func working_people() -> int:
 	var n := 0
 	for job in workers:
 		if not Catalog.is_soldier(job):
-			n += workers[job]
+			n += workers[job] * Families.PEOPLE_PER_FAMILY
 	return n
 
 
@@ -588,11 +599,11 @@ func tick(dt_days: float, builder_demand: int) -> void:
 			for good in job.get("out", {"meat": 4.0}):
 				per_day += job.get("out", {"meat": 4.0})[good]
 			var f: float = maxf(Catalog.SEASON_FACTORS[job.season][season], 1.0) if job.has("season") else 1.0
-			haulage.caps[w.id] = w.get("workers", 0) * w.site * per_day * f * Haulage.PILE_DAYS
+			haulage.caps[w.id] = w.get("workers", 0) * PER_FAMILY * w.site * per_day * f * Haulage.PILE_DAYS
 		if job.has("out") and not haulage.is_full(w.id):
-			effective[w.job] += w.get("workers", 0) * w.site
-	haulage.caps[Haulage.FIELDS] = workers.farmer * fertility * 8.0 * maxf(Catalog.SEASON_FACTORS.crops[season], 1.0) * Haulage.PILE_DAYS
-	effective["farmer"] = 0.0 if haulage.is_full(Haulage.FIELDS) else workers.farmer * fertility
+			effective[w.job] += w.get("workers", 0) * PER_FAMILY * w.site
+	haulage.caps[Haulage.FIELDS] = farm_units() * fertility * 8.0 * maxf(Catalog.SEASON_FACTORS.crops[season], 1.0) * Haulage.PILE_DAYS
+	effective["farmer"] = 0.0 if haulage.is_full(Haulage.FIELDS) else farm_units() * fertility
 
 	# Production.
 	made_share.clear()
@@ -826,7 +837,7 @@ func _forest(dt_days: float) -> void:
 
 
 func effective_foresters() -> float:
-	return workers.get("forester", 0) * work_factor
+	return workers.get("forester", 0) * PER_FAMILY * work_factor
 
 
 func _can_grow(c: Vector2i) -> bool:
@@ -1024,7 +1035,7 @@ func describe_piece(id: int) -> PackedStringArray:
 			if not walk.touches_network(territory.piece_cells(id)):
 				out.append("No road to it (joined to the road network): the people living here are unhappy")
 			if folk != null:
-				out.append_array(folk.name_lines(folk.residents(id)))
+				out.append_array(folk.family_lines(folk.residents(id)))
 		else:
 			var room := Families.living_spaces(territory.preset_of(id))
 			out.append("Room for %d famil%s (%d people)" % [room, "y" if room == 1 else "ies", Families.people(room)])
@@ -1050,11 +1061,8 @@ func describe_piece(id: int) -> PackedStringArray:
 	if job != "":
 		var info: Dictionary = Catalog.JOBS[job]
 		var places: int = w.get("slots", piece.work.get("slots", 0))
-		out.append("%s: %d of %d places working" % [info.name, w.get("workers", 0), places])
-		if folk != null:
-			var here: Array = folk.people.values().filter(func(q): return q.work == id and q.job == job)
-			if not here.is_empty():
-				out.append("   " + ", ".join(PackedStringArray(here.map(func(q): return folk.full_name(q.id)))))
+		var fam: int = w.get("workers", 0)
+		out.append("%s: %d / %d families (%d people)" % [info.name, fam, places, Families.people(fam)])
 		var recipe := ""
 		if info.has("in"):
 			recipe = " + ".join(PackedStringArray(info["in"].keys().map(Catalog.good_name))) + "  ->  "
@@ -1073,7 +1081,7 @@ func describe_piece(id: int) -> PackedStringArray:
 			if w.dist >= WalkGrid.FAR:
 				out.append("No way to the stores: nothing gets made")
 			if w.get("workers", 0) > 0:
-				var per_day: float = w.workers * w.site * work_factor * (0.0 if haulage.is_full(w.id) else 1.0)
+				var per_day: float = w.workers * PER_FAMILY * w.site * work_factor * (0.0 if haulage.is_full(w.id) else 1.0)
 				for good in info.out:
 					if order_wanted(good) <= 0.001:
 						per_day = 0.0
@@ -1167,6 +1175,8 @@ func warnings() -> PackedStringArray:
 	elif camp_id != 0:
 		out.append("Still in camp: it packs up once houses hold every family (%d of %d) and the stores hold everything." % [
 				spaces - Families.CAMP_FAMILIES, estate.families])
+	if territory.manor_id() != 0 and unassigned == 0 and estate.families > 0:
+		out.append("No free families: nobody is left to build or carry goods. Take a family off a job.")
 	if territory.manor_id() != 0 and estate.stage < 3 and no_family_reason() != "":
 		out.append("No new families next month: " + no_family_reason() + ".")
 	for job in short_of:

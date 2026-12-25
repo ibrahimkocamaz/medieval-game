@@ -165,10 +165,10 @@ func _fill() -> void:
 	if p.is_empty():
 		return
 	_title.text = folk.full_name(person)
-	_kind.text = "%s, aged %d" % [folk.role(person), int(p.age)]
+	_kind.text = folk.role(person)
 	var lines := folk.describe(person, main.territory)
 	var doing: String = main.villager_view.activity(person)
 	lines.insert(0, "Now: " + (doing if doing != "" else "out of sight"))
-	_tag_label.text = "%s: %s" % [p.first, doing if doing != "" else "out of sight"]
+	_tag_label.text = doing if doing != "" else "out of sight"
 	_body.text = "\n".join(lines)
 	reset_size()

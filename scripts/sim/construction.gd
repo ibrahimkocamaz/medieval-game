@@ -105,7 +105,7 @@ func builder_demand() -> int:
 
 func tick(dt_days: float) -> void:
 	var t := territory
-	var free: int = economy.workers["builder"] if economy else 0
+	var free: int = economy.workers["builder"] * Families.PEOPLE_PER_FAMILY if economy else 0  # builder families
 	active_sites.clear()
 	active_crews.clear()
 	var finished: Array[Dictionary] = []

@@ -114,6 +114,7 @@ var details_title: Label
 var details_body: Label
 var staff_row: HBoxContainer  # Workers: - n / places + (workplaces only)
 var staff_label: Label
+var staff_people: Label
 var details_edit: HBoxContainer  # Rotate / Remove: planning table only
 var _root: Control
 
@@ -288,8 +289,15 @@ func setup(m) -> void:
 	# Workers here (Ibrahim 25 Dec: set them on the building, not only on the Jobs page).
 	staff_row = HBoxContainer.new()
 	staff_row.add_theme_constant_override("separation", 8)
+	# FAMILY SYSTEM (Ibrahim 25 Dec): a place is one family of 3; + adds a whole family.
+	var staff_icon := TextureRect.new()
+	staff_icon.texture = UiTheme.icon("family")
+	staff_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	staff_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	staff_icon.custom_minimum_size = Vector2(22, 22) * UiTheme.S
+	staff_row.add_child(staff_icon)
 	var staff_title := Label.new()
-	staff_title.text = "Workers"
+	staff_title.text = "Families"
 	staff_row.add_child(staff_title)
 	staff_row.add_child(_small_button(" - ", _change_staff.bind(-1)))
 	staff_label = Label.new()
@@ -297,6 +305,9 @@ func setup(m) -> void:
 	staff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	staff_row.add_child(staff_label)
 	staff_row.add_child(_small_button(" + ", _change_staff.bind(1)))
+	staff_people = Label.new()
+	staff_people.add_theme_color_override("font_color", UiTheme.MUTED)
+	staff_row.add_child(staff_people)
 	details.add_child(staff_row)
 	var details_row := HBoxContainer.new()
 	details_edit = HBoxContainer.new()
@@ -361,7 +372,7 @@ func _build_top_bar(root: Control) -> void:
 	# Top centre: the people (everyone, free workers, homes, happiness).
 	var mid := HBoxContainer.new()
 	mid.add_theme_constant_override("separation", int(10 * UiTheme.S))
-	for pair in [["people", "family"], ["workers", "hammer"], ["homes", "home"], ["mood", "heart"]]:
+	for pair in [["people", "family"], ["workers", "family"], ["homes", "home"], ["mood", "heart"]]:
 		var b := UiTheme.stat(pair[1], open_page.bind("People"))
 		mid.add_child(b)
 		chips[pair[0]] = b
@@ -808,7 +819,7 @@ func _build_jobs_tab() -> void:
 	var col := VBoxContainer.new()
 	pages["Jobs"] = col
 	var note := Label.new()
-	note.text = "How many villagers do what. - / + by 1 (Shift: 5), All = every place. Jobs appear when you build their workplace."
+	note.text = "How many FAMILIES do each job (1 family = 3 people). - / + by 1 family (Shift: 5), All = every place. Jobs appear when you build their workplace."
 	note.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.custom_minimum_size = Vector2(600, 0)
@@ -860,7 +871,7 @@ func _rebuild_labour() -> void:
 	_update_labour()
 
 
-## The building panel's - / + : one worker fewer or more here (Shift: up to 5).
+## The building panel's - / + : one family fewer or more here (Shift: up to 5).
 func _change_staff(step: int) -> void:
 	var id: int = main.build_mode.selected
 	for k in (5 if Input.is_key_pressed(KEY_SHIFT) else 1):
@@ -876,7 +887,10 @@ func _change_job(job: String, step: int) -> void:
 	var e: Estate = main.estate
 	var amount := step * (5 if Input.is_key_pressed(KEY_SHIFT) and absi(step) == 1 else 1)
 	var places: int = -1 if job == "builder" else main.economy.slots[job]  # builders: any number, used when needed
+	var before: int = e.jobs[job]
 	e.set_job(job, e.jobs[job] + amount, places)
+	if amount > 0 and e.jobs[job] == before:
+		toast("No free families" if e.assigned() >= e.families else "All places are taken")
 	main.economy.assign(main.construction.builder_demand())
 	_update_labour()
 	_update_army()
@@ -894,7 +908,7 @@ func _update_labour() -> void:
 		var row: Dictionary = _labour_rows[job]
 		row.count.text = str(e.jobs[job])
 		var places: int = eco.slots[job]
-		var text := "working %d of %d places" % [eco.workers[job], places]
+		var text := "%d / %d families working (%d people)" % [eco.workers[job], places, Families.people(eco.workers[job])]
 		var info: Dictionary = Catalog.JOBS[job]
 		if job == "builder":
 			text = "building %d (needed %d)" % [eco.workers[job], places] if not main.construction.instant else "not needed (instant build)"
@@ -912,8 +926,8 @@ func _update_labour() -> void:
 				inputs.append(Catalog.good_name(good).to_lower())
 			text += "  needs " + ", ".join(inputs)
 		row.status.text = text
-	other_label.text = "Workers: %d families (%d adults), %d with a job, %d free (they carry goods)." % [
-			e.families, e.adults(), e.adults() - eco.unassigned, eco.unassigned]
+	other_label.text = "%d families (%d people): %d with a job, %d free (they build and carry goods). Each place is 1 family of 3." % [
+			e.families, e.people(), e.families - eco.unassigned, eco.unassigned]
 
 
 # --- People tab -----------------------------------------------------------------------
@@ -952,9 +966,9 @@ func _build_people_tab() -> void:
 		tax_row.add_child(b)
 		tax_buttons.append(b)
 	people_tab.add_child(tax_row)
-	# Everyone by name, family by family; click a name to go to them.
+	# Every family (no names: Ibrahim 25 Dec); click one to go to them.
 	var head := Label.new()
-	head.text = "Townsfolk (click a name to go to them)"
+	head.text = "Families (click one to go to them)"
 	head.add_theme_font_size_override("font_size", UiTheme.SMALL)
 	head.add_theme_color_override("font_color", UiTheme.MUTED)
 	people_tab.add_child(head)
@@ -971,11 +985,11 @@ func _build_people_tab() -> void:
 ## The townsfolk list on the People page: rows rebuilt when people come or go, text refreshed.
 func _update_folk_list() -> void:
 	var folk: Folk = main.folk
-	var ids := folk.people.keys()
-	ids.sort_custom(func(a, b):
-		var pa: Dictionary = folk.people[a]
-		var pb: Dictionary = folk.people[b]
-		return pa.household < pb.household or (pa.household == pb.household and pa.age > pb.age))
+	var fams := folk.families()  # family id -> one of its figures
+	var ids := []
+	for hid in fams:
+		ids.append(fams[hid].id)
+	ids.sort()
 	if ids != _folk_ids:
 		_folk_ids = ids
 		for child in folk_list.get_children():
@@ -1004,8 +1018,9 @@ func _update_folk_list() -> void:
 	for k in mini(rows.size(), ids.size()):
 		var id: int = ids[k]
 		var p: Dictionary = folk.people[id]
-		var doing: String = main.villager_view.activity(id)
-		rows[k].text = "%s  -  %s, %d%s" % [folk.full_name(id), folk.role(id), int(p.age), ("  -  " + doing) if doing != "" else ""]
+		var where: String = main.territory.piece_name(p.home) if p.home != 0 else "no home"
+		var work: String = ("  -  works at " + main.territory.piece_name(p.work)) if p.work != 0 else ""
+		rows[k].text = "%s  -  lives in %s%s" % [folk.full_name(id), where, work]
 
 
 ## Centres the land view on a person (from the townsfolk list).
@@ -1412,13 +1427,14 @@ func _update_top_bar() -> void:
 	# The kit: icon + number, words only in the tooltips. Red only when the player must act.
 	var pr: Progress = main.progress
 	var eco_days: float = eco.days_to_family()
-	chips.people.text = str(e.families)
+	chips.people.text = "%d  (%d people)" % [e.families, e.people()]
 	chips.people.tooltip_text = "Families - %s\n%d families, %d people (3 adults each).\n%s (in %d days)" % [
 			pr.stage_name(), e.families, e.people(), _settlers_text(eco), ceili(eco_days)]
 	if pr.next_text() != "":
 		chips.people.tooltip_text += "\nNext stage - %s" % pr.next_text()
-	chips.workers.text = "%d / %d" % [eco.unassigned, e.adults()]
-	chips.workers.tooltip_text = "Free workers / adults\n%d with a job. Free adults carry goods; click a building to give it workers." % (e.adults() - eco.unassigned)
+	chips.workers.text = "Free %d" % eco.unassigned
+	chips.workers.tooltip_text = "Free families (no job)\n%d of %d families have a job. Free families build and carry goods.\nClick a building and press + to give it a family (3 people)." % [e.families - eco.unassigned, e.families]
+	_tint(chips.workers, eco.unassigned == 0 and e.families > 0)
 	chips.homes.text = "%d / %d" % [mini(e.families, eco.spaces), eco.spaces]
 	chips.homes.tooltip_text = "Living space: housed families / spaces\n%s\nA cottage holds 1 family, a house 2 (1 per 12 squares, up to 4)." % (
 			"%d families without a home" % (e.families - eco.spaces) if e.families > eco.spaces else "%d free spaces" % (eco.spaces - e.families))
@@ -1476,6 +1492,7 @@ func _update_details() -> void:
 	staff_row.visible = not w.is_empty()
 	if staff_row.visible:
 		staff_label.text = "%d / %d" % [w.get("workers", 0), w.slots]
+		staff_people.text = "(%d people)" % Families.people(w.get("workers", 0))
 	details_panel.reset_size()
 
 

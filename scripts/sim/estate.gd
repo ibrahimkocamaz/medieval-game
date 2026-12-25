@@ -126,18 +126,20 @@ func year() -> int:
 	return int(day) / DAYS_PER_YEAR + 1
 
 
+## Families with a job (retinue soldiers are hired from outside, not families).
 func assigned() -> int:
 	var n := 0
 	for job in jobs:
-		n += jobs[job]
+		if not Catalog.is_soldier(job):
+			n += jobs[job]
 	return n
 
 
-## Sets how many villagers should do a job: no more than its places (`places`, or any
-## number when negative) and the adults not already in other jobs.
+## Sets how many FAMILIES should do a job: no more than its places (`places`, or any number when
+## negative) and the families not already in other jobs. Retinue soldiers are counted one by one.
 func set_job(job: String, count: int, places: int = -1) -> void:
-	var others: int = assigned() - jobs[job]
-	var most := maxi(adults() - others, 0)
+	var others: int = assigned() - (0 if Catalog.is_soldier(job) else jobs[job])
+	var most := 1000000 if Catalog.is_soldier(job) else maxi(families - others, 0)
 	if places >= 0:
 		most = mini(most, places)
 	jobs[job] = clampi(count, 0, most)
@@ -148,7 +150,7 @@ func set_job(job: String, count: int, places: int = -1) -> void:
 ## Jobs page shows the truth and other jobs can still be raised.
 func fit_jobs(hint := "") -> void:
 	var guard := 0
-	while assigned() > roundi(adults_f) and guard < 1000:  # as Folk counts people (rounded)
+	while assigned() > families and guard < 1000:
 		guard += 1
 		if hint != "" and jobs.get(hint, 0) > 0:
 			jobs[hint] -= 1
@@ -156,7 +158,7 @@ func fit_jobs(hint := "") -> void:
 			continue
 		for k in range(Catalog.JOB_ORDER.size() - 1, -1, -1):
 			var job: String = Catalog.JOB_ORDER[k]
-			if jobs.get(job, 0) > 0:
+			if jobs.get(job, 0) > 0 and not Catalog.is_soldier(job):
 				jobs[job] -= 1
 				break
 
@@ -167,7 +169,7 @@ func date_text() -> String:
 
 
 func save_data() -> Dictionary:
-	return {"day": day, "families": families, "settled_month": settled_month, "jobs": jobs, "stock": stock,
+	return {"day": day, "families": families, "settled_month": settled_month, "jobs": jobs, "job_unit": "family", "stock": stock,
 			"silver": silver, "tax": tax, "satisfaction": satisfaction, "levy": levy, "levy_called": levy_called,
 			"orders": orders,
 			"serving": serving, "recruits": recruits, "stage": stage}
@@ -183,6 +185,9 @@ func load_data(data: Dictionary) -> void:
 	for key in data.get("jobs", {}):
 		if jobs.has(key):
 			jobs[key] = int(data.jobs[key])
+			if data.get("job_unit", "") != "family" and not Catalog.is_soldier(key):
+				jobs[key] = ceili(jobs[key] / float(Families.PEOPLE_PER_FAMILY))  # jobs were set in people
+	fit_jobs()
 	for key in data.get("stock", {}):
 		if stock.has(key):
 			stock[key] = float(data.stock[key])

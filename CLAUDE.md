@@ -57,7 +57,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   Economy.describe_piece lines without cost. STORES show how full they are (Ibrahim): stock is one pool per kind,
   each store holds its share (its room / room of all such stores), e.g. "Holds 947 food - fullest: grain 12%" plus
   EVERY good it holds "Grain: 729 of 6000 (12%)" (Ibrahim: no "and N more") (Economy._store_lines). Hidden while placing/painting, over the UI, or mid-blend.
-- PEOPLE BY NAME (Ibrahim 24 Dec: "each person to have real name, info, what they are, what are they doing"):
+- PEOPLE BY NAME - REPLACED 25 Dec by the family system (no names/ages; see FAMILY SYSTEM step 2). Old notes: (Ibrahim 24 Dec: "each person to have real name, info, what they are, what are they doing"):
   scripts/sim/folk.gd (Folk, main.folk, saved as "folk"; old saves generate people from the counts). Each person:
   first + family name (medieval English lists), sex, age (human years: child 0-13, adult 14-55, elder 56+, aged
   at the stage's pace and held at the edge until the numbers move them), household, home (house id), job,
@@ -104,9 +104,20 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   / free_spaces / settlers_next / no_family_reason. SETTLERS on day 1 of each month (Economy._people): approval 75%+ 2
   families, 50%+ 1, 25%+ 0, under 25% one leaves; +1 in the first 12 months at 50%+; capped by free spaces. Folk: one
   household of 3 adults per family (couple + grown child, or + a sibling), arrives/leaves whole (unassigned first, then
-  homeless), no ageing/births/deaths; older saves get new people. Top bar: families chip (tooltip people, next month,
-  next stage), homes chip housed families / spaces. Progress NEEDS in families: Hamlet 7, Village 12 + hall, Small town
-  20 + guard room, Town 40. Next steps: jobs, food + fuel, fields, militia.
+  homeless), no ageing/births/deaths. Progress NEEDS in families: Hamlet 7, Village 12 + hall, Small town 20 + guard
+  room, Town 40.
+- FAMILY SYSTEM step 2 BUILT (jobs). Ibrahim 25 Dec (after I first kept named people): "one job slot is for a family of
+  3 ... no more ages, no more names of people ... people are single people, jobs are for families". So: NO person names,
+  ages, spouses or children anywhere. Folk = families only: 3 figures per family (decoration, sex only for drawing), all
+  sharing the family's home, job, workplace; labels "Woodcutter family" / "Family without work"; toasts "2 new families
+  moved in (6 people)". Estate.jobs and every work "slots" count FAMILIES (Blueprints slots = his doc table: woodcutter
+  3, sawpit 2, forester 2, charcoal 3, hunter 2, forager 4, quarry/mine 4, windmill 3, bakery 3, smithy 2, smelter 2,
+  brewery 2, tannery 3, weaver 3; the rest OURS). + / - adds/removes one family ("No free families"). Fields: 1 family
+  per 120 squares (Economy.farm_units). Output per family = 3 x the old per-person rates (Economy.PER_FAMILY) until step 3.
+  Builders: families x 3 people of build speed. Retinue soldiers are NOT families (hired from outside, counted one by
+  one, no figures until step 5). Top bar: "5 (15 people)", "Free N" (red at 0, warning), housed / spaces. Building panel:
+  family icon "Families - 2 / 3 + (6 people)"; cards "Woodcutters: 2 / 3 families (6 people)". People page lists
+  families. Old saves: jobs in people -> ceil(/3), named people made again. Next: food + fuel, fields, militia.
 - FAMILY SYSTEM (Ibrahim 25 Dec, his doc pasted in chat): 1 family = 3 adults, families are the unit for
   homes / jobs / food; his answers: militia output = (3 - away)/3; foraging capped by forest (1 food/month per 30 forest
   squares within 12, Apr-Sep), hunting 8/month per ground; no granary/storehouse families; spoilage stays (per month:

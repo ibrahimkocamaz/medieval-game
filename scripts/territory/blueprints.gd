@@ -5,7 +5,7 @@ extends RefCounted
 ## tower's flat side faces north (up on the planning table); R turns pieces 90 degrees clockwise.
 ## "type" is the look (index into LOOKS).
 ## What a piece does (read by Economy, Military, WalkGrid):
-##   "homes": a home (families from its size, Families.living_spaces)       "work": {"job", "slots"} places for a job (Catalog.JOBS)
+##   "homes": a home (families from its size, Families.living_spaces); work "slots" = FAMILY places (Ibrahim doc 25 Dec)       "work": {"job", "slots"} places for a job (Catalog.JOBS)
 ##   "soldiers": full-time soldier places  "storage": {"food"/"goods"/"arms": amount}
 ##   "serves": {"faith"/"water"/"drink": people}, staffed by its "work" job if it has one
 ##   "cost": building cost per square instead of the usual (Construction)
@@ -94,34 +94,34 @@ const CATALOG := {
 			"cost": {"days": 4.0, "stone": 2.0, "timber": 2.0, "planks": 3.0}},
 	# Food.
 	"granary": {"name": "Granary", "kind": Territory.Plan.BUILDING, "type": 10, "storage": {"food": 6000}, "rows": ["#####", "#####", "#####", "#####"]},
-	"windmill": {"name": "Windmill", "kind": Territory.Plan.BUILDING, "type": 12, "work": {"job": "miller", "slots": 2}, "rows": ["###", "###", "###"],
+	"windmill": {"name": "Windmill", "kind": Territory.Plan.BUILDING, "type": 12, "work": {"job": "miller", "slots": 3}, "rows": ["###", "###", "###"],
 			"cost": {"days": 4.0, "stone": 1.0, "timber": 3.0, "planks": 3.0}},
 	"watermill": {"name": "Watermill", "kind": Territory.Plan.BUILDING, "type": 12, "work": {"job": "miller", "slots": 3}, "near": "water",
 			"rows": ["#####", "#####", "#####", "#####"], "cost": {"days": 4.0, "stone": 2.0, "timber": 3.0, "planks": 3.0}},
-	"bakery": {"name": "Bakery", "kind": Territory.Plan.BUILDING, "type": 13, "work": {"job": "baker", "slots": 2}, "rows": ["####", "####", "####"],
+	"bakery": {"name": "Bakery", "kind": Territory.Plan.BUILDING, "type": 13, "work": {"job": "baker", "slots": 3}, "rows": ["####", "####", "####"],
 			"cost": {"days": 3.0, "stone": 1.0, "timber": 2.0, "bricks": 2.0}},
 	"brewery": {"name": "Brewery", "kind": Territory.Plan.BUILDING, "type": 14, "work": {"job": "brewer", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},
-	"forager_hut": {"name": "Forager's hut", "kind": Territory.Plan.BUILDING, "type": 6, "work": {"job": "forager", "slots": 3}, "rows": ["###", "###", "###"]},
+	"forager_hut": {"name": "Forager's hut", "kind": Territory.Plan.BUILDING, "type": 6, "work": {"job": "forager", "slots": 4}, "rows": ["###", "###", "###"]},
 	"fisher_hut": {"name": "Fisher's hut", "kind": Territory.Plan.BUILDING, "type": 29, "work": {"job": "fisher", "slots": 2}, "rows": ["###", "###", "###"]},
 	"hunter": {"name": "Hunter's lodge", "kind": Territory.Plan.BUILDING, "type": 30, "work": {"job": "hunter", "slots": 2}, "rows": ["####", "####", "####"]},
 	# Land.
-	"woodcutter": {"name": "Woodcutter's lodge", "kind": Territory.Plan.BUILDING, "type": 7, "work": {"job": "woodcutter", "slots": 4}, "rows": ["####", "####", "####"]},
+	"woodcutter": {"name": "Woodcutter's lodge", "kind": Territory.Plan.BUILDING, "type": 7, "work": {"job": "woodcutter", "slots": 3}, "rows": ["####", "####", "####"]},
 	"forester": {"name": "Forester's hut", "kind": Territory.Plan.BUILDING, "type": 24, "work": {"job": "forester", "slots": 2}, "rows": ["###", "###", "###"]},
-	"quarry": {"name": "Quarry", "kind": Territory.Plan.BUILDING, "type": 8, "work": {"job": "quarryman", "slots": 6}, "rows": ["#####", "#####", "#####", "#####"]},
+	"quarry": {"name": "Quarry", "kind": Territory.Plan.BUILDING, "type": 8, "work": {"job": "quarryman", "slots": 4}, "rows": ["#####", "#####", "#####", "#####"]},
 	"mine": {"name": "Mine", "kind": Territory.Plan.BUILDING, "type": 9, "work": {"job": "miner", "slots": 4}, "rows": ["####", "####", "####"]},
-	"clay_pit": {"name": "Clay pit", "kind": Territory.Plan.BUILDING, "type": 22, "work": {"job": "clay_digger", "slots": 3}, "rows": ["#####", "#####", "#####", "#####"]},
+	"clay_pit": {"name": "Clay pit", "kind": Territory.Plan.BUILDING, "type": 22, "work": {"job": "clay_digger", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},
 	# Materials.
 	"storehouse": {"name": "Storehouse", "kind": Territory.Plan.BUILDING, "type": 2, "storage": {"goods": 1000}, "rows": ["########", "########", "########", "########", "########"]},
 	"sawpit": {"name": "Sawpit", "kind": Territory.Plan.BUILDING, "type": 16, "work": {"job": "sawyer", "slots": 2}, "rows": ["#####", "#####", "#####"]},
-	"charcoal": {"name": "Charcoal burner", "kind": Territory.Plan.BUILDING, "type": 17, "work": {"job": "charcoal_burner", "slots": 2}, "rows": ["####", "####", "####", "####"]},
+	"charcoal": {"name": "Charcoal burner", "kind": Territory.Plan.BUILDING, "type": 17, "work": {"job": "charcoal_burner", "slots": 3}, "rows": ["####", "####", "####", "####"]},
 	"bloomery": {"name": "Smelter", "kind": Territory.Plan.BUILDING, "type": 18, "work": {"job": "smelter", "slots": 2}, "rows": ["####", "####", "####"],
 			"cost": {"days": 3.0, "stone": 4.0, "timber": 1.0}},
 	"brick_kiln": {"name": "Brick kiln", "kind": Territory.Plan.BUILDING, "type": 23, "work": {"job": "brickmaker", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"],
 			"cost": {"days": 3.0, "stone": 3.0, "timber": 1.0}},
 	# Crafts.
-	"workshop": {"name": "Smithy", "kind": Territory.Plan.BUILDING, "type": 3, "work": {"job": "smith", "slots": 3}, "rows": ["#####", "#####", "#####", "#####"]},
-	"tannery": {"name": "Tannery", "kind": Territory.Plan.BUILDING, "type": 21, "work": {"job": "tanner", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},
-	"weaver": {"name": "Weaver", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "weaver", "slots": 2}, "rows": ["####", "####", "####", "####"]},
+	"workshop": {"name": "Smithy", "kind": Territory.Plan.BUILDING, "type": 3, "work": {"job": "smith", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},
+	"tannery": {"name": "Tannery", "kind": Territory.Plan.BUILDING, "type": 21, "work": {"job": "tanner", "slots": 3}, "rows": ["#####", "#####", "#####", "#####"]},
+	"weaver": {"name": "Weaver", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "weaver", "slots": 3}, "rows": ["####", "####", "####", "####"]},
 	"tailor": {"name": "Tailor", "kind": Territory.Plan.BUILDING, "type": 20, "work": {"job": "tailor", "slots": 2}, "rows": ["####", "####", "####"]},
 	# Arms.
 	"weaponsmith": {"name": "Weaponsmith", "kind": Territory.Plan.BUILDING, "type": 19, "work": {"job": "weaponsmith", "slots": 2}, "rows": ["#####", "#####", "#####", "#####"]},

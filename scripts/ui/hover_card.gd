@@ -143,7 +143,7 @@ func _fill_person(pid: int) -> void:
 	if p.is_empty():
 		return
 	_title.text = folk.full_name(pid)
-	_kind.text = "%s, %s %d" % [folk.role(pid), "aged", int(p.age)]
+	_kind.text = folk.role(pid)
 	_kind.visible = true
 	var lines := folk.describe(pid, main.territory)
 	var doing: String = main.villager_view.activity(pid)
