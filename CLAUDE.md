@@ -117,7 +117,17 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   Builders: families x 3 people of build speed. Retinue soldiers are NOT families (hired from outside, counted one by
   one, no figures until step 5). Top bar: "5 (15 people)", "Free N" (red at 0, warning), housed / spaces. Building panel:
   family icon "Families - 2 / 3 + (6 people)"; cards "Woodcutters: 2 / 3 families (6 people)". People page lists
-  families. Old saves: jobs in people -> ceil(/3), named people made again. Next: food + fuel, fields, militia.
+  families. Old saves: jobs in people -> ceil(/3), named people made again.
+- FAMILY SYSTEM step 3 BUILT (food + fuel). UNITS KEPT (Ibrahim: "go"): 1 game food = 1 person-day, month = 10 days, so
+  doc numbers x 30 (Families.DOC_FOOD): eating 30 a family a month (unchanged). Per family: farming 120 squares x 0.4 x
+  30 x soil a year (farmer out 2.0 per 20-square unit), hunting 120 a month (meat 4 per person-day, no season; the hut's
+  2 families = the doc's cap of 8), foraging 150 a month Apr-Sep only (Catalog "months": "forage", Economy.month_factor),
+  capped at 1 a month per forest square within 12 (Economy._work_units, workplace "forest"); fishing 3, gardens 3 (OURS).
+  Wood burned = timber 1 a family a month, 2 in Dec-Feb (Economy.FIREWOOD). Woodcutters keep 1.2 per person (timber also
+  builds). Spoilage per day = doc monthly / 10 (grain 0.1%, veg 0.5%, meat/fish 0.8%, bread 1%; kitchen x0.6). Warnings
+  Sep-Nov: food under 6 months (10 if farming only), timber under 9 per family. Doc 3-year test (20 families, 10 farming
+  on 1200 squares, 3 woodcutting, 180 doc food + 180 timber from 1 Jan) passes: lowest food 101 doc, never hungry.
+  Next: fields (step 4), militia (step 5).
 - FAMILY SYSTEM (Ibrahim 25 Dec, his doc pasted in chat): 1 family = 3 adults, families are the unit for
   homes / jobs / food; his answers: militia output = (3 - away)/3; foraging capped by forest (1 food/month per 30 forest
   squares within 12, Apr-Sep), hunting 8/month per ground; no granary/storehouse families; spoilage stays (per month:

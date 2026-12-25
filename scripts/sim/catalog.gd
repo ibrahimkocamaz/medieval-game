@@ -9,11 +9,11 @@ extends RefCounted
 ## storehouses + stockyards, arms = manor + armouries). "eat": a food people eat
 ## (1 = one person's food for a day). "spoil": share lost per day. "price": silver at market.
 const GOODS := {
-	"grain": {"name": "Grain", "group": "Food", "store": "food", "eat": true, "spoil": 0.0005, "price": 1.0},
+	"grain": {"name": "Grain", "group": "Food", "store": "food", "eat": true, "spoil": 0.001, "price": 1.0},
 	"bread": {"name": "Bread", "group": "Food", "store": "food", "eat": true, "spoil": 0.01, "price": 2.0},
-	"meat": {"name": "Meat", "group": "Food", "store": "food", "eat": true, "spoil": 0.01, "price": 2.5},
-	"fish": {"name": "Fish", "group": "Food", "store": "food", "eat": true, "spoil": 0.012, "price": 2.0},
-	"produce": {"name": "Vegetables", "group": "Food", "store": "food", "eat": true, "spoil": 0.008, "price": 1.5},
+	"meat": {"name": "Meat", "group": "Food", "store": "food", "eat": true, "spoil": 0.008, "price": 2.5},
+	"fish": {"name": "Fish", "group": "Food", "store": "food", "eat": true, "spoil": 0.008, "price": 2.0},
+	"produce": {"name": "Vegetables", "group": "Food", "store": "food", "eat": true, "spoil": 0.005, "price": 1.5},
 	"flour": {"name": "Flour", "group": "Food", "store": "food", "spoil": 0.001, "price": 1.3},
 	"ale": {"name": "Ale", "group": "Food", "store": "food", "spoil": 0.002, "price": 2.0},
 	"timber": {"name": "Timber", "group": "Materials", "store": "goods", "price": 1.0},
@@ -55,12 +55,12 @@ const SEASON_WORK := ["sowing", "growing", "harvest", "nothing grows"]
 ## (the land runs out). "near": needs forest / water / clay nearby (doesn't run out).
 ## "kind": how the figures behave (VillagerView). "load": what they carry to the stores.
 const JOBS := {
-	"farmer": {"name": "Farmers", "out": {"grain": 8.0}, "season": "crops", "kind": "field", "load": "sack"},
-	"gardener": {"name": "Gardeners", "out": {"produce": 5.0}, "season": "garden", "kind": "field", "load": "sack"},
+	"farmer": {"name": "Farmers", "out": {"grain": 2.0}, "season": "crops", "kind": "field", "load": "sack"},
+	"gardener": {"name": "Gardeners", "out": {"produce": 3.0}, "season": "garden", "kind": "field", "load": "sack"},
 	"herder": {"name": "Herders", "kind": "herd", "load": "sack"},
-	"forager": {"name": "Foragers", "out": {"produce": 3.5}, "near": "forest", "season": "wild", "kind": "wild", "load": "sack"},
-	"fisher": {"name": "Fishers", "out": {"fish": 4.5}, "near": "water", "season": "fish", "kind": "water", "load": "sack"},
-	"hunter": {"name": "Hunters", "out": {"meat": 2.5, "hides": 0.4}, "near": "forest", "season": "wild", "kind": "wild", "load": "sack"},
+	"forager": {"name": "Foragers", "out": {"produce": 5.0}, "near": "forest", "months": "forage", "kind": "wild", "load": "sack"},
+	"fisher": {"name": "Fishers", "out": {"fish": 3.0}, "near": "water", "season": "fish", "kind": "water", "load": "sack"},
+	"hunter": {"name": "Hunters", "out": {"meat": 4.0, "hides": 0.4}, "near": "forest", "kind": "wild", "load": "sack"},
 	"woodcutter": {"name": "Woodcutters", "out": {"timber": 1.2}, "land": "forest", "kind": "land", "load": "log"},
 	"forester": {"name": "Foresters", "kind": "forest"},
 	"quarryman": {"name": "Quarrymen", "out": {"stone": 1.5}, "land": "rock", "kind": "land", "load": "stone"},

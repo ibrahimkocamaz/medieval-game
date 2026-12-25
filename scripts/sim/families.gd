@@ -22,11 +22,25 @@ const FIRST_YEAR_MONTHS := 12  # [ML] for the first 12 months ...
 const FIRST_YEAR_BONUS := 1  # ... +1 family a month when approval is at least FIRST_YEAR_APPROVAL [ML; 50% is OURS]
 const FIRST_YEAR_APPROVAL := 50.0
 
-## --- Later steps (not used yet) ---
-const FIELD_SQUARES_PER_FAMILY := 120  # [OURS] 1 person works 40 squares
-const FIELD_YIELD := 0.4  # [OURS] food per worked square per year, x fertility
-const FOOD_PER_FAMILY_MONTH := 1.0  # [ML]
+## --- Food and fuel (step 3) ---
+## UNITS: the game keeps 1 food = one person for one day; a month is 10 days. So the doc's "1 food per family per
+## month" = 3 people x 10 days = DOC_FOOD (30) of ours. Every doc food number below is x DOC_FOOD in the game.
+const DOC_FOOD := 30.0
+const FOOD_PER_FAMILY_MONTH := 1.0  # [ML] doc units (= 30 game food: Economy.FOOD_PER_PERSON 1 a day)
 const FUEL_PER_FAMILY_MONTH := 1.0  # timber burned (no separate firewood, Ibrahim 25 Dec); x2 in Dec, Jan, Feb [OURS]
+const FUEL_WINTER := 2.0  # = 15 timber a family a year
+const HUNT_PER_FAMILY_MONTH := 4.0  # [OURS] doc units = 120 game meat a month; the hut's 2 families = the ground's cap of 8
+const FORAGE_PER_FAMILY_MONTH := 5.0  # [OURS] doc units, April to September only
+const FORAGE_MONTHS := [1, 2, 3, 4, 5, 6]  # April .. September (month 0 = March)
+const FORAGE_PER_FOREST_SQUARE_MONTH := 1.0 / 30.0  # doc units: 1 a month per 30 forest squares within 12 squares
+## Stock targets checked in autumn (doc: on 1 November): food months, wood per family.
+const FOOD_MONTHS_TARGET := 6  # [ML] when the village also hunts, forages or fishes
+const FOOD_MONTHS_FARMING_ONLY := 10  # the next harvest is in September
+const FUEL_TARGET := 9.0  # [OURS] timber per family, November to April
+
+## --- Fields ---
+const FIELD_SQUARES_PER_FAMILY := 120  # [OURS] 1 person works 40 squares
+const FIELD_YIELD := 0.4  # [OURS] doc food per worked square per year, x fertility (= 12 game food)
 const SOLDIERS_PER_FAMILY := 2  # [ML] militia; output while away = (3 - away) / 3 (Ibrahim 25 Dec)
 
 

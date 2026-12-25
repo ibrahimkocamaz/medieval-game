@@ -47,7 +47,9 @@ const NEED_NAMES := {"food": "Food", "homes": "Homes", "warmth": "Warmth (firewo
 		"variety": "Food variety", "clothes": "Clothes", "faith": "Faith (chapel)", "drink": "Ale (tavern)", "safety": "Safety (soldiers)",
 		"roads": "Roads to homes"}
 const TAX_MOOD := [8.0, 0.0, -6.0, -15.0]  # satisfaction from the tax level
-const FIREWOOD := [0.0, 0.0, 0.015, 0.04]  # timber per person per day, by season
+## Timber burned per person per day, by season (Ibrahim's doc: 1 a family a month, 2 in Dec-Feb = winter).
+const FIREWOOD := [Families.FUEL_PER_FAMILY_MONTH / 30.0, Families.FUEL_PER_FAMILY_MONTH / 30.0,
+		Families.FUEL_PER_FAMILY_MONTH / 30.0, Families.FUEL_WINTER / 30.0]
 const CLOTHES_PER_DAY := 1.0 / 240.0  # clothes last two years
 const ALE_PER_DRINKER := 0.15
 const PEOPLE_PER_SOLDIER := 12  # one trained, equipped soldier keeps this many people safe
@@ -148,6 +150,33 @@ func site_quality(needs_kind: String, centre: Vector2i) -> float:
 			if t.in_bounds(c) and t.has_resource(t.cell_index(c), needs_kind):
 				found += 1
 	return clampf(float(found) / FOR_FULL.get(needs_kind, 20), 0.0, 1.0)
+
+
+func _count_near(kind: String, centre: Vector2i) -> int:
+	var found := 0
+	for y in range(centre.y - NEARBY, centre.y + NEARBY + 1):
+		for x in range(centre.x - NEARBY, centre.x + NEARBY + 1):
+			var c := Vector2i(x, y)
+			if territory.in_bounds(c) and territory.has_resource(territory.cell_index(c), kind):
+				found += 1
+	return found
+
+
+## Working people a workplace counts as: families x 3 x its site; foragers are capped by the forest.
+func _work_units(w: Dictionary) -> float:
+	var units: float = w.get("workers", 0) * PER_FAMILY * w.site
+	if w.job == "forager":
+		var per_person: float = Catalog.JOBS.forager.out.produce
+		var cap: float = w.get("forest", 0) * Families.FORAGE_PER_FOREST_SQUARE_MONTH * Families.DOC_FOOD / Estate.DAYS_PER_MONTH
+		units = minf(units, cap / per_person)
+	return units
+
+
+## 1 if a job works this month (foragers: April to September), else 0.
+func month_factor(job: Dictionary) -> float:
+	if job.get("months", "") == "forage":
+		return 1.0 if estate.month() in Families.FORAGE_MONTHS else 0.0
+	return 1.0
 
 
 ## How much a walk of `dist` to the stores leaves for work (1 = next door).
@@ -271,6 +300,9 @@ func recount() -> void:
 			dist /= cells.size()
 		var w := {"id": id, "job": staffed_by, "slots": places, "centre": centre, "out": out, "dist": dist,
 				"site": site, "cut_off": not reachable, "serves": piece.get("serves", {})}
+		if staffed_by == "forager":  # foraging is capped by the forest around (doc: 1 a month per 30 forest squares)
+			w["forest"] = roundi(site_quality("forest", centre) * FOR_FULL.forest) if site < 1.0 else _count_near("forest", centre)
+			w["site"] = 1.0
 		w["quality"] = site * haul_factor(dist) if job.has("out") else (1.0 if reachable else 0.0)
 		workplaces.append(w)
 		if job.has("land"):
@@ -599,10 +631,10 @@ func tick(dt_days: float, builder_demand: int) -> void:
 			for good in job.get("out", {"meat": 4.0}):
 				per_day += job.get("out", {"meat": 4.0})[good]
 			var f: float = maxf(Catalog.SEASON_FACTORS[job.season][season], 1.0) if job.has("season") else 1.0
-			haulage.caps[w.id] = w.get("workers", 0) * PER_FAMILY * w.site * per_day * f * Haulage.PILE_DAYS
+			haulage.caps[w.id] = maxf(_work_units(w), 0.5) * per_day * f * Haulage.PILE_DAYS
 		if job.has("out") and not haulage.is_full(w.id):
-			effective[w.job] += w.get("workers", 0) * PER_FAMILY * w.site
-	haulage.caps[Haulage.FIELDS] = farm_units() * fertility * 8.0 * maxf(Catalog.SEASON_FACTORS.crops[season], 1.0) * Haulage.PILE_DAYS
+			effective[w.job] += _work_units(w)
+	haulage.caps[Haulage.FIELDS] = farm_units() * fertility * Catalog.JOBS.farmer.out.grain * maxf(Catalog.SEASON_FACTORS.crops[season], 1.0) * Haulage.PILE_DAYS
 	effective["farmer"] = 0.0 if haulage.is_full(Haulage.FIELDS) else farm_units() * fertility
 
 	# Production.
@@ -615,6 +647,9 @@ func tick(dt_days: float, builder_demand: int) -> void:
 		var amount: float = effective[job_key] * work_factor
 		if job.has("season"):
 			amount *= Catalog.SEASON_FACTORS[job.season][season]
+		amount *= month_factor(job)
+		if amount <= 0.0:
+			continue
 		var full := true
 		for good in job.out:
 			full = full and s[good] >= storage_of(good) - 0.01
@@ -1075,13 +1110,17 @@ func describe_piece(id: int) -> PackedStringArray:
 				var want := order_wanted(good)
 				out.append("No orders: resting (Orders page, O)" if want <= 0.001 else "Working on orders: %d %s to go" % [ceili(want), Catalog.good_name(good).to_lower()])
 		var need := Blueprints.site_need(key)
-		if need != "" and not w.is_empty():
+		if job == "forager" and not w.is_empty():
+			out.append("Forest nearby: %d squares (feeds up to %d families' foraging)" % [w.get("forest", 0), floori(w.get("forest", 0) / (30.0 * Families.FORAGE_PER_FAMILY_MONTH))])
+			if not estate.month() in Families.FORAGE_MONTHS:
+				out.append("Nothing to gather until April")
+		elif need != "" and not w.is_empty():
 			out.append("%s nearby: %d%%" % [need.capitalize(), roundi(w.site * 100.0)])
 		if info.has("out") and not w.is_empty():
 			if w.dist >= WalkGrid.FAR:
 				out.append("No way to the stores: nothing gets made")
 			if w.get("workers", 0) > 0:
-				var per_day: float = w.workers * PER_FAMILY * w.site * work_factor * (0.0 if haulage.is_full(w.id) else 1.0)
+				var per_day: float = _work_units(w) * work_factor * month_factor(info) * (0.0 if haulage.is_full(w.id) else 1.0)
 				for good in info.out:
 					if order_wanted(good) <= 0.001:
 						per_day = 0.0
@@ -1188,6 +1227,16 @@ func warnings() -> PackedStringArray:
 		out.append("No tools: everyone works at %d%%. Smiths make tools from iron and timber." % roundi(NO_TOOLS_FACTOR * 100.0))
 	elif s.tools < working_people():
 		out.append("Not enough tools for everyone (%d for %d workers): smiths make more." % [s.tools, working_people()])
+	# Stock targets for winter (Ibrahim's doc: on 1 November), warned from September.
+	if estate.month() >= 6 and estate.month() <= 8 and estate.families > 0:
+		var wild: bool = workers.get("hunter", 0) + workers.get("forager", 0) + workers.get("fisher", 0) > 0
+		var months: int = Families.FOOD_MONTHS_TARGET if wild else Families.FOOD_MONTHS_FARMING_ONLY
+		var food_need: float = estate.families * Families.DOC_FOOD * months
+		if food < food_need:
+			out.append("Not enough food for winter: %d of %d (%d months for %d families)." % [food, food_need, months, estate.families])
+		var wood_need: float = estate.families * Families.FUEL_TARGET
+		if s.timber < wood_need:
+			out.append("Not enough timber to burn this winter: %d of %d." % [s.timber, wood_need])
 	if needs.food < 0.99:
 		out.append("People are starving. Plant more fields, gardens or pastures, or buy food from merchants.")
 	elif food_rate < 0.0 and food / -food_rate < 30.0 and estate.season() != 2:
