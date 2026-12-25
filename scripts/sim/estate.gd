@@ -7,8 +7,13 @@ extends RefCounted
 ## die, families move in when the town is good to live in, and people leave when it isn't.
 ## All numbers here are PROPOSED placeholders for experimenting.
 
-const SECONDS_PER_DAY := 30.0  # real seconds per game day at 1x speed (Ibrahim 25 Dec: was 12, walks took weeks)
-const DAYS_PER_SEASON := 30
+## Ibrahim 25 Dec: a month should take 20-25 real minutes at 1x like Manor Lords, but with only 10 days so nobody
+## walks "all day to reach the storage": 10 days of 135 s = 22.5 min a month, 4.5 h a year (was 30 s a day).
+const SECONDS_PER_DAY := 135.0  # real seconds per game day at 1x speed
+const DAYS_PER_MONTH := 10
+const MONTHS := ["March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+		"January", "February"]  # the year starts in spring: Spring = Mar-May ... Winter = Dec-Feb, harvest in September
+const DAYS_PER_SEASON := DAYS_PER_MONTH * 3
 const DAYS_PER_YEAR := DAYS_PER_SEASON * 4
 const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
 const SPEEDS := [0, 1, 3, 10]  # paused, 1x, 3x, 10x
@@ -96,6 +101,14 @@ func season() -> int:
 	return (int(day) / DAYS_PER_SEASON) % 4
 
 
+func month() -> int:
+	return (int(day) / DAYS_PER_MONTH) % 12
+
+
+func month_name() -> String:
+	return MONTHS[month()]
+
+
 func season_name() -> String:
 	return SEASONS[season()]
 
@@ -141,7 +154,7 @@ func fit_jobs(hint := "") -> void:
 
 func date_text() -> String:
 	var d := int(day)
-	return "Day %d of %s, Year %d" % [d % DAYS_PER_SEASON + 1, season_name(), year()]
+	return "%d %s, Year %d (%s)" % [d % DAYS_PER_MONTH + 1, month_name(), year(), season_name()]
 
 
 func save_data() -> Dictionary:

@@ -1429,7 +1429,7 @@ func _update_top_bar() -> void:
 			Estate.TAX_NAMES[e.tax].to_lower(), eco.military.wages(eco)]
 	_tint(chips.silver, eco.silver_rate < 0.0 and e.silver < -eco.silver_rate * 10.0)
 	var d := int(e.day)
-	date_label.text = "%d %s, Year %d" % [d % Estate.DAYS_PER_SEASON + 1, e.season_name(), e.year()]
+	date_label.text = "%d %s, Year %d" % [d % Estate.DAYS_PER_MONTH + 1, e.month_name(), e.year()]
 	date_label.tooltip_text = "%s\nSeason's work: %s" % [e.date_text(), Catalog.SEASON_WORK[e.season()]]
 	if not stores_panel.visible:
 		return

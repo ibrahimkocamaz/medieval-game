@@ -93,7 +93,18 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   as wide as the road (postern 1, gate 2, large gate 3, wider = side by side), only if the road is on both sides.
 - Each stroke = one ORDER. Orders list (right): Up/Down to set priority, X to cancel; hovering
   highlights it on the map. Workers fill the top order first (CONFIRMED by Ibrahim: priorities).
-- Time: Pause/1x/3x/10x (Space pauses). PACE (Ibrahim 25 Dec, chose "both, balanced"): a game day is 30 s at 1x
+- CALENDAR (Ibrahim 25 Dec: a month like Manor Lords, 20-25 real min at 1x, but only 10 days "because i dont want
+  someone walking all day to reach the storage"): 12 months x 10 days (Estate.DAYS_PER_MONTH, MONTHS from March; Spring
+  Mar-May ... Winter Dec-Feb, harvest September), a day = 135 s at 1x (SECONDS_PER_DAY), month 22.5 min, year 120 days =
+  4.5 h; people walk ~440 m a game day. Date "6 September, Year 1". Per-day rates unchanged in game days.
+- FAMILY SYSTEM (Ibrahim 25 Dec, his doc pasted in chat, NOT BUILT YET): 1 family = 3 adults, families are the unit for
+  homes / jobs / food; his answers: militia output = (3 - away)/3; foraging capped by forest (1 food/month per 30 forest
+  squares within 12, Apr-Sep), hunting 8/month per ground; no granary/storehouse families; spoilage stays (per month:
+  grain 1%, veg 5%, meat/fish 8%, bread 10%); no separate firewood (families burn timber 1/month, 2 in Dec-Feb); keep our
+  approval formula; paid soldiers stay as the lord's retinue HIRED FROM OUTSIDE (fee 20/25/50 silver + wage, barracks /
+  guard room places, kit, 10 days training), separate from families; families give militia (2 each). Build in his order
+  (houses + settlers, jobs, food/firewood, fields, militia), stopping after each for him to test.
+- Time: Pause/1x/3x/10x (Space pauses). OLDER PACE (Ibrahim 25 Dec, chose "both, balanced"): a game day was 30 s at 1x
   (Estate.SECONDS_PER_DAY, was 12) and people walk 3.25 m/s (VillagerView.WALK_SPEED, was 1.3), about 100 m of walking
   a game day; before, carrying across town took weeks (a spear order took 33 days, now about 6). A year = 1 h at 1x.
 - "Build instantly (testing)" switch, ON by default (Ibrahim: build everything instantly for now):
