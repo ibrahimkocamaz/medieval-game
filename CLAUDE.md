@@ -97,7 +97,17 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   someone walking all day to reach the storage"): 12 months x 10 days (Estate.DAYS_PER_MONTH, MONTHS from March; Spring
   Mar-May ... Winter Dec-Feb, harvest September), a day = 135 s at 1x (SECONDS_PER_DAY), month 22.5 min, year 120 days =
   4.5 h; people walk ~440 m a game day. Date "6 September, Year 1". Per-day rates unchanged in game days.
-- FAMILY SYSTEM (Ibrahim 25 Dec, his doc pasted in chat, NOT BUILT YET): 1 family = 3 adults, families are the unit for
+- FAMILY SYSTEM step 1 BUILT (houses + settlers): scripts/sim/families.gd (Families: all the numbers). Estate.families
+  (saved, + settled_month); people() = families x 3, all adults (children/elders getters are 0). Living spaces = 1 family
+  per 12 squares of a home, max 4, min side 3 (cottage 4x3 = 1, house 6x4 = 2, longhouse 9x4 = 3, townhouse 4x6 = 2,
+  camp 5; Blueprints "homes" is only a flag now; great hall no homes). Economy.spaces / homes (= spaces x 3, people units)
+  / free_spaces / settlers_next / no_family_reason. SETTLERS on day 1 of each month (Economy._people): approval 75%+ 2
+  families, 50%+ 1, 25%+ 0, under 25% one leaves; +1 in the first 12 months at 50%+; capped by free spaces. Folk: one
+  household of 3 adults per family (couple + grown child, or + a sibling), arrives/leaves whole (unassigned first, then
+  homeless), no ageing/births/deaths; older saves get new people. Top bar: families chip (tooltip people, next month,
+  next stage), homes chip housed families / spaces. Progress NEEDS in families: Hamlet 7, Village 12 + hall, Small town
+  20 + guard room, Town 40. Next steps: jobs, food + fuel, fields, militia.
+- FAMILY SYSTEM (Ibrahim 25 Dec, his doc pasted in chat): 1 family = 3 adults, families are the unit for
   homes / jobs / food; his answers: militia output = (3 - away)/3; foraging capped by forest (1 food/month per 30 forest
   squares within 12, Apr-Sep), hunting 8/month per ground; no granary/storehouse families; spoilage stays (per month:
   grain 1%, veg 5%, meat/fish 8%, bread 10%); no separate firewood (families burn timber 1/month, 2 in Dec-Feb); keep our
@@ -177,10 +187,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   - PROGRESSIVE BUILD MENU (Ibrahim 25 Dec: "at the beginning just camp, then woodcutter etc."; manor hall only after
     a certain population; "dont gray it out, better if they be shown progressively"): scripts/sim/progress.gd (Progress,
     main.progress). Estate.stage (saved, never goes down) 0 Arrival (camp only; tools Select/Building/Erase/Demolish),
-    1 Camp (camp made: woodcutter, forager, hunter, cottage, well; Road, Field), 2 Hamlet (20 people: manor hall + first
+    1 Camp (camp made: woodcutter, forager, hunter, cottage, well; Road, Field), 2 Hamlet (7 families: manor hall + first
     rooms, house, granary, storehouse, sawpit, quarry, fisher, forester, barns, garden; Pasture, Zone, Palisade),
-    3 Village (35 + a built hall: crafts, mill, tavern, chapel, mine/smelter, carts, market, guard room, solar, manor
-    chapel), 4 Small town (60 + a built guard room: military buildings and arms makers; Wall, Gate, Tower), 5 Town (120:
+    3 Village (12 families + a built hall: crafts, mill, tavern, chapel, mine/smelter, carts, market, guard room, solar, manor
+    chapel), 4 Small town (20 families + a built guard room: military buildings and arms makers; Wall, Gate, Tower), 5 Town (40 families:
     church, townhouse, great hall, watermill, gatehouse, great tower). Locked tools, groups and pieces are HIDDEN, not
     greyed (HUD.refresh_build_menu, _refresh_pieces filters; BuildMode.set_tool/set_blueprint/_place refuse them;
     fix_blueprints picks an open one). Rooms show only once a hall stands; the camp only until it is made. main checks

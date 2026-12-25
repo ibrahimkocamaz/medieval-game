@@ -36,18 +36,7 @@ const FOR_FULL := {"forest": 120, "rock": 30, "iron": 20, "water": 15, "clay": 8
 const MANOR_SOLDIERS := 0  # soldier places come from barracks only (Ibrahim 25 Dec)
 const MANOR_WATER := 0  # water now comes from the camp / manor hall pieces ("serves")
 const BASE_STORAGE := {"food": 0.0, "goods": 0.0, "arms": 0.0}  # all storage is in pieces now (camp, manor rooms, stores)
-## People.
-const BIRTHS_PER_ADULT := 0.0012  # per day, with food and homes
-const CHILD_YEARS := 3.0  # game years (a year is 120 days)
-const ADULT_YEARS := 14.0
-const ELDER_YEARS := 4.0
-const STARVING_PER_DAY := 0.012  # share lost (dying or leaving) per day with no food at all
-const HOMELESS_LEAVING := 0.03  # share of the people without a home leaving per day
-const FAMILY := 4  # the biggest group that arrives together: 2 adults, 2 children
-## Who comes (Ibrahim 25 Dec: "why not 1 or 2"): [adults, children, weight].
-const NEWCOMERS := [[1, 0, 3.0], [2, 0, 3.0], [2, 1, 2.0], [2, 2, 2.0]]
-var next_group := Vector2i(2, 2)  # adults, children of the group on its way (rolled again after each arrival)
-var _arrival_rng := RandomNumberGenerator.new()
+## People: whole families (Families); settlers come or go once a month by approval (_settlers).
 ## Needs: weight in satisfaction.
 const NEEDS := {"food": 3.0, "homes": 2.0, "warmth": 2.0, "water": 1.5, "variety": 1.0, "clothes": 1.0,
 		"faith": 1.0, "drink": 0.5, "safety": 1.0, "roads": 1.0}
@@ -74,7 +63,9 @@ var workers := {}  # job -> villagers actually working it
 var effective := {}  # job -> workers counted by how well their workplace works (site, carrying)
 var unassigned := 0  # adults without a job (they carry goods)
 var soldier_slots := MANOR_SOLDIERS
-var homes := 0
+var homes := 0  # people the houses hold = living spaces x 3 (kept in people so comparisons with population hold)
+var spaces := 0  # living spaces = families the houses hold (Families.living_spaces)
+var homeless_families := 0
 var storage := {}  # "food" / "goods" / "arms" -> how much of each good fits
 var serves := {}  # "faith" / "water" / "drink" -> people served (staffed)
 var zone_squares := {}  # zone key -> squares
@@ -119,8 +110,6 @@ func _init(t: Territory, e: Estate, w: WalkGrid) -> void:
 	territory = t
 	estate = e
 	walk = w
-	_arrival_rng.randomize()
-	_roll_group()
 	military = Military.new(e)
 	haulage = Haulage.new(self)
 	t.plans_changed.connect(func(): _dirty = true)
@@ -179,6 +168,7 @@ func recount() -> void:
 		slots[job] = 0
 	soldier_slots = MANOR_SOLDIERS
 	homes = 0
+	spaces = 0
 	storage = BASE_STORAGE.duplicate()
 	serves = {"faith": 0.0, "water": float(MANOR_WATER), "drink": 0.0}
 	zone_squares = {}
@@ -225,10 +215,13 @@ func recount() -> void:
 		var reachable := not entrance.is_empty() and walk.to_store("goods", entrance.out) < WalkGrid.FAR
 		if not reachable:
 			cut_off.append(piece.name)
-		homes += piece.get("homes", 0)
-		if piece.has("homes") and reachable:
+		var living := Families.living_spaces(key)
+		spaces += living
+		homes += Families.people(living)
+		if living > 0 and reachable:
 			home_cells.append(entrance.out)
-			houses.append({"id": id, "homes": piece.homes, "door": entrance.out, "road": piece.get("camp", false) or walk.touches_network(cells), "camp": piece.get("camp", false)})
+			houses.append({"id": id, "homes": Families.people(living), "spaces": living, "door": entrance.out,
+					"road": piece.get("camp", false) or walk.touches_network(cells), "camp": piece.get("camp", false)})
 		for kind in piece.get("storage", {}):
 			if reachable:
 				storage[kind] += piece.storage[kind]
@@ -239,7 +232,7 @@ func recount() -> void:
 		room_mood += piece.get("mood", 0.0)
 		if piece.get("camp", false):
 			camp_id = id
-			camp_homes = piece.get("homes", 0)
+			camp_homes = Families.people(Families.CAMP_FAMILIES)
 			camp_storage = piece.get("storage", {}) if reachable else {}
 		keeps_food = minf(keeps_food, piece.get("keeps_food", 1.0))
 		tax_bonus += piece.get("tax_bonus", 0.0)
@@ -855,105 +848,47 @@ func _forest_around(c: Vector2i) -> int:
 	return n
 
 
-## Births, growing up, old age, starving, families moving in, people leaving.
-func _people(dt_days: float) -> void:
+## Settlers (Ibrahim's family doc, section 4): on day 1 of each month, families come or go by approval:
+## 75%+ two, 50%+ one, 25%+ none, below that one leaves; +1 in the first 12 months at 50%+. They only come
+## when there is a free living space (homeless families take free spaces first). Nobody is born, ages or dies.
+func _people(_dt_days: float) -> void:
 	var e := estate
-	var pop := e.population()
-	var year := float(Estate.DAYS_PER_YEAR)
-	var fed: float = needs.food
-	var room := homes - pop
-	var births := e.adults_f * BIRTHS_PER_ADULT * fed * (1.0 if room > 0.0 else 0.3) * dt_days
-	var grow_up := e.children * dt_days / (CHILD_YEARS * year)
-	var grow_old := e.adults_f * dt_days / (ADULT_YEARS * year)
-	var die := e.elders * dt_days / (ELDER_YEARS * year)
-	e.children += births - grow_up
-	e.adults_f += grow_up - grow_old
-	e.elders += grow_old - die
-	var lose := 0.0  # share of everyone lost
-	if fed < 1.0:
-		lose += STARVING_PER_DAY * (1.0 - fed) * dt_days
-	if e.satisfaction < 35.0:
-		lose += (35.0 - e.satisfaction) / 35.0 * 0.005 * dt_days
-	if pop > homes and pop > 0.0:
-		lose += (pop - homes) / pop * HOMELESS_LEAVING * dt_days
-	if lose > 0.0:
-		e.children *= 1.0 - lose
-		e.adults_f *= 1.0 - lose
-		e.elders *= 1.0 - lose
-	# Families move in when the town is good to live in and there are homes for them.
-	# Ibrahim 25 Dec: "it takes forever to reach 20 people": a family every ~6 days at 60% (was ~40).
-	_fit_group()
-	if no_family_reason() == "":
-		e.arrivals += arrival_rate() * dt_days
-		if e.arrivals >= group_size():
-			e.arrivals = 0.0
-			e.adults_f += next_group.x
-			e.children += next_group.y
-			if folk != null:
-				folk.incoming.append(next_group)  # Folk makes the people (and says who came)
-			else:
-				news.emit("%s moved into the village" % group_text().capitalize())
-			_roll_group()
-	else:
-		e.arrivals = maxf(e.arrivals - 0.1 * dt_days, 0.0)
+	while e.settled_month < e.month_count():
+		e.settled_month += 1
+		var n := Families.settlers(e.satisfaction, e.settled_month)
+		if n > 0:
+			n = mini(n, free_spaces())
+		if n == 0:
+			continue
+		e.families = maxi(1, e.families + n)
+		if folk == null:
+			news.emit("%d famil%s %s" % [absi(n), "y" if absi(n) == 1 else "ies", "moved in" if n > 0 else "left the village"])
+		recount()
 
 
-func group_size() -> int:
-	return next_group.x + next_group.y
+## Living spaces nobody lives in, after the homeless families have taken theirs.
+func free_spaces() -> int:
+	return maxi(spaces - estate.families, 0)
 
 
-## "a newcomer", "a couple", "a family of 3".
-func group_text() -> String:
-	if next_group.x == 1:
-		return "a newcomer"
-	return "a couple" if next_group.y == 0 else "a family of %d" % group_size()
+## Families expected on day 1 of next month (can be below 0: leaving), with the free spaces counted.
+func settlers_next() -> int:
+	var n := Families.settlers(estate.satisfaction, estate.month_count() + 1)
+	return mini(n, free_spaces()) if n > 0 else n
 
 
-## A group too big for the free homes makes way for one that fits (a family of 4 never blocks a lone newcomer).
-func _fit_group() -> void:
-	var room := floori(homes - estate.population())
-	if room >= 1 and room < group_size():
-		_roll_group(room)
-
-
-func _roll_group(most := 99) -> void:
-	var fits := NEWCOMERS.filter(func(g): return g[0] + g[1] <= most)
-	var total := 0.0
-	for g in fits:
-		total += g[2]
-	var r := _arrival_rng.randf() * total
-	for g in fits:
-		r -= g[2]
-		if r <= 0.0:
-			next_group = Vector2i(g[0], g[1])
-			return
-	next_group = Vector2i(fits[-1][0], fits[-1][1]) if not fits.is_empty() else Vector2i(1, 0)
-
-
-## Arrivals (people) a day while families can come: about a family every 6 days at 60%, faster when happier.
-func arrival_rate() -> float:
-	return 0.4 + 1.2 * (estate.satisfaction - 50.0) / 50.0
-
-
-## Why no family moves in now ("" = they come), e.g. for the warnings and the people chip.
+## Why no family will come next month ("" = they will come).
 func no_family_reason() -> String:
-	var pop := estate.population()
-	if estate.satisfaction <= 50.0:
-		return "people are not happy enough (need over 50%)"
-	if homes - pop < 1.0:
-		return "no free homes - build a cottage or house"
-	if homes - pop < group_size():
-		return "no room: %s needs %d free homes (you have %d) - build a cottage or house" % [group_text(), group_size(), floori(homes - pop)]
-	if needs.food < 0.99 or _food_stock() < pop * 20.0:
-		return "not enough food in store (need %d)" % roundi(pop * 20.0)
+	if Families.settlers(estate.satisfaction, estate.month_count() + 1) <= 0:
+		return "approval is under 50%" if estate.satisfaction < 50.0 else ""
+	if free_spaces() <= 0:
+		return "no free living space - build a cottage or house"
 	return ""
 
 
-## Days until the next family arrives (-1 when none can come).
+## Days until the next day 1 of a month (when settlers come).
 func days_to_family() -> float:
-	if no_family_reason() != "":
-		return -1.0
-	return maxf(group_size() - estate.arrivals, 0.0) / maxf(arrival_rate(), 0.01)
+	return float(Estate.DAYS_PER_MONTH) - fmod(estate.day, float(Estate.DAYS_PER_MONTH))
 
 
 func _food_stock() -> float:
@@ -1005,13 +940,15 @@ func house_people() -> void:
 			if p.home != 0:
 				residents[p.home] = residents.get(p.home, 0) + 1
 		homeless = folk.homeless()
+		homeless_families = homeless / Families.PEOPLE_PER_FAMILY
 		return
-	var left := roundi(estate.population())
+	var left := estate.families
 	for h in houses:
-		var n := mini(h.homes, left)
-		residents[h.id] = n
+		var n := mini(h.spaces, left)
+		residents[h.id] = Families.people(n)
 		left -= n
-	homeless = left
+	homeless_families = left
+	homeless = Families.people(left)
 
 
 func t_manor_door() -> Vector2i:
@@ -1082,13 +1019,15 @@ func describe_piece(id: int) -> PackedStringArray:
 	if piece.has("homes"):
 		house_people()
 		if residents.has(id):
-			out.append("Lives here: %d of %d" % [residents[id], piece.homes])
+			var room := Families.living_spaces(territory.preset_of(id))
+			out.append("Families: %d of %d (%d people)" % [residents[id] / Families.PEOPLE_PER_FAMILY, room, residents[id]])
 			if not walk.touches_network(territory.piece_cells(id)):
 				out.append("No road to it (joined to the road network): the people living here are unhappy")
 			if folk != null:
 				out.append_array(folk.name_lines(folk.residents(id)))
 		else:
-			out.append("Homes for %d people" % piece.homes)
+			var room := Families.living_spaces(territory.preset_of(id))
+			out.append("Room for %d famil%s (%d people)" % [room, "y" if room == 1 else "ies", Families.people(room)])
 	for kind in piece.get("storage", {}):
 		var reachable: bool = id in walk.entrances and not walk.entrances[id].is_empty() and done >= 0.999
 		out.append_array(_store_lines(kind, piece.storage[kind], reachable))
@@ -1222,13 +1161,14 @@ func warnings() -> PackedStringArray:
 	if territory.manor_id() == 0:
 		out.append("Choose where to make camp: Blueprint view (Tab) > hammer > Manor > Camp. Time waits until then.")
 	elif not territory.has_preset("manor_hall") and estate.stage < 2:
-		out.append("Your people are camping: set them to work (woodcutter, forager, a field). The manor hall opens at %d people." % Progress.NEEDS[2].people)
+		out.append("Your people are camping: set them to work (woodcutter, forager, a field). The manor hall opens at %d families." % Progress.NEEDS[2].families)
 	elif not territory.has_preset("manor_hall"):
 		out.append("Your people are camping: place the MANOR HALL next (Blueprint view, Tab > hammer > Manor).")
 	elif camp_id != 0:
-		out.append("Still in camp: it packs up once other homes house everyone (%d of %d) and the stores hold everything." % [homes - camp_homes, estate.people()])
+		out.append("Still in camp: it packs up once houses hold every family (%d of %d) and the stores hold everything." % [
+				spaces - Families.CAMP_FAMILIES, estate.families])
 	if territory.manor_id() != 0 and estate.stage < 3 and no_family_reason() != "":
-		out.append("No newcomers will come: " + no_family_reason() + ".")
+		out.append("No new families next month: " + no_family_reason() + ".")
 	for job in short_of:
 		if made_share.get(job, 1.0) < 0.05 and workers.get(job, 0) > 0:
 			var how := short_text(job).get_slice(" - ", 1) if short_text(job).contains(" - ") else "buy some from merchants"
@@ -1289,7 +1229,8 @@ func warnings() -> PackedStringArray:
 		out.append("%d home%s without a road: the people there are unhappy. Draw a road to %s, joined to the other roads." % [off_road.size(),
 				"" if off_road.size() == 1 else "s", "it" if off_road.size() == 1 else "them"])
 	if estate.population() > homes + 0.5 and territory.manor_id() != 0:  # not while time waits for the camp
-		out.append("Not enough homes: people are leaving. Build houses.")
+		var out_of_home := maxi(estate.families - spaces, 0)
+		out.append("%d famil%s without a home: approval falls. Build houses." % [out_of_home, "y" if out_of_home == 1 else "ies"])
 	if estate.silver <= 0.0 and military.wages(self) > 0.0:
 		out.append("No silver to pay the soldiers: they will leave. Raise taxes or sell goods.")
 	if estate.satisfaction < 35.0:

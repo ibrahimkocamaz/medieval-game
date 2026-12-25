@@ -3,20 +3,20 @@ extends RefCounted
 ## Progressive building (Ibrahim 25 Dec): the build menu starts with only the camp and opens
 ## stage by stage. Locked pieces and tools are not shown at all ("dont gray it out, better if they
 ## be shown progressively"); a toast names what is new. Stages never close again (Estate.stage).
-## The manor hall waits for a hamlet of 20 people (Ibrahim: "absurd that we build manor immediately").
+## The manor hall waits for a hamlet of 7 families (was 20 people; Ibrahim: "absurd that we build manor immediately").
 ## All numbers are PROPOSED.
 
 signal opened(stage: int, names: PackedStringArray)
 
 const NAMES := ["Arrival", "Camp", "Hamlet", "Village", "Small town", "Town"]
-## What each stage needs (besides the one before): people, and a piece that must stand.
+## What each stage needs (besides the one before): families (Ibrahim 25 Dec family system), and a piece that must stand.
 const NEEDS := [
 	{},
 	{"camp": true},
-	{"people": 20},
-	{"people": 35, "built": "manor_hall"},
-	{"people": 60, "built": "manor_guardroom"},
-	{"people": 120},
+	{"families": 7},
+	{"families": 12, "built": "manor_hall"},
+	{"families": 20, "built": "manor_guardroom"},
+	{"families": 40},
 ]
 ## The stage a piece opens at (pieces not listed: always, e.g. palisade gates made by roads).
 const PIECES := {
@@ -73,7 +73,7 @@ func tool_open(plan: int) -> bool:
 	return estate.stage >= int(TOOLS.get(plan, 0))
 
 
-## What the next stage still needs, e.g. "Hamlet: 20 people (you have 14)".
+## What the next stage still needs, e.g. "Hamlet: 7 families (you have 5)".
 func next_text() -> String:
 	var next := estate.stage + 1
 	if next >= NEEDS.size():
@@ -82,8 +82,8 @@ func next_text() -> String:
 	var parts := PackedStringArray()
 	if need.has("camp"):
 		parts.append("make camp")
-	if need.has("people"):
-		parts.append("%d people (you have %d)" % [need.people, estate.people()])
+	if need.has("families"):
+		parts.append("%d families (you have %d)" % [need.families, estate.families])
 	if need.has("built"):
 		parts.append("a %s" % Blueprints.CATALOG[need.built].name.to_lower())
 	return "%s: %s" % [NAMES[next], ", ".join(parts)]
@@ -103,7 +103,7 @@ func update() -> void:
 func _met(need: Dictionary) -> bool:
 	if need.has("camp") and territory.manor_id() == 0:
 		return false
-	if need.has("people") and estate.people() < int(need.people):
+	if need.has("families") and estate.families < int(need.families):
 		return false
 	if need.has("built"):
 		var found := false

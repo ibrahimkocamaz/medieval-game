@@ -5,7 +5,7 @@ extends RefCounted
 ## tower's flat side faces north (up on the planning table); R turns pieces 90 degrees clockwise.
 ## "type" is the look (index into LOOKS).
 ## What a piece does (read by Economy, Military, WalkGrid):
-##   "homes": people it houses          "work": {"job", "slots"} places for a job (Catalog.JOBS)
+##   "homes": a home (families from its size, Families.living_spaces)       "work": {"job", "slots"} places for a job (Catalog.JOBS)
 ##   "soldiers": full-time soldier places  "storage": {"food"/"goods"/"arms": amount}
 ##   "serves": {"faith"/"water"/"drink": people}, staffed by its "work" job if it has one
 ##   "cost": building cost per square instead of the usual (Construction)
@@ -87,10 +87,10 @@ const CATALOG := {
 	"square_tower": {"name": "Square tower", "kind": Territory.Plan.TOWER, "shape": "square", "rows": ["###", "###", "###"]},
 	"half_tower": {"name": "Half-round tower", "kind": Territory.Plan.TOWER, "shape": "half", "rows": ["###", "###"]},
 	# Homes.
-	"cottage": {"name": "Cottage", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 6, "rows": ["####", "####", "####"]},
-	"house": {"name": "House", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 8, "rows": ["#####", "#####", "#####", "#####"]},
-	"longhouse": {"name": "Longhouse", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 14, "rows": ["#########", "#########", "#########", "#########"]},
-	"townhouse": {"name": "Townhouse", "kind": Territory.Plan.BUILDING, "type": 28, "homes": 12, "rows": ["####", "####", "####", "####", "####"],
+	"cottage": {"name": "Cottage", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 1, "rows": ["####", "####", "####"]},
+	"house": {"name": "House", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 1, "rows": ["######", "######", "######", "######"]},
+	"longhouse": {"name": "Longhouse", "kind": Territory.Plan.BUILDING, "type": 0, "homes": 1, "rows": ["#########", "#########", "#########", "#########"]},
+	"townhouse": {"name": "Townhouse", "kind": Territory.Plan.BUILDING, "type": 28, "homes": 1, "rows": ["####", "####", "####", "####", "####", "####"],
 			"cost": {"days": 4.0, "stone": 2.0, "timber": 2.0, "planks": 3.0}},
 	# Food.
 	"granary": {"name": "Granary", "kind": Territory.Plan.BUILDING, "type": 10, "storage": {"food": 6000}, "rows": ["#####", "#####", "#####", "#####"]},
@@ -143,11 +143,11 @@ const CATALOG := {
 			"rows": ["#####", "#####", "#####"], "cost": {"days": 2.0, "timber": 3.0, "planks": 2.0}},
 	"tavern": {"name": "Tavern", "kind": Territory.Plan.BUILDING, "type": 15, "work": {"job": "innkeeper", "slots": 2}, "serves": {"drink": 80},
 			"rows": ["######", "######", "######", "######"], "cost": {"days": 3.0, "timber": 2.0, "planks": 3.0}},
-	"hall": {"name": "Great hall", "kind": Territory.Plan.BUILDING, "type": 4, "homes": 8, "hall": true,
+	"hall": {"name": "Great hall", "kind": Territory.Plan.BUILDING, "type": 4, "hall": true,
 			"rows": ["###########", "###########", "###########", "###########", "###########", "###########", "###########"]},
 	# The start (Ibrahim 25 Dec: the lord lost his home; a handful of people, a cart of supplies):
 	# the camp they arrive with (tents and the cart), placed where the lord likes; set up at once.
-	"camp": {"name": "Camp", "kind": Territory.Plan.BUILDING, "type": 37, "homes": 10, "camp": true, "manor": "camp",
+	"camp": {"name": "Camp", "kind": Territory.Plan.BUILDING, "type": 37, "homes": 1, "camp": true, "manor": "camp",
 			"storage": {"food": 1500, "goods": 400, "arms": 20}, "serves": {"water": 12}, "rows": ["#####", "#####", "#####", "#####"]},
 	# The MODULAR MANOR: the hall comes first (only one); rooms must be built onto the manor
 	# (sharing a side with the hall or another room). "manor": "hall" / "room".
@@ -202,11 +202,11 @@ const ABOUT := {
 	"manor_guardroom": "Soldier places and arms storage.",
 	"manor_chapel": "Faith for a few people, no priest needed.",
 	"manor_solar": "More tax income.",
-	"cottage": "A small home for one or two families.",
-	"house": "A family home.",
-	"longhouse": "A long home for several families.",
-	"townhouse": "A tall home with a shop.",
-	"hall": "Homes, more tax, happier people.",
+	"cottage": "A home for 1 family.",
+	"house": "A home for 2 families.",
+	"longhouse": "A long home for 3 families.",
+	"townhouse": "A tall home for 2 families, with a shop.",
+	"hall": "More tax, happier people.",
 	"granary": "Stores food: grain, flour, meat, bread and more.",
 	"windmill": "Millers grind grain into flour.",
 	"watermill": "Grinds grain into flour; by water.",

@@ -2,14 +2,13 @@ class_name Folk
 extends RefCounted
 ## Every villager as a person (Ibrahim 24 Dec: "each person to have real name, info, what they
 ## are, what are they doing"): a name, a family and household, sex, age, home, job and workplace.
-## The population numbers stay with Estate/Economy (births, ageing, deaths, families moving in,
-## people leaving); Folk follows them person by person: the oldest child grows up, the oldest
-## adult grows old, the oldest elder dies, a baby is born to a couple, a family of four arrives,
-## the unhappy and homeless leave first. Jobs follow Economy's worker numbers, homes its houses.
+## FAMILY SYSTEM (Ibrahim 25 Dec): every household is one family of 3 adults (a couple and a grown son or
+## daughter, or a brother or sister). Estate stores how many families there are; Folk follows it family by
+## family: one arrives (named in a toast), or one leaves (no work first, then the homeless). Nobody ages, is
+## born or dies. Jobs follow Economy's worker numbers, homes its houses (1 family per living space).
 ## What a person is doing right now comes from their figure (VillagerView.activity).
 
 signal news(text: String)
-var incoming: Array = []  # newcomer groups (Vector2i adults, children) Economy let in, made on the next update
 
 const MALE := ["John", "William", "Thomas", "Richard", "Robert", "Henry", "Walter", "Hugh", "Roger", "Ralph",
 		"Simon", "Geoffrey", "Nicholas", "Adam", "Peter", "Stephen", "Gilbert", "Alan", "Philip", "Godfrey",
@@ -24,14 +23,8 @@ const FAMILIES := ["Miller", "Smith", "Baker", "Carter", "Fletcher", "Thatcher",
 		"Atwood", "Atwell", "Brook", "Hill", "Green", "Fieldhouse", "Marsh", "Ford", "Underwood", "Ashby",
 		"Crowther", "Dyer", "Fisher", "Hunt", "Knott", "Lacy", "Mercer", "Newman", "Page", "Pike",
 		"Rolfe", "Sawyer", "Stone", "Thorne", "Tilley", "Wade", "Warren", "Wells", "Woodward", "Young"]
-const CHILD_AGE := 14.0  # human years shown: children 0-13, adults 14-55, elders 56+
+const CHILD_AGE := 14.0  # (old saves only) children 0-13, adults 14-55, elders 56+
 const ELDER_AGE := 56.0
-## Human years that pass per game day in each stage, so the stages last as long as Economy says.
-const AGE_RATE := {
-	"child": CHILD_AGE / (Economy.CHILD_YEARS * Estate.DAYS_PER_YEAR),
-	"adult": (ELDER_AGE - CHILD_AGE) / (Economy.ADULT_YEARS * Estate.DAYS_PER_YEAR),
-	"elder": 20.0 / (Economy.ELDER_YEARS * Estate.DAYS_PER_YEAR),
-}
 const STAGE_NAMES := {"child": "Child", "adult": "Adult", "elder": "Elder"}
 
 var estate: Estate
@@ -51,45 +44,26 @@ func _init(e: Estate) -> void:
 
 # --- Who lives here -----------------------------------------------------------------
 
-## The starting villagers from Estate's numbers: married couples with their children, some
-## with an old parent, single adults and old widows for the rest.
+## The starting families: one household of 3 adults per family in Estate.
 func generate() -> void:
 	people.clear()
 	next_id = 1
 	next_household = 1
-	var c := roundi(estate.children)
-	var a := roundi(estate.adults_f)
-	var el := roundi(estate.elders)
-	var families: Array = []  # household ids with a couple
-	while a >= 2:
-		var hid := _new_household()
-		var family := _family_name()
-		var husband := _add("m", family, rng.randf_range(22.0, 50.0), "adult", hid)
-		var wife := _add("f", family, clampf(husband.age - rng.randf_range(0.0, 7.0), 18.0, 50.0), "adult", hid)
-		husband.spouse = wife.id
-		wife.spouse = husband.id
-		a -= 2
-		var couples_left := maxi(a / 2, 0) + 1
-		var kids := mini(c, clampi(ceili(float(c) / couples_left) + rng.randi_range(-1, 1), 0, 4))
-		for k in kids:
-			var age := minf(rng.randf_range(0.0, CHILD_AGE - 0.1), wife.age - 17.0)
-			var child := _add("m" if rng.randf() < 0.5 else "f", family, maxf(age, 0.2), "child", hid)
-			child.father = husband.id
-			child.mother = wife.id
-		c -= kids
-		if el > 0 and rng.randf() < 0.45:
-			var parent := _add("m" if rng.randf() < 0.4 else "f", family, rng.randf_range(ELDER_AGE, 72.0), "elder", hid)
-			husband.father = parent.id if parent.sex == "m" else 0
-			husband.mother = parent.id if parent.sex == "f" else 0
-			el -= 1
-		families.append(hid)
-	if a == 1:
-		_add("m" if rng.randf() < 0.5 else "f", _family_name(), rng.randf_range(18.0, 40.0), "adult", _new_household())
-	for k in c:  # children left over: orphans taken in by a family
-		var hid: int = families[rng.randi_range(0, families.size() - 1)] if not families.is_empty() else _new_household()
-		_add("m" if rng.randf() < 0.5 else "f", _household_family(hid), rng.randf_range(0.5, CHILD_AGE - 0.5), "child", hid)
-	for k in el:  # old widows and widowers living on their own
-		_add("f" if rng.randf() < 0.6 else "m", _family_name(), rng.randf_range(ELDER_AGE, 74.0), "elder", _new_household())
+	for k in estate.families:
+		_family_arrives()
+
+
+## Whether these people fit the family system (every household 3 adults); older saves get new people.
+func fits_families() -> bool:
+	var sizes := {}
+	for p in people.values():
+		if p.stage != "adult":
+			return false
+		sizes[p.household] = sizes.get(p.household, 0) + 1
+	for hid in sizes:
+		if sizes[hid] != Families.PEOPLE_PER_FAMILY:
+			return false
+	return sizes.size() == estate.families
 
 
 func _new_household() -> int:
@@ -141,80 +115,31 @@ func _add(sex: String, family: String, age: float, stage: String, hid: int) -> D
 
 # --- Following the numbers ----------------------------------------------------------
 
-## Ages everyone and brings the people in line with Estate's numbers.
-func update(dt_days: float) -> void:
-	for p in people.values():
-		p.age += AGE_RATE[p.stage] * dt_days
-		# They wait at the edge of their stage until the numbers say they move on.
-		if p.stage == "child":
-			p.age = minf(p.age, CHILD_AGE - 0.01)
-		elif p.stage == "adult":
-			p.age = minf(p.age, ELDER_AGE - 0.01)
-	var want := {"child": roundi(estate.children), "adult": roundi(estate.adults_f), "elder": roundi(estate.elders)}
-	var have := _counts()
-	_leaving = 0
+## Brings the households in line with Estate's number of families: whole families arrive or leave.
+func update(_dt_days: float) -> void:
+	var have := households()
 	var guard := 0
-	while guard < 400:
+	while have.size() < estate.families and guard < 200:
 		guard += 1
-		if have.adult < want.adult and have.child > want.child:
-			_grow_up(_oldest("child"))
-		elif have.elder < want.elder and have.adult > want.adult:
-			_grow_old(_oldest("adult"))
-		elif not incoming.is_empty() and have.adult + incoming[0].x <= want.adult and have.child + incoming[0].y <= want.child:
-			_group_arrives(incoming.pop_front())
-		elif have.adult + 2 <= want.adult and have.child + 2 <= want.child:
-			_family_arrives()
-		elif have.child < want.child:
-			_birth()
-		elif have.adult < want.adult:
-			_add("m" if rng.randf() < 0.5 else "f", _family_name(), rng.randf_range(17.0, 35.0), "adult", _new_household())
-		elif have.elder < want.elder:
-			_add("f" if rng.randf() < 0.6 else "m", _family_name(), ELDER_AGE + rng.randf_range(0.0, 5.0), "elder", _new_household())
-		elif have.elder > want.elder and have.adult <= want.adult and have.child <= want.child:
-			_die(_oldest("elder"))  # only the old are fewer: one has died (when all are fewer, people left)
-		elif have.elder > want.elder or have.adult > want.adult or have.child > want.child:
-			var stage := "elder" if have.elder > want.elder else "adult" if have.adult > want.adult else "child"
-			_leave(stage)
-		else:
-			break
-		have = _counts()
-	estate.fit_jobs()  # never more jobs set than adults (leavers' own jobs were cut first)
+		var ids := _family_arrives()
+		var a: Dictionary = people[ids[0]]
+		news.emit("The %s family moved in: %s, %s and %s" % [a.family, a.first, people[ids[1]].first, people[ids[2]].first])
+		have = households()
+	while have.size() > estate.families and guard < 400:
+		guard += 1
+		_family_leaves(have)
+		have = households()
+	estate.fit_jobs()  # never more jobs set than adults
 
 
-func _counts() -> Dictionary:
-	var n := {"child": 0, "adult": 0, "elder": 0}
+## household id -> its people.
+func households() -> Dictionary:
+	var out := {}
 	for p in people.values():
-		n[p.stage] += 1
-	return n
-
-
-func _oldest(stage: String) -> Dictionary:
-	var best: Dictionary = {}
-	for p in people.values():
-		if p.stage == stage and (best.is_empty() or p.age > best.age):
-			best = p
-	return best
-
-
-func _grow_up(p: Dictionary) -> void:
-	p.stage = "adult"
-	p.age = maxf(p.age, CHILD_AGE)
-
-
-func _grow_old(p: Dictionary) -> void:
-	p.stage = "elder"
-	p.age = maxf(p.age, ELDER_AGE)
-	estate.fit_jobs(p.job)
-	p.job = ""
-	p.work = 0
-	p.levy = false
-
-
-func _die(p: Dictionary) -> void:
-	if p.is_empty():
-		return
-	news.emit("%s died, aged %d" % [full_name(p.id), int(p.age)])
-	_remove(p.id)
+		if not out.has(p.household):
+			out[p.household] = []
+		out[p.household].append(p)
+	return out
 
 
 func _remove(id: int) -> void:
@@ -228,77 +153,52 @@ func _remove(id: int) -> void:
 	people.erase(id)
 
 
-## A baby for a couple (the mother young enough), named for the father's family.
-func _birth() -> void:
-	var mothers: Array = people.values().filter(func(p): return p.stage == "adult" and p.sex == "f" and p.spouse != 0 and p.age < 44.0)
-	var child: Dictionary
-	if mothers.is_empty():
-		var hid: int = people.values()[rng.randi_range(0, people.size() - 1)].household if not people.is_empty() else _new_household()
-		child = _add("m" if rng.randf() < 0.5 else "f", _household_family(hid), 0.0, "child", hid)
-	else:
-		var mother: Dictionary = mothers[rng.randi_range(0, mothers.size() - 1)]
-		var father: Dictionary = people.get(mother.spouse, {})
-		var family: String = father.get("family", mother.family)
-		child = _add("m" if rng.randf() < 0.5 else "f", family, 0.0, "child", mother.household)
-		child.mother = mother.id
-		child.father = father.get("id", 0)
-		child.home = mother.home
-
-
-## Newcomers Economy let in (Vector2i adults, children): one person, a couple, or a couple with children.
-func _group_arrives(g: Vector2i) -> void:
-	if g.x >= 2:
-		var ids := _family_arrives(g.y)
-		var first: Dictionary = people[ids[0]]
-		var what := "with %d child%s" % [g.y, "ren" if g.y > 1 else ""] if g.y > 0 else ""
-		news.emit(("%s and %s %s moved in %s" % [first.first, people[ids[1]].first, first.family, what]).strip_edges())
-		return
-	var p := _add("m" if rng.randf() < 0.6 else "f", _family_name(), rng.randf_range(17.0, 35.0), "adult", _new_household())
-	news.emit("%s, a newcomer, moved in" % full_name(p.id))
-
-
-func _family_arrives(children := 2) -> Array:
+## A family of 3 adults: a couple and a grown son or daughter, or the husband's brother or sister.
+func _family_arrives() -> Array:
 	var hid := _new_household()
 	var family := _family_name()
-	var husband := _add("m", family, rng.randf_range(24.0, 40.0), "adult", hid)
-	var wife := _add("f", family, clampf(husband.age - rng.randf_range(0.0, 6.0), 19.0, 40.0), "adult", hid)
+	var husband := _add("m", family, rng.randf_range(32.0, 50.0), "adult", hid)
+	var wife := _add("f", family, clampf(husband.age - rng.randf_range(0.0, 6.0), 30.0, 50.0), "adult", hid)
 	husband.spouse = wife.id
 	wife.spouse = husband.id
-	var ids := [husband.id, wife.id]
-	for k in children:
-		var child := _add("m" if rng.randf() < 0.5 else "f", family, rng.randf_range(0.5, minf(12.0, wife.age - 18.0)), "child", hid)
-		child.father = husband.id
-		child.mother = wife.id
-		ids.append(child.id)
-	return ids
+	var third: Dictionary
+	if rng.randf() < 0.75:
+		third = _add("m" if rng.randf() < 0.5 else "f", family, rng.randf_range(CHILD_AGE, minf(22.0, wife.age - 16.0)), "adult", hid)
+		third.father = husband.id
+		third.mother = wife.id
+	else:
+		third = _add("m" if rng.randf() < 0.5 else "f", family, clampf(husband.age + rng.randf_range(-8.0, 8.0), 18.0, 55.0), "adult", hid)
+	return [husband.id, wife.id, third.id]
 
 
-## Someone of this stage leaves: from a household already leaving if there is one, else the
-## homeless first, then those without work.
-func _leave(stage: String) -> void:
-	var pick: Dictionary = {}
-	var score := -1.0
+## A whole family leaves (Ibrahim's doc: unassigned families first, else from the job with the most people);
+## the homeless go before those with a home.
+func _family_leaves(have: Dictionary) -> void:
+	var job_count := {}
 	for p in people.values():
-		if p.stage != stage:
-			continue
-		# Anyone may leave, workers too (Ibrahim 25 Dec: workers never left); a household leaves
-		# together, the homeless are the first to go, the jobless a little more likely.
-		var s := rng.randf()
-		if p.household == _leaving:
-			s += 10.0
-		if p.home == 0:
-			s += 4.0
-		if p.job == "":
-			s += 0.3
-		if s > score:
-			score = s
-			pick = p
-	if pick.is_empty():
+		if p.job != "":
+			job_count[p.job] = job_count.get(p.job, 0) + 1
+	var pick := -1
+	var best := -1.0
+	for hid in have:
+		var members: Array = have[hid]
+		var score := rng.randf()
+		if members.all(func(m): return m.job == ""):
+			score += 100.0
+		else:
+			for m in members:
+				score += job_count.get(m.job, 0) * 0.1
+		if members[0].home == 0:
+			score += 10.0
+		if score > best:
+			best = score
+			pick = hid
+	if pick == -1:
 		return
-	_leaving = pick.household
-	var job: String = pick.job
-	_remove(pick.id)
-	estate.fit_jobs(job)
+	var members: Array = have[pick]
+	news.emit("The %s family left the village" % members[0].family)
+	for m in members:
+		_remove(m.id)
 
 
 # --- Homes and work -----------------------------------------------------------------
@@ -567,4 +467,4 @@ func load_data(data: Dictionary) -> bool:
 		people[p.id] = p
 	next_id = int(data.get("next_id", people.size() + 1))
 	next_household = int(data.get("next_household", 1))
-	return true
+	return fits_families()  # people from before the family system are made again as families

@@ -742,7 +742,8 @@ func _piece_tooltip(key: String) -> String:
 	var piece: Dictionary = Blueprints.CATALOG[key]
 	var parts := PackedStringArray()
 	if piece.has("homes"):
-		parts.append("Homes for %d" % piece.homes)
+		var fam := Families.living_spaces(key)
+		parts.append("Home for %d %s (%d people)" % [fam, "family" if fam == 1 else "families", Families.people(fam)])
 	var job: String = piece.get("work", {}).get("job", "")
 	if job != "":
 		var info: Dictionary = Catalog.JOBS[job]
@@ -911,8 +912,8 @@ func _update_labour() -> void:
 				inputs.append(Catalog.good_name(good).to_lower())
 			text += "  needs " + ", ".join(inputs)
 		row.status.text = text
-	other_label.text = "Workers: %d adults, %d with a job, %d free (they carry goods).  Children (%d) and elders (%d) don't work." % [
-			e.adults(), e.adults() - eco.unassigned, eco.unassigned, roundi(e.children), roundi(e.elders)]
+	other_label.text = "Workers: %d families (%d adults), %d with a job, %d free (they carry goods)." % [
+			e.families, e.adults(), e.adults() - eco.unassigned, eco.unassigned]
 
 
 # --- People tab -----------------------------------------------------------------------
@@ -1026,11 +1027,9 @@ func _update_people() -> void:
 		_update_folk_list()
 	var eco: Economy = main.economy
 	var e: Estate = main.estate
-	population_label.text = "People %d: %d children, %d adults (the only ones who work), %d elders.  Homes %d.\nChildren grow up into adults, about a third of them each year; adults grow old after about 14 years." % [
-			e.people(), roundi(e.children), e.adults(), roundi(e.elders), eco.homes]
-	var arriving := "  %s is on the way (%d%%)." % [eco.group_text().capitalize(), roundi(e.arrivals / eco.group_size() * 100.0)] if e.arrivals > 0.05 else ""
-	mood_label.text = "Satisfaction %d%% (heading to %d%%). Above 50%% newcomers move in, below 35%% people leave.%s" % [
-			roundi(e.satisfaction), roundi(eco.mood), arriving]
+	population_label.text = "%d families, %d people (3 adults in each family).  Living space for %d families." % [
+			e.families, e.people(), eco.spaces]
+	mood_label.text = "Approval %d%% (heading to %d%%). %s" % [roundi(e.satisfaction), roundi(eco.mood), _settlers_text(eco)]
 	mood_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	mood_label.custom_minimum_size = Vector2(580, 0)
 	for need in _need_rows:
@@ -1386,6 +1385,17 @@ func _tint(b: Button, bad: bool) -> void:
 		b.add_theme_color_override(state, UiTheme.DANGER_TEXT if bad else UiTheme.LIMEWASH)
 
 
+## Next month's settlers in words, e.g. "Next month: 2 families move in".
+func _settlers_text(eco: Economy) -> String:
+	var n := eco.settlers_next()
+	if n > 0:
+		return "Next month: %d %s move in" % [n, "family" if n == 1 else "families"]
+	if n < 0:
+		return "Next month: %d %s leave (approval under 25%%)" % [-n, "family" if n == -1 else "families"]
+	var why := eco.no_family_reason()
+	return "Next month: no new family" + (" - " + why if why != "" else "")
+
+
 ## The key numbers in the top bar; hovering one tells more.
 func _update_top_bar() -> void:
 	var e: Estate = main.estate
@@ -1402,19 +1412,19 @@ func _update_top_bar() -> void:
 	# The kit: icon + number, words only in the tooltips. Red only when the player must act.
 	var pr: Progress = main.progress
 	var eco_days: float = eco.days_to_family()
-	chips.people.text = str(e.people())
-	chips.people.tooltip_text = "People - %s\n%d children, %d adults, %d elders. Children grow up (about a third each year).\nNext to move in, %s: %s" % [
-			pr.stage_name(), roundi(e.children), e.adults(), roundi(e.elders), eco.group_text(),
-			("in about %d days" % ceili(eco_days)) if eco_days >= 0.0 else "won't come - " + eco.no_family_reason()]
+	chips.people.text = str(e.families)
+	chips.people.tooltip_text = "Families - %s\n%d families, %d people (3 adults each).\n%s (in %d days)" % [
+			pr.stage_name(), e.families, e.people(), _settlers_text(eco), ceili(eco_days)]
 	if pr.next_text() != "":
 		chips.people.tooltip_text += "\nNext stage - %s" % pr.next_text()
 	chips.workers.text = "%d / %d" % [eco.unassigned, e.adults()]
 	chips.workers.tooltip_text = "Free workers / adults\n%d with a job. Free adults carry goods; click a building to give it workers." % (e.adults() - eco.unassigned)
-	chips.homes.text = "%d / %d" % [mini(e.people(), eco.homes), eco.homes]
-	chips.homes.tooltip_text = "Living space: housed / homes\n%s" % ("%d without a home" % (e.people() - eco.homes) if e.people() > eco.homes else "%d free homes" % (eco.homes - e.people()))
-	_tint(chips.homes, e.people() > eco.homes)
+	chips.homes.text = "%d / %d" % [mini(e.families, eco.spaces), eco.spaces]
+	chips.homes.tooltip_text = "Living space: housed families / spaces\n%s\nA cottage holds 1 family, a house 2 (1 per 12 squares, up to 4)." % (
+			"%d families without a home" % (e.families - eco.spaces) if e.families > eco.spaces else "%d free spaces" % (eco.spaces - e.families))
+	_tint(chips.homes, e.families > eco.spaces)
 	chips.mood.text = "%d%%" % roundi(e.satisfaction)
-	chips.mood.tooltip_text = "Approval, heading to %d%%\nAbove 50%% newcomers move in, below 35%% people leave." % roundi(eco.mood)
+	chips.mood.tooltip_text = "Approval, heading to %d%%\nEach month: 75%%+ brings 2 families, 50%%+ 1, under 25%% one leaves." % roundi(eco.mood)
 	_tint(chips.mood, e.satisfaction < 35.0)
 	chips.food.text = "%d" % food
 	chips.food.tooltip_text = "Food (G: all goods)  %s a day\n" % (_rate_text(food_rate) if _rate_text(food_rate) != "" else "no change") + "\n".join(food_parts) + "\nStores hold %d of each" % eco.storage.food

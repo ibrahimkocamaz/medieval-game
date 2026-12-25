@@ -3,8 +3,8 @@ extends RefCounted
 ## The lord's household and people: the calendar and seasons, the villagers by age, how
 ## many the lord has put in each job, the stores and the silver, the tax, the levy and
 ## the soldiers. Economy does the work; Military trains recruits and equips.
-## There is no fixed number of people (Ibrahim): people are born, grow up, grow old and
-## die, families move in when the town is good to live in, and people leave when it isn't.
+## FAMILY SYSTEM (Ibrahim 25 Dec): commoners are whole families of 3 adults (Families). Only the number of
+## families is stored; people = families x 3. Families settle or leave once a month by approval (Economy).
 ## All numbers here are PROPOSED placeholders for experimenting.
 
 ## Ibrahim 25 Dec: a month should take 20-25 real minutes at 1x like Manor Lords, but with only 10 days so nobody
@@ -20,8 +20,6 @@ const SPEEDS := [0, 1, 3, 10]  # paused, 1x, 3x, 10x
 const TAX_NAMES := ["None", "Low", "Normal", "High"]
 const TAX_PER_ADULT := [0.0, 0.05, 0.1, 0.2]  # silver per adult per day
 
-## The starting village (Ibrahim 25 Dec: start with 50 people).
-const START_PEOPLE := {"children": 2.0, "adults": 7.0, "elders": 1.0}  # the lord's ten (Ibrahim 25 Dec)
 const START_JOBS := {}  # no fields yet: the lord sets jobs as he builds (new start, Ibrahim 25 Dec)
 ## Food to last the first spring (crops come in at the autumn harvest).
 const START_STOCK := {"grain": 700.0, "produce": 120.0, "meat": 60.0, "timber": 160.0, "planks": 40.0,
@@ -30,9 +28,18 @@ const START_SILVER := 100.0
 
 var day := 0.0  # days since the start
 var speed_index := 1
-var children := 0.0  # kept as fractions so slow change adds up
-var adults_f := 0.0
-var elders := 0.0
+var families := Families.START_FAMILIES  # the only population number stored (people = families x 3)
+var settled_month := 0  # months since the start whose settlers have been counted (day 1 of each month)
+## Everyone is an adult now (family system): kept as read-only numbers for the code that asks.
+var adults_f: float:
+	get:
+		return float(Families.people(families))
+var children: float:
+	get:
+		return 0.0
+var elders: float:
+	get:
+		return 0.0
 ## How many villagers the lord wants in each job (job key -> number). Fewer may work if
 ## there are fewer places or people.
 var jobs := {}
@@ -45,7 +52,6 @@ var levy := 0  # villagers who keep their job but train and fight when called
 var levy_called := false  # called up: they stop work and stand guard
 var serving := {"spearman": 0, "archer": 0, "man_at_arms": 0}  # retinue soldiers who finished their training
 var recruits := {"spearman": [], "archer": [], "man_at_arms": []}  # days each recruit has trained so far
-var arrivals := 0.0  # immigrants on their way; a family moves in when it reaches 4
 var stage := 0  # Progress stage (build menu opens stage by stage, never closes again)
 
 
@@ -57,9 +63,8 @@ func _init() -> void:
 func reset() -> void:
 	day = 0.0
 	speed_index = 1
-	children = START_PEOPLE.children
-	adults_f = START_PEOPLE.adults
-	elders = START_PEOPLE.elders
+	families = Families.START_FAMILIES
+	settled_month = 0
 	jobs.clear()
 	for job in Catalog.JOB_ORDER:
 		jobs[job] = int(START_JOBS.get(job, 0))
@@ -77,7 +82,6 @@ func reset() -> void:
 	for k in serving:
 		serving[k] = 0
 		recruits[k] = []
-	arrivals = 0.0
 	stage = 0
 
 
@@ -86,15 +90,20 @@ func speed() -> int:
 
 
 func population() -> float:
-	return children + adults_f + elders
+	return float(people())
 
 
 func people() -> int:
-	return int(population() + 0.001)
+	return Families.people(families)
 
 
 func adults() -> int:
-	return int(adults_f + 0.001)
+	return people()
+
+
+## Whole months since the start (0 in the first month).
+func month_count() -> int:
+	return int(day) / DAYS_PER_MONTH
 
 
 func season() -> int:
@@ -158,17 +167,19 @@ func date_text() -> String:
 
 
 func save_data() -> Dictionary:
-	return {"day": day, "children": children, "adults": adults_f, "elders": elders, "jobs": jobs, "stock": stock,
+	return {"day": day, "families": families, "settled_month": settled_month, "jobs": jobs, "stock": stock,
 			"silver": silver, "tax": tax, "satisfaction": satisfaction, "levy": levy, "levy_called": levy_called,
-			"arrivals": arrivals, "orders": orders,
+			"orders": orders,
 			"serving": serving, "recruits": recruits, "stage": stage}
 
 
 func load_data(data: Dictionary) -> void:
 	day = float(data.get("day", 0.0))
-	children = float(data.get("children", children))
-	adults_f = float(data.get("adults", adults_f))
-	elders = float(data.get("elders", elders))
+	if data.has("families"):
+		families = int(data.families)
+	else:  # a save from before families: everyone grouped in threes, rounded up
+		families = maxi(1, ceili((float(data.get("children", 0)) + float(data.get("adults", 0)) + float(data.get("elders", 0))) / Families.PEOPLE_PER_FAMILY))
+	settled_month = int(data.get("settled_month", int(day) / DAYS_PER_MONTH))
 	for key in data.get("jobs", {}):
 		if jobs.has(key):
 			jobs[key] = int(data.jobs[key])
@@ -183,7 +194,6 @@ func load_data(data: Dictionary) -> void:
 	satisfaction = float(data.get("satisfaction", satisfaction))
 	levy = int(data.get("levy", 0))
 	levy_called = bool(data.get("levy_called", false))
-	arrivals = float(data.get("arrivals", 0.0))
 	stage = int(data.get("stage", 0))
 	for k in serving:  # older saves: the soldiers they had were already serving
 		serving[k] = int(data.get("serving", {}).get(k, jobs.get(k, 0)))
