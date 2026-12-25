@@ -262,6 +262,11 @@ func setup(m) -> void:
 	piece_panel.add_child(piece_col)
 	piece_panel.visible = false
 	root.add_child(piece_panel)
+	# Pinned bottom centre, growing up and to both sides: Godot sizes it in its own layout pass, so it never shows
+	# a frame at the old size or place (Ibrahim: "box expands for a moment before collapsing").
+	piece_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	piece_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	piece_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	root.add_child(cursor_tag)
 	main.build_mode.blueprint_changed.connect(_refresh_pieces)
 
@@ -648,6 +653,7 @@ func _refresh_pieces() -> void:
 		_piece_menu = menu
 		piece_card.visible = false
 		for child in category_row.get_children() + piece_row.get_children():
+			child.get_parent().remove_child(child)  # out at once: no frame with old + new rows (jumpy)
 			child.queue_free()
 		category_row.visible = plan == Territory.Plan.BUILDING
 		piece_row.visible = bm.picks_piece()
@@ -690,8 +696,17 @@ func _refresh_pieces() -> void:
 	for b in piece_row.get_children():
 		if b.has_meta("key"):
 			b.set_pressed_no_signal(b.get_meta("key") == bm.current_blueprint())
-	piece_panel.reset_size()
-	piece_panel.position = Vector2((_root.size.x - piece_panel.size.x) / 2.0, toolbar.get_rect().position.y - piece_panel.size.y - 8.0)
+	_fit_piece_panel()
+	_fit_piece_panel.call_deferred()  # again once the new buttons are measured, still before drawing
+
+
+## Sizes the picker to its buttons, centred above the build bar (offsets from its bottom-centre anchor).
+func _fit_piece_panel() -> void:
+	var m := piece_panel.get_combined_minimum_size()
+	piece_panel.offset_bottom = toolbar.get_rect().position.y - _root.size.y - 8.0
+	piece_panel.offset_top = piece_panel.offset_bottom - m.y
+	piece_panel.offset_left = -m.x / 2.0
+	piece_panel.offset_right = m.x / 2.0
 
 
 func _hover_piece(key: String, button: Control) -> void:
@@ -700,6 +715,13 @@ func _hover_piece(key: String, button: Control) -> void:
 	if not piece_card.visible:
 		return
 	piece_info.text = _piece_card_text(key)
+	_place_piece_card(button)
+	_place_piece_card.call_deferred(button)  # again once the new text is measured, before drawing
+
+
+func _place_piece_card(button: Control) -> void:
+	if not piece_card.visible or not is_instance_valid(button):
+		return
 	piece_card.reset_size()
 	var r := button.get_global_rect()
 	piece_card.global_position = Vector2(clampf(r.position.x, 8.0, get_viewport().get_visible_rect().size.x - piece_card.size.x - 8.0),
@@ -831,6 +853,7 @@ func _visible_jobs() -> Array:
 
 func _rebuild_labour() -> void:
 	for child in labour_box.get_children():
+		child.get_parent().remove_child(child)  # out at once: no frame with old + new rows (jumpy)
 		child.queue_free()
 	_labour_rows.clear()
 	_shown_jobs = _visible_jobs()
@@ -967,6 +990,7 @@ func _update_folk_list() -> void:
 	if ids != _folk_ids:
 		_folk_ids = ids
 		for child in folk_list.get_children():
+			child.get_parent().remove_child(child)  # out at once: no frame with old + new rows (jumpy)
 			child.queue_free()
 		for id in ids:
 			var b := Button.new()
@@ -1527,6 +1551,7 @@ func _update_warnings() -> void:
 func _rebuild_orders() -> void:
 	main.highlight_project(0)  # rows are rebuilt, so nothing stays hovered
 	for child in orders_box.get_children():
+		child.get_parent().remove_child(child)  # out at once: no frame with old + new rows (jumpy)
 		child.queue_free()
 	_order_rows.clear()
 	var t: Territory = main.territory

@@ -234,6 +234,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     controls on a refresh (reuse them; remove_child before queue_free), anchor panels to the corner they grow from (the
     building panel: bottom right, grow up/left, fitted deferred), top-bar boxes only grow (HUD._keep_widths), stock
     changes sit UNDER their number (two small lines; labels keep their room when empty), warnings have a fixed width.
+    Second round (Ibrahim: "still here ... specially at building menus"): every rebuilt list removes old rows with
+    remove_child before queue_free; the build picker is anchored bottom centre (HUD._fit_piece_panel, now and deferred)
+    and the piece card re-placed deferred. Test jumpiness by logging rects on RenderingServer.frame_pre_draw (what is
+    drawn), not in _process (before deferred layout).
   - UI KIT (Ibrahim 25 Dec: "i want a layout and ui like this"; his kit = docs/UI_GUIDELINES.md + ui/icons/*.svg,
     "dont mind the isometric view": the world stays top-down). READ docs/UI_GUIDELINES.md before any UI work. Its order:
     1 theme + top bar + view switch (DONE 25 Dec), 2 build bar + cursor tag, 3 building panel, 4 tooltips, 5 alerts;
