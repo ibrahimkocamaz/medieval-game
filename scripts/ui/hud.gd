@@ -58,6 +58,7 @@ var _piece_menu := ""  # stage + manor state the piece row was built for (rebuil
 var date_label: Label
 var chips := {}
 var rate_labels := {}  # stock key -> its "+N" per month label
+var stock_nums := {}  # stock key -> its number label (beside the icon, the change under it)
 const STOCK_CHIPS := [["food", "food"], ["timber", "timber"], ["planks", "planks"], ["stone", "stone"], ["iron", "iron"],
 		["tools", "tools"], ["silver", "coin"]]  # key number in the top bar -> Label
 var top_bar: PanelContainer
@@ -276,6 +277,14 @@ func setup(m) -> void:
 	# The building panel (UI kit section 5): above the view switch, one panel at a time.
 	details_panel = BuildingPanel.new(main)
 	root.add_child(details_panel)
+	# Anchored bottom right, growing up and left, so a size change never makes it jump (laid out in the same frame).
+	details_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	details_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	details_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	details_panel.offset_right = -UiTheme.EDGE
+	details_panel.offset_bottom = -(UiTheme.EDGE + UiTheme.BAR_H + 10.0)
+	details_panel.offset_left = details_panel.offset_right
+	details_panel.offset_top = details_panel.offset_bottom
 	main.build_mode.inspected.connect(func(_id): _update_details())
 
 	person_panel = PersonPanel.new()
@@ -342,13 +351,23 @@ func _build_top_bar(root: Control) -> void:
 	var right := HBoxContainer.new()
 	right.add_theme_constant_override("separation", int(8 * UiTheme.S))
 	for pair in STOCK_CHIPS:
+		# Icon, then the number with its change per month under it (two small lines keep the bar narrow).
 		var b := UiTheme.stat(pair[1], toggle_stores)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", -int(4 * UiTheme.S))
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		var n := Label.new()
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var r := Label.new()
+		r.add_theme_font_size_override("font_size", int(14 * UiTheme.S))
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(n)
+		col.add_child(r)
+		b.add_child(col)
 		right.add_child(b)
 		chips[pair[0]] = b
-		var r := Label.new()
-		r.add_theme_font_size_override("font_size", UiTheme.SMALL)
-		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		right.add_child(r)
+		stock_nums[pair[0]] = n
 		rate_labels[pair[0]] = r
 	stores_button = chips.food
 	stocks_panel = UiTheme.bar_panel(right)
@@ -451,6 +470,9 @@ func _build_drop_panels(root: Control) -> void:
 	warn_label = Label.new()
 	warn_label.add_theme_color_override("font_color", RED_INK)
 	warn_label.add_theme_font_size_override("font_size", UiTheme.SMALL)
+	# A fixed width (text wraps): a new warning never makes the box jump sideways (Ibrahim: "so jumpy").
+	warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warn_label.custom_minimum_size.x = 620.0 * UiTheme.S
 	warn_row.add_child(warn_label)
 	warn_more = _small_button("more", func(): _warn_open = not _warn_open; _update_warnings())
 	warn_more.add_theme_font_size_override("font_size", UiTheme.SMALL)
@@ -502,7 +524,7 @@ func _position_drop_panels() -> void:
 	for panel in [orders_panel, person_panel]:
 		panel.offset_top = bar_bottom + 10.0
 	# Menu, help and the building panel open above the view switch (bottom right), the stores under the stocks.
-	for panel in [help_panel, menu_panel, details_panel]:
+	for panel in [help_panel, menu_panel]:
 		panel.reset_size()
 		panel.position = Vector2(_root.size.x - panel.size.x - UiTheme.EDGE, view_switch.get_rect().position.y - panel.size.y - 10.0)
 	stores_panel.reset_size()
@@ -1352,6 +1374,35 @@ func _tint(b: Button, bad: bool) -> void:
 		b.add_theme_color_override(state, UiTheme.DANGER_TEXT if bad else UiTheme.LIMEWASH)
 
 
+## The stocks show their number in their own label (with the change under it): the button keeps only the icon,
+## the tooltip and the click, and is sized to hold the icon and the two lines.
+func _sync_stock_items() -> void:
+	for pair in STOCK_CHIPS:
+		var b: Button = chips[pair[0]]
+		var n: Label = stock_nums[pair[0]]
+		if b.text != "":
+			n.text = b.text
+			b.text = ""
+		n.add_theme_color_override("font_color", b.get_theme_color("font_color"))
+		var col: Control = n.get_parent()
+		var icon_w := UiTheme.ICON + 14.0 * UiTheme.S
+		var w := maxf(n.get_minimum_size().x, rate_labels[pair[0]].get_minimum_size().x)
+		col.position = Vector2(icon_w, 0)
+		col.size = Vector2(w, b.size.y)
+		b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, icon_w + w + 6.0 * UiTheme.S)
+
+
+## Top-bar boxes never shrink back (Ibrahim 25 Dec: "the ui is so jumpy"): each keeps the widest it has been, so a
+## number going 99 -> 100 -> 99 doesn't push its neighbours to and fro.
+func _keep_widths() -> void:
+	for key in chips:
+		var b: Control = chips[key]
+		b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, b.get_minimum_size().x)
+	for key in rate_labels:
+		var l: Control = rate_labels[key]
+		l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, l.get_minimum_size().x)
+
+
 ## The change per month beside a stock: "+120" (quiet green) or "-45" (muted; danger colour when it runs out
 ## within a month).
 func _show_rate(key: String, per_day: float) -> void:
@@ -1359,8 +1410,8 @@ func _show_rate(key: String, per_day: float) -> void:
 	if l == null:
 		return
 	var month := per_day * Estate.DAYS_PER_MONTH
-	l.visible = absf(month) >= 0.5
-	if not l.visible:
+	if absf(month) < 0.5:
+		l.text = ""  # the label keeps its room, so nothing beside it moves
 		return
 	l.text = "%+d" % roundi(month)
 	var have: float = main.estate.silver if key == "silver" else (main.estate.stock.get(key, 0.0) if key != "food" else -1.0)
@@ -1424,6 +1475,8 @@ func _update_top_bar() -> void:
 	chips.silver.text = "%d" % e.silver
 	chips.silver.tooltip_text = "Silver  %s a month\nTax %s; soldiers' wages %.0f a month" % [_rate_text(eco.silver_rate * Estate.DAYS_PER_MONTH) if _rate_text(eco.silver_rate) != "" else "no change",
 			Estate.TAX_NAMES[e.tax].to_lower(), eco.military.wages(eco) * Estate.DAYS_PER_MONTH]
+	_sync_stock_items()
+	_keep_widths()
 	_tint(chips.silver, eco.silver_rate < 0.0 and e.silver < -eco.silver_rate * 10.0)
 	var d := int(e.day)
 	date_label.text = "%d %s, Year %d" % [d % Estate.DAYS_PER_MONTH + 1, e.month_name(), e.year()]

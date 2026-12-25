@@ -176,6 +176,7 @@ static func icon_button(name: String, tip: String, action: Callable, size := BUT
 static func stat(name: String, action := Callable()) -> Button:
 	var b := Button.new()
 	b.theme_type_variation = "FlatButton"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT  # a box kept wider than its number keeps the number by its icon
 	b.icon = icon(name)
 	b.expand_icon = false
 	b.add_theme_constant_override("icon_max_width", int(ICON))

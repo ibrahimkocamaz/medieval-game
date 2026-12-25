@@ -230,6 +230,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     and "(need N more stone)" when short.
   - TOP BAR PEOPLE (Ibrahim 25 Dec: "People 66" read as 66 workers): "People N (homes H)" and "Workers A (F free)" =
     adults (only they work) and those without a job; tooltips explain children grow up (~1/3 a year) and elders rest.
+  - NO JUMPY UI (Ibrahim 25 Dec: "the ui is so jumpy ... the boxes expand then collapse"): never rebuild child
+    controls on a refresh (reuse them; remove_child before queue_free), anchor panels to the corner they grow from (the
+    building panel: bottom right, grow up/left, fitted deferred), top-bar boxes only grow (HUD._keep_widths), stock
+    changes sit UNDER their number (two small lines; labels keep their room when empty), warnings have a fixed width.
   - UI KIT (Ibrahim 25 Dec: "i want a layout and ui like this"; his kit = docs/UI_GUIDELINES.md + ui/icons/*.svg,
     "dont mind the isometric view": the world stays top-down). READ docs/UI_GUIDELINES.md before any UI work. Its order:
     1 theme + top bar + view switch (DONE 25 Dec), 2 build bar + cursor tag, 3 building panel, 4 tooltips, 5 alerts;

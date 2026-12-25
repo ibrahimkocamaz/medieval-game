@@ -262,7 +262,15 @@ func refresh() -> void:
 		_pause.icon = UiTheme.icon("play" if paused else "pause")
 		_pause.tooltip_text = "Start work again" if paused else "Pause\nIts families become free until you start it again."
 	_demolish.visible = not piece.get("camp", false)
-	reset_size()
+	_fit.call_deferred()
+
+
+## Shrinks or grows to the content, keeping the bottom-right corner where it is (set by the HUD's anchors),
+## at the end of this frame, before anything is drawn: no frame at the wrong size.
+func _fit() -> void:
+	var m := get_combined_minimum_size()
+	offset_left = offset_right - m.x
+	offset_top = offset_bottom - m.y
 
 
 func _fill_slots(filled: int, places: int, house: bool, paused: bool) -> void:
@@ -280,24 +288,39 @@ func _fill_slots(filled: int, places: int, house: bool, paused: bool) -> void:
 	if want == _shown:
 		return
 	_shown = want
-	for child in _slots.get_children():
-		child.queue_free()
-	for k in places:
+	# Reuse the tiles (rebuilding them made the panel grow for a frame, then shrink: Ibrahim "so jumpy").
+	while _slots.get_child_count() > places:
+		var old := _slots.get_child(_slots.get_child_count() - 1)
+		_slots.remove_child(old)
+		old.queue_free()
+	while _slots.get_child_count() < places:
 		var tile := Tile.new()
+		tile.pressed.connect(_tile_pressed.bind(_slots.get_child_count()))
+		_slots.add_child(tile)
+	for k in places:
+		var tile: Tile = _slots.get_child(k)
 		tile.filled = k < filled
 		tile.addable = not house and not paused
+		tile.mouse_default_cursor_shape = Control.CURSOR_ARROW if house else Control.CURSOR_POINTING_HAND
 		if house:
 			tile.tooltip_text = "A family lives here (3 people)" if tile.filled else "Free living space for a family"
-			tile.mouse_default_cursor_shape = Control.CURSOR_ARROW
 		elif tile.filled:
 			tile.tooltip_text = "A family works here (3 people)\nClick to send them away"
-			tile.pressed.connect(_step.bind(-1))
 		elif paused:
 			tile.tooltip_text = "Paused"
 		else:
 			tile.tooltip_text = "Add a family (3 people)"
-			tile.pressed.connect(_step.bind(1))
-		_slots.add_child(tile)
+		tile.queue_redraw()
+
+
+func _tile_pressed(index: int) -> void:
+	var tile: Tile = _slots.get_child(index)
+	if _shown.z == 1:
+		return  # a house: families move in by themselves
+	if tile.filled:
+		_step(-1)
+	elif tile.addable:
+		_step(1)
 
 
 func _step(step: int) -> void:
