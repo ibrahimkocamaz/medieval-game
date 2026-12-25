@@ -238,8 +238,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     Sans Bold/ExtraBold, lining numerals, OFL), sizes = kit px x UiTheme.S (1.2, base 1920; full 1.5 was too big before),
     icon_button / stat / bar_panel helpers, icon(name). Extra icons in kit style: coin, menu, help. Top left: date (season
     work in tooltip) + pause/play/fast (fast = x3, again x10). Top centre: people, free workers / adults, housed / homes,
-    approval (click: People page). Top right: food, timber, stone, silver (no firewood good: winter fuel is timber; click:
-    all goods). Bottom right view switch: Blueprint (planning table) / City / Lord (land view, camera follows the lord,
+    approval (click: People page). Top right (Ibrahim 25 Dec: "see if we are going plus or minus ... add stone, iron"):
+    food, timber, planks, stone, iron, tools, silver (HUD.STOCK_CHIPS; icons planks/iron/tools drawn in kit style), each
+    with its change PER MONTH beside it (green +, muted -, danger only if it runs out within a month; hidden at 0); tooltips
+    per month too (no firewood good: winter fuel is timber; click: all goods). Bottom right view switch: Blueprint (planning table) / City / Lord (land view, camera follows the lord,
     zooms to <= 45 m, panning ends it), then Interiors, Help, Menu (menu/help open above it; one of menu/help/stores open).
     Speed: pause / x1 / x3 / x10, one button each (Ibrahim: "we have 3 speed up ... make it 3"; icon fastest.svg).
     BUILD BAR (step 2, Ibrahim 25 Dec: "simplify the build section ... hammer icon to open buildings, roads icons, wall

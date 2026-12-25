@@ -56,7 +56,10 @@ var _piece_tool := -1
 var _piece_category := ""
 var _piece_menu := ""  # stage + manor state the piece row was built for (rebuilt when it opens up)
 var date_label: Label
-var chips := {}  # key number in the top bar -> Label
+var chips := {}
+var rate_labels := {}  # stock key -> its "+N" per month label
+const STOCK_CHIPS := [["food", "food"], ["timber", "timber"], ["planks", "planks"], ["stone", "stone"], ["iron", "iron"],
+		["tools", "tools"], ["silver", "coin"]]  # key number in the top bar -> Label
 var top_bar: PanelContainer
 var goods_labels := {}  # good -> [name, amount, change] Labels in the stores panel
 var stores_button: Button
@@ -334,13 +337,19 @@ func _build_top_bar(root: Control) -> void:
 	centre.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
 	centre.grow_horizontal = Control.GROW_DIRECTION_BOTH
 
-	# Top right: the four stocks that matter most; clicking opens every good (Stores, G).
+	# Top right: the main stocks, each with its change per month (Ibrahim 25 Dec: "i want to see if we are going plus
+	# or minus. also add other resources like stone, iron"); clicking opens every good (Stores, G).
 	var right := HBoxContainer.new()
-	right.add_theme_constant_override("separation", int(10 * UiTheme.S))
-	for pair in [["food", "food"], ["timber", "timber"], ["stone", "stone"], ["silver", "coin"]]:
+	right.add_theme_constant_override("separation", int(8 * UiTheme.S))
+	for pair in STOCK_CHIPS:
 		var b := UiTheme.stat(pair[1], toggle_stores)
 		right.add_child(b)
 		chips[pair[0]] = b
+		var r := Label.new()
+		r.add_theme_font_size_override("font_size", UiTheme.SMALL)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		right.add_child(r)
+		rate_labels[pair[0]] = r
 	stores_button = chips.food
 	stocks_panel = UiTheme.bar_panel(right)
 	root.add_child(stocks_panel)
@@ -1343,6 +1352,22 @@ func _tint(b: Button, bad: bool) -> void:
 		b.add_theme_color_override(state, UiTheme.DANGER_TEXT if bad else UiTheme.LIMEWASH)
 
 
+## The change per month beside a stock: "+120" (quiet green) or "-45" (muted; danger colour when it runs out
+## within a month).
+func _show_rate(key: String, per_day: float) -> void:
+	var l: Label = rate_labels.get(key)
+	if l == null:
+		return
+	var month := per_day * Estate.DAYS_PER_MONTH
+	l.visible = absf(month) >= 0.5
+	if not l.visible:
+		return
+	l.text = "%+d" % roundi(month)
+	var have: float = main.estate.silver if key == "silver" else (main.estate.stock.get(key, 0.0) if key != "food" else -1.0)
+	var low := month < 0.0 and have >= 0.0 and have < -month
+	l.add_theme_color_override("font_color", UiTheme.GOOD_TEXT if month > 0.0 else (UiTheme.DANGER_TEXT if low else UiTheme.MUTED))
+
+
 ## Next month's settlers in words, e.g. "Next month: 2 families move in".
 func _settlers_text(eco: Economy) -> String:
 	var n := eco.settlers_next()
@@ -1386,16 +1411,19 @@ func _update_top_bar() -> void:
 	chips.mood.tooltip_text = "Approval, heading to %d%%\nEach month: 75%%+ brings 2 families, 50%%+ 1, under 25%% one leaves." % roundi(eco.mood)
 	_tint(chips.mood, e.satisfaction < 35.0)
 	chips.food.text = "%d" % food
-	chips.food.tooltip_text = "Food (G: all goods)  %s a day\n" % (_rate_text(food_rate) if _rate_text(food_rate) != "" else "no change") + "\n".join(food_parts) + "\nStores hold %d of each" % eco.storage.food
+	chips.food.tooltip_text = "Food (G: all goods)  %s a month\n" % (_rate_text(food_rate * Estate.DAYS_PER_MONTH) if _rate_text(food_rate) != "" else "no change") + "\n".join(food_parts) + "\nStores hold %d of each" % eco.storage.food
 	_tint(chips.food, eco.needs.food < 0.99 or (food_rate < 0.0 and food < -food_rate * 10.0))
-	for good in ["timber", "stone"]:
+	_show_rate("food", food_rate)
+	_show_rate("silver", eco.silver_rate)
+	for good in ["timber", "planks", "stone", "iron", "tools"]:
 		var rate: float = eco.rates[good]
+		_show_rate(good, rate)
 		chips[good].text = "%d" % e.stock[good]
-		chips[good].tooltip_text = "%s (G: all goods)  %s a day" % [Catalog.GOODS[good].name, _rate_text(rate) if _rate_text(rate) != "" else "no change"]
+		chips[good].tooltip_text = "%s (G: all goods)  %s a month" % [Catalog.GOODS[good].name, _rate_text(rate * Estate.DAYS_PER_MONTH) if _rate_text(rate) != "" else "no change"]
 		_tint(chips[good], rate < -0.05 and e.stock[good] < -rate * 10.0)
 	chips.silver.text = "%d" % e.silver
-	chips.silver.tooltip_text = "Silver  %s a day\nTax %s; soldiers' wages %.1f a day" % [_rate_text(eco.silver_rate) if _rate_text(eco.silver_rate) != "" else "no change",
-			Estate.TAX_NAMES[e.tax].to_lower(), eco.military.wages(eco)]
+	chips.silver.tooltip_text = "Silver  %s a month\nTax %s; soldiers' wages %.0f a month" % [_rate_text(eco.silver_rate * Estate.DAYS_PER_MONTH) if _rate_text(eco.silver_rate) != "" else "no change",
+			Estate.TAX_NAMES[e.tax].to_lower(), eco.military.wages(eco) * Estate.DAYS_PER_MONTH]
 	_tint(chips.silver, eco.silver_rate < 0.0 and e.silver < -eco.silver_rate * 10.0)
 	var d := int(e.day)
 	date_label.text = "%d %s, Year %d" % [d % Estate.DAYS_PER_MONTH + 1, e.month_name(), e.year()]
