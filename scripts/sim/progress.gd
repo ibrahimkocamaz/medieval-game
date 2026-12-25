@@ -83,7 +83,7 @@ func next_text() -> String:
 	if need.has("camp"):
 		parts.append("make camp")
 	if need.has("families"):
-		parts.append("%d families (you have %d)" % [need.families, estate.families])
+		parts.append("%d people (you have %d)" % [Families.people(int(need.families)), estate.people()])
 	if need.has("built"):
 		parts.append("a %s" % Blueprints.CATALOG[need.built].name.to_lower())
 	return "%s: %s" % [NAMES[next], ", ".join(parts)]

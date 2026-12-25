@@ -57,10 +57,8 @@ func update(_dt_days: float) -> void:
 		_family_arrives()
 		came += 1
 		have = households()
-	if came == 1:
-		news.emit("A new family moved in (3 people)")
-	elif came > 1:
-		news.emit("%d new families moved in (%d people)" % [came, Families.people(came)])
+	if came > 0:
+		news.emit("%d new people moved in" % Families.people(came))
 	while have.size() > estate.families and guard < 400:
 		guard += 1
 		_family_leaves(have)
@@ -120,7 +118,7 @@ func _family_leaves(have: Dictionary) -> void:
 	if pick == -1:
 		return
 	var p0: Dictionary = have[pick][0]
-	news.emit("A %s left the village" % family_label(p0.household).to_lower())
+	news.emit("3 people left the village (a %s)" % family_label(p0.household).to_lower())
 	for m in have[pick]:
 		people.erase(m.id)
 

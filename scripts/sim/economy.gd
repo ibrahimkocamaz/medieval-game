@@ -1265,12 +1265,12 @@ func warnings() -> PackedStringArray:
 	if territory.manor_id() == 0:
 		out.append("Choose where to make camp: Blueprint view (Tab) > hammer > Manor > Camp. Time waits until then.")
 	elif not territory.has_preset("manor_hall") and estate.stage < 2:
-		out.append("Your people are camping: set them to work (woodcutter, forager, a field). The manor hall opens at %d families." % Progress.NEEDS[2].families)
+		out.append("Your people are camping: set them to work (woodcutter, forager, a field). The manor hall opens at %d people." % Families.people(int(Progress.NEEDS[2].families)))
 	elif not territory.has_preset("manor_hall"):
 		out.append("Your people are camping: place the MANOR HALL next (Blueprint view, Tab > hammer > Manor).")
 	elif camp_id != 0:
-		out.append("Still in camp: it packs up once houses hold every family (%d of %d) and the stores hold everything." % [
-				spaces - Families.CAMP_FAMILIES, estate.families])
+		out.append("Still in camp: it packs up once houses hold everyone (room for %d of %d people) and the stores hold everything." % [
+				Families.people(spaces - Families.CAMP_FAMILIES), estate.people()])
 	if territory.manor_id() != 0 and unassigned == 0 and estate.families > 0:
 		out.append("No free families: nobody is left to build or carry goods. Take a family off a job.")
 	if territory.manor_id() != 0 and estate.stage < 3 and no_family_reason() != "":
@@ -1346,7 +1346,7 @@ func warnings() -> PackedStringArray:
 				"" if off_road.size() == 1 else "s", "it" if off_road.size() == 1 else "them"])
 	if estate.population() > homes + 0.5 and territory.manor_id() != 0:  # not while time waits for the camp
 		var out_of_home := maxi(estate.families - spaces, 0)
-		out.append("%d famil%s without a home: approval falls. Build houses." % [out_of_home, "y" if out_of_home == 1 else "ies"])
+		out.append("%d people without a home: approval falls. Build houses." % Families.people(out_of_home))
 	if estate.silver <= 0.0 and military.wages(self) > 0.0:
 		out.append("No silver to pay the soldiers: they will leave. Raise taxes or sell goods.")
 	if estate.satisfaction < 35.0:

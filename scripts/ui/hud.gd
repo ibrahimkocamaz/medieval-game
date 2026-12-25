@@ -985,8 +985,8 @@ func _update_people() -> void:
 		_update_folk_list()
 	var eco: Economy = main.economy
 	var e: Estate = main.estate
-	population_label.text = "%d families, %d people (3 adults in each family).  Living space for %d families." % [
-			e.families, e.people(), eco.spaces]
+	population_label.text = "%d people (%d families of 3).  Homes for %d people." % [
+			e.people(), e.families, Families.people(eco.spaces)]
 	mood_label.text = "Approval %d%% (heading to %d%%). %s" % [roundi(e.satisfaction), roundi(eco.mood), _settlers_text(eco)]
 	mood_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	mood_label.custom_minimum_size = Vector2(580, 0)
@@ -1347,11 +1347,11 @@ func _tint(b: Button, bad: bool) -> void:
 func _settlers_text(eco: Economy) -> String:
 	var n := eco.settlers_next()
 	if n > 0:
-		return "Next month: %d %s move in" % [n, "family" if n == 1 else "families"]
+		return "Next month: %d people move in (%d %s)" % [Families.people(n), n, "family" if n == 1 else "families"]
 	if n < 0:
-		return "Next month: %d %s leave (approval under 25%%)" % [-n, "family" if n == -1 else "families"]
+		return "Next month: %d people leave (approval under 25%%)" % Families.people(-n)
 	var why := eco.no_family_reason()
-	return "Next month: no new family" + (" - " + why if why != "" else "")
+	return "Next month: nobody new" + (" - " + why if why != "" else "")
 
 
 ## The key numbers in the top bar; hovering one tells more.
@@ -1370,17 +1370,17 @@ func _update_top_bar() -> void:
 	# The kit: icon + number, words only in the tooltips. Red only when the player must act.
 	var pr: Progress = main.progress
 	var eco_days: float = eco.days_to_family()
-	chips.people.text = "%d  (%d people)" % [e.families, e.people()]
-	chips.people.tooltip_text = "Families - %s\n%d families, %d people (3 adults each).\n%s (in %d days)" % [
-			pr.stage_name(), e.families, e.people(), _settlers_text(eco), ceili(eco_days)]
+	chips.people.text = str(e.people())  # Ibrahim: count people one by one, not as families
+	chips.people.tooltip_text = "People - %s\n%d people (%d families of 3).\n%s (in %d days)" % [
+			pr.stage_name(), e.people(), e.families, _settlers_text(eco), ceili(eco_days)]
 	if pr.next_text() != "":
 		chips.people.tooltip_text += "\nNext stage - %s" % pr.next_text()
 	chips.workers.text = "Free %d" % Families.people(eco.unassigned)  # Ibrahim: free people one by one, not as families
 	chips.workers.tooltip_text = "Free people (no job)\n%d people in %d families without a job; they build and carry goods.\nClick a building and press + to give it a family (3 people)." % [Families.people(eco.unassigned), eco.unassigned]
 	_tint(chips.workers, eco.unassigned == 0 and e.families > 0)
-	chips.homes.text = "%d / %d" % [mini(e.families, eco.spaces), eco.spaces]
-	chips.homes.tooltip_text = "Living space: housed families / spaces\n%s\nA cottage holds 1 family, a house 2 (1 per 12 squares, up to 4)." % (
-			"%d families without a home" % (e.families - eco.spaces) if e.families > eco.spaces else "%d free spaces" % (eco.spaces - e.families))
+	chips.homes.text = "%d / %d" % [Families.people(mini(e.families, eco.spaces)), Families.people(eco.spaces)]
+	chips.homes.tooltip_text = "Homes: people housed / room for\n%s\nA cottage holds 3 people (1 family), a house 6 (2 families)." % (
+			"%d people without a home" % Families.people(e.families - eco.spaces) if e.families > eco.spaces else "Room for %d more" % Families.people(eco.spaces - e.families))
 	_tint(chips.homes, e.families > eco.spaces)
 	chips.mood.text = "%d%%" % roundi(e.satisfaction)
 	chips.mood.tooltip_text = "Approval, heading to %d%%\nEach month: 75%%+ brings 2 families, 50%%+ 1, under 25%% one leaves." % roundi(eco.mood)
