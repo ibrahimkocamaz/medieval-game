@@ -250,7 +250,14 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     (replaces site_label). PAGES DOCK (Ibrahim 25 Dec: "fix the bottom left ... looks out of place"): icon bar like the
     view switch (HUD.PAGE_ICONS: axe Jobs, family People, shield Army, orders Orders, scales Trade; new icons drawn in kit
     style), the open page has a title row (icon, Grenze name, close X). Page contents are still the old wordy layout.
-    Still old style until their step: warnings text, details panel.
+    BUILDING PANEL (kit step 3 DONE 25 Dec; Ibrahim: "why you are still using that ugly ui ... there is a beautiful family
+    add ui"): scripts/ui/building_panel.gd (BuildingPanel = HUD.details_panel), above the view switch, one panel at a time
+    with menu/help/stores. Icon + Grenze name (shrinks to fit) + close; FAMILY SLOTS: Wheat tile with the family icon per
+    family, dashed tile with + per empty place (click + adds a family, click a family removes it), > 6 places "- 7 / 10 +";
+    houses show one tile per living space; output = goods icon + "+74 per month" (Economy.output_per_month); storage bar
+    "32 / 50" (stores: their share; workplaces: pile waiting); Pause (Economy.toggle_pause, piece "paused", families go
+    free) and Demolish (click twice). The old wordy lines are the title's tooltip. No Move button yet (R still rotates
+    on the planning table). Still old style until their step: warnings text (alerts, step 5), tooltips (step 4).
   - HUD (cleaned up 24 Dec, Ibrahim: "ui cleanup"): slim top bar = date + season work, speed, key numbers with
     tooltips (people, happy, silver, food), Stores (G) / Planning / Help (H) / Menu. Stores panel lists EVERY good
     by group, also those at 0 (faded), with change per day (Ibrahim: see exactly what I have, under a menu).

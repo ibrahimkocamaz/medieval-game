@@ -108,14 +108,8 @@ var _trade_rows := {}  # good -> Label
 var orders_note: Label
 var _arms_rows := {}  # good -> {"have", "make", "keep", "status"} labels (Orders page)
 var reset_dialog: ConfirmationDialog
-var details_panel: PanelContainer
+var details_panel: BuildingPanel
 var person_panel: PersonPanel  # the villager clicked on the land view
-var details_title: Label
-var details_body: Label
-var staff_row: HBoxContainer  # Workers: - n / places + (workplaces only)
-var staff_label: Label
-var staff_people: Label
-var details_edit: HBoxContainer  # Rotate / Remove: planning table only
 var _root: Control
 
 
@@ -276,50 +270,9 @@ func setup(m) -> void:
 	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, bar_bottom + 70.0)
 
 	# Details of the building clicked with the Select tool (planning table, left).
-	details_panel = PanelContainer.new()
-	var details := VBoxContainer.new()
-	details_title = Label.new()
-	details_title.add_theme_font_size_override("font_size", 22)
-	details.add_child(details_title)
-	details_body = Label.new()
-	details_body.autowrap_mode = TextServer.AUTOWRAP_WORD
-	details_body.custom_minimum_size = Vector2(440, 0)
-	details_body.add_theme_constant_override("line_spacing", 4)
-	details.add_child(details_body)
-	# Workers here (Ibrahim 25 Dec: set them on the building, not only on the Jobs page).
-	staff_row = HBoxContainer.new()
-	staff_row.add_theme_constant_override("separation", 8)
-	# FAMILY SYSTEM (Ibrahim 25 Dec): a place is one family of 3; + adds a whole family.
-	var staff_icon := TextureRect.new()
-	staff_icon.texture = UiTheme.icon("family")
-	staff_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	staff_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	staff_icon.custom_minimum_size = Vector2(22, 22) * UiTheme.S
-	staff_row.add_child(staff_icon)
-	var staff_title := Label.new()
-	staff_title.text = "Families"
-	staff_row.add_child(staff_title)
-	staff_row.add_child(_small_button(" - ", _change_staff.bind(-1)))
-	staff_label = Label.new()
-	staff_label.custom_minimum_size = Vector2(70, 0)
-	staff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	staff_row.add_child(staff_label)
-	staff_row.add_child(_small_button(" + ", _change_staff.bind(1)))
-	staff_people = Label.new()
-	staff_people.add_theme_color_override("font_color", UiTheme.MUTED)
-	staff_row.add_child(staff_people)
-	details.add_child(staff_row)
-	var details_row := HBoxContainer.new()
-	details_edit = HBoxContainer.new()
-	details_edit.add_child(_small_button("Rotate (R)", main.build_mode.rotate_selected))
-	details_edit.add_child(_small_button("Remove", func(): main.build_mode.remove_piece(main.build_mode.selected)))
-	details_row.add_child(details_edit)
-	details_row.add_child(_small_button("Close (Esc)", func(): main.build_mode.select(0)))
-	details.add_child(details_row)
-	details_panel.add_child(details)
-	details_panel.visible = false
+	# The building panel (UI kit section 5): above the view switch, one panel at a time.
+	details_panel = BuildingPanel.new(main)
 	root.add_child(details_panel)
-	details_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	main.build_mode.inspected.connect(func(_id): _update_details())
 
 	person_panel = PersonPanel.new()
@@ -436,6 +389,8 @@ func _show_only(panel: Control) -> void:
 	for p in [menu_panel, help_panel, stores_panel]:
 		p.visible = false
 	panel.visible = open
+	if open and main.build_mode.selected != 0:
+		main.build_mode.select(0)  # one panel at a time (the kit)
 	_position_drop_panels()
 
 
@@ -535,10 +490,10 @@ func _build_drop_panels(root: Control) -> void:
 ## onto a second line on a narrow window) and the warnings centred.
 func _position_drop_panels() -> void:
 	bar_bottom = top_bar.get_rect().end.y
-	for panel in [orders_panel, details_panel, person_panel]:
+	for panel in [orders_panel, person_panel]:
 		panel.offset_top = bar_bottom + 10.0
-	# Menu and help open above the view switch (bottom right), the stores under the stocks (top right).
-	for panel in [help_panel, menu_panel]:
+	# Menu, help and the building panel open above the view switch (bottom right), the stores under the stocks.
+	for panel in [help_panel, menu_panel, details_panel]:
 		panel.reset_size()
 		panel.position = Vector2(_root.size.x - panel.size.x - UiTheme.EDGE, view_switch.get_rect().position.y - panel.size.y - 10.0)
 	stores_panel.reset_size()
@@ -868,18 +823,6 @@ func _rebuild_labour() -> void:
 		_labour_rows[job] = {"count": count, "status": status}
 	labour_scroll.custom_minimum_size.y = mini(_shown_jobs.size() * 40, 400)  # as tall as its rows, up to a limit
 	page_panel.reset_size()
-	_update_labour()
-
-
-## The building panel's - / + : one family fewer or more here (Shift: up to 5).
-func _change_staff(step: int) -> void:
-	var id: int = main.build_mode.selected
-	for k in (5 if Input.is_key_pressed(KEY_SHIFT) else 1):
-		var why: String = main.economy.change_staff(id, step, main.construction.builder_demand())
-		if why != "":
-			toast(why)
-			break
-	_update_details()
 	_update_labour()
 
 
@@ -1478,22 +1421,17 @@ func _update_top_bar() -> void:
 			eco.storage.food, eco.storage.goods, eco.storage.arms]
 
 
-## The details panel: what the selected building does, its door, workers, cost.
+## The building panel follows the selected piece; opening it closes the menu, help and stores.
 func _update_details() -> void:
-	var bm = main.build_mode
-	var id: int = bm.selected
-	details_panel.visible = id != 0 and not main.territory.piece_cells(id).is_empty()
-	if not details_panel.visible:
+	if details_panel == null:
 		return
-	details_title.text = main.territory.piece_name(id)
-	details_body.text = "\n".join(main.economy.describe_piece(id))
-	details_edit.visible = main.rig.planning
-	var w: Dictionary = main.economy.workplace_of(id)
-	staff_row.visible = not w.is_empty()
-	if staff_row.visible:
-		staff_label.text = "%d / %d" % [w.get("workers", 0), w.slots]
-		staff_people.text = "(%d people)" % Families.people(w.get("workers", 0))
-	details_panel.reset_size()
+	var id: int = main.build_mode.selected
+	var was := details_panel.visible
+	details_panel.show_piece(id)
+	if details_panel.visible and not was:
+		for p in [menu_panel, help_panel, stores_panel]:
+			p.visible = false
+	_position_drop_panels()
 
 
 func _update_warnings() -> void:

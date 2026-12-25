@@ -283,6 +283,10 @@ func recount() -> void:
 		var places: int = piece.work.get("slots", 0)
 		if piece.has("per"):
 			places = cells.size() / int(piece.per)
+		var all_places := places
+		var paused: bool = t.pieces.get(id, {}).get("paused", false)
+		if paused:
+			places = 0  # paused on its panel: its families go back to being free
 		slots[staffed_by] += places
 		var job: Dictionary = Catalog.JOBS[staffed_by]
 		var need := Blueprints.site_need(key)
@@ -298,7 +302,7 @@ func recount() -> void:
 			for c in cells:
 				dist += walk.to_store("food", c)
 			dist /= cells.size()
-		var w := {"id": id, "job": staffed_by, "slots": places, "centre": centre, "out": out, "dist": dist,
+		var w := {"id": id, "job": staffed_by, "slots": places, "places": all_places, "paused": paused, "centre": centre, "out": out, "dist": dist,
 				"site": site, "cut_off": not reachable, "serves": piece.get("serves", {})}
 		if staffed_by == "forager":  # foraging is capped by the forest around (doc: 1 a month per 30 forest squares)
 			w["forest"] = roundi(site_quality("forest", centre) * FOR_FULL.forest) if site < 1.0 else _count_near("forest", centre)
@@ -485,6 +489,59 @@ func pack_camp() -> bool:
 ## The number of workers the lord set on this workplace's panel (`otherwise` if none was set).
 func staff_of(id: int, otherwise: int) -> int:
 	return int(territory.pieces.get(id, {}).get("staff", otherwise))
+
+
+## Pauses a workplace or starts it again (its families become free while paused).
+func toggle_pause(id: int, builder_demand: int) -> void:
+	var piece: Dictionary = territory.pieces.get(id, {})
+	if piece.is_empty():
+		return
+	if piece.get("paused", false):
+		piece.erase("paused")
+	else:
+		piece["paused"] = true
+	recount()
+	assign(builder_demand)
+
+
+## What a workplace makes now, per month: [good, amount] of its first output ([] if nothing).
+func output_per_month(id: int) -> Array:
+	var w := workplace_of(id)
+	if w.is_empty():
+		return []
+	var job: Dictionary = Catalog.JOBS[w.job]
+	if not job.has("out"):
+		return []
+	var good: String = job.out.keys()[0]
+	var f: float = Catalog.SEASON_FACTORS[job.season][estate.season()] if job.has("season") else 1.0
+	var per_day: float = _work_units(w) * work_factor * month_factor(job) * f * job.out[good] * made_share.get(w.job, 1.0)
+	if haulage.is_full(w.id):
+		per_day = 0.0
+	return [good, per_day * Estate.DAYS_PER_MONTH]
+
+
+## A building's storage for its panel: [held, room] (a store: what it holds of its kinds; a workplace: its pile
+## waiting to be carried). [] if none.
+func storage_of_piece(id: int) -> Array:
+	var piece: Dictionary = Blueprints.CATALOG.get(territory.preset_of(id), {})
+	if piece.has("storage"):
+		var held := 0.0
+		var room := 0.0
+		for kind in piece.storage:
+			room += piece.storage[kind]
+			var all := 0.0
+			for good in Catalog.GOODS:
+				if Catalog.GOODS[good].store == kind:
+					all += estate.stock[good]
+			held += all * piece.storage[kind] / maxf(storage[kind], 1.0)  # each store holds its share
+		return [held, room]
+	var w := workplace_of(id)
+	if not w.is_empty() and haulage.caps.has(id) and haulage.caps[id] > 0.0:
+		var pile := 0.0
+		for good in haulage.piles.get(id, {}):
+			pile += haulage.piles[id][good]
+		return [pile, haulage.caps[id]]
+	return []
 
 
 ## The workplace record of a piece ({} if it has no workers' places).
