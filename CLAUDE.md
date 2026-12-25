@@ -205,7 +205,10 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     open category again = Select (Esc). Locked tools/categories hidden (Progress). The old text toolbar, brush buttons,
     Rotate button and long hint line are gone ([ ] brush, R rotate, Ctrl+Z still work, said in tooltips). CURSOR TAG
     (HUD.cursor_tag): BuildMode.hover_info + site_text beside the mouse, danger colour when blocked, never over the bar
-    (replaces site_label). Still old style until their step: warnings text, pages dock, details panel.
+    (replaces site_label). PAGES DOCK (Ibrahim 25 Dec: "fix the bottom left ... looks out of place"): icon bar like the
+    view switch (HUD.PAGE_ICONS: axe Jobs, family People, shield Army, orders Orders, scales Trade; new icons drawn in kit
+    style), the open page has a title row (icon, Grenze name, close X). Page contents are still the old wordy layout.
+    Still old style until their step: warnings text, details panel.
   - HUD (cleaned up 24 Dec, Ibrahim: "ui cleanup"): slim top bar = date + season work, speed, key numbers with
     tooltips (people, happy, silver, food), Stores (G) / Planning / Help (H) / Menu. Stores panel lists EVERY good
     by group, also those at 0 (faded), with change per day (Ibrahim: see exactly what I have, under a menu).

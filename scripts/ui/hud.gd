@@ -14,6 +14,9 @@ const INK := UiTheme.LIMEWASH  # text (the kit: limewash on iron)
 const RED_INK := UiTheme.DANGER_TEXT
 const PARCHMENT := UiTheme.IRON
 const PAGES := ["Jobs", "People", "Army", "Orders", "Trade"]
+const PAGE_ICONS := {"Jobs": ["axe", "How many people do each job"], "People": ["family", "Everyone by name, needs and taxes"],
+	"Army": ["shield", "Soldiers, recruits and the levy"], "Orders": ["orders", "Order spears, shields, bows and mail"],
+	"Trade": ["scales", "Buy and sell when merchants come"]}
 const PAGE_KEYS := {KEY_J: "Jobs", KEY_P: "People", KEY_K: "Army", KEY_O: "Orders", KEY_T: "Trade"}
 const SHOWN_WARNINGS := 2
 ## The build bar's six categories (UI only; BuildMode keeps the tools; numbers are BuildMode.Tool values).
@@ -76,6 +79,8 @@ var _toast_time := 0.0
 var _slow_timer := 0.0
 var dock: HBoxContainer  # Jobs / People / Army / Trade buttons
 var dock_buttons := {}
+var page_title: Label
+var page_icon: TextureRect
 var page_panel: PanelContainer
 var pages := {}  # page name -> its content
 var _page := ""  # the open page, "" = none
@@ -132,21 +137,36 @@ func setup(m) -> void:
 	page_panel.visible = false
 	var page_box := VBoxContainer.new()
 	page_panel.add_child(page_box)
+	# Title row (the kit: icon, name, close).
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", int(8 * UiTheme.S))
+	page_icon = TextureRect.new()
+	page_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	page_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	page_icon.custom_minimum_size = Vector2(UiTheme.ICON, UiTheme.ICON) * 1.2
+	head.add_child(page_icon)
+	page_title = Label.new()
+	page_title.add_theme_font_override("font", UiTheme.title_font())
+	page_title.add_theme_font_size_override("font_size", UiTheme.TITLE)
+	page_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(page_title)
+	head.add_child(UiTheme.icon_button("x", "Close (Esc)", func(): open_page(_page), UiTheme.BUTTON * 0.8))
+	page_box.add_child(head)
 	corner.add_child(page_panel)
-	var dock_panel := PanelContainer.new()
-	dock_panel.add_theme_stylebox_override("panel", _style(PARCHMENT, 6))
+	# Icon buttons in an iron bar like the view switch (Ibrahim 25 Dec: the text buttons "look out of place").
 	dock = HBoxContainer.new()
-	dock.add_theme_constant_override("separation", 6)
+	dock.add_theme_constant_override("separation", int(6 * UiTheme.S))
 	for name in PAGES:
 		var key: String = OS.get_keycode_string(PAGE_KEYS.find_key(name))
-		var b := _small_button("%s  (%s)" % [name, key], open_page.bind(name))
+		var b := UiTheme.icon_button(PAGE_ICONS[name][0], "%s (%s)\n%s" % [name, key, PAGE_ICONS[name][1]], open_page.bind(name))
 		b.toggle_mode = true
 		dock.add_child(b)
 		dock_buttons[name] = b
-	dock_panel.add_child(dock)
+	var dock_panel := UiTheme.bar_panel(dock)
+	dock_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN  # its own width, not the open page's
 	corner.add_child(dock_panel)
 	root.add_child(corner)
-	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, UiTheme.EDGE)
 	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN  # the page opens upwards
 	for builder in [_build_jobs_tab, _build_people_tab, _build_army_tab, _build_arms_orders_tab, _build_trade_tab]:
 		builder.call()
@@ -536,6 +556,9 @@ func open_page(name: String) -> void:
 		pages[n].visible = n == _page
 		dock_buttons[n].set_pressed_no_signal(n == _page)
 	page_panel.visible = _page != ""
+	if _page != "":
+		page_title.text = _page
+		page_icon.texture = UiTheme.icon(PAGE_ICONS[_page][0])
 	page_panel.reset_size()
 
 
