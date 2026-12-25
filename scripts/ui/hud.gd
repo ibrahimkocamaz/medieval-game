@@ -325,7 +325,7 @@ func _build_top_bar(root: Control) -> void:
 	# Top centre: the people (everyone, free workers, homes, happiness).
 	var mid := HBoxContainer.new()
 	mid.add_theme_constant_override("separation", int(10 * UiTheme.S))
-	for pair in [["people", "family"], ["workers", "family"], ["homes", "home"], ["mood", "heart"]]:
+	for pair in [["people", "family"], ["workers", "person"], ["homes", "home"], ["mood", "heart"]]:
 		var b := UiTheme.stat(pair[1], open_page.bind("People"))
 		mid.add_child(b)
 		chips[pair[0]] = b
@@ -1375,8 +1375,8 @@ func _update_top_bar() -> void:
 			pr.stage_name(), e.families, e.people(), _settlers_text(eco), ceili(eco_days)]
 	if pr.next_text() != "":
 		chips.people.tooltip_text += "\nNext stage - %s" % pr.next_text()
-	chips.workers.text = "Free %d" % eco.unassigned
-	chips.workers.tooltip_text = "Free families (no job)\n%d of %d families have a job. Free families build and carry goods.\nClick a building and press + to give it a family (3 people)." % [e.families - eco.unassigned, e.families]
+	chips.workers.text = "Free %d" % Families.people(eco.unassigned)  # Ibrahim: free people one by one, not as families
+	chips.workers.tooltip_text = "Free people (no job)\n%d people in %d families without a job; they build and carry goods.\nClick a building and press + to give it a family (3 people)." % [Families.people(eco.unassigned), eco.unassigned]
 	_tint(chips.workers, eco.unassigned == 0 and e.families > 0)
 	chips.homes.text = "%d / %d" % [mini(e.families, eco.spaces), eco.spaces]
 	chips.homes.tooltip_text = "Living space: housed families / spaces\n%s\nA cottage holds 1 family, a house 2 (1 per 12 squares, up to 4)." % (

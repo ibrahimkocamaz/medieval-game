@@ -115,7 +115,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
   brewery 2, tannery 3, weaver 3; the rest OURS). + / - adds/removes one family ("No free families"). Fields: 1 family
   per 120 squares (Economy.farm_units). Output per family = 3 x the old per-person rates (Economy.PER_FAMILY) until step 3.
   Builders: families x 3 people of build speed. Retinue soldiers are NOT families (hired from outside, counted one by
-  one, no figures until step 5). Top bar: "5 (15 people)", "Free N" (red at 0, warning), housed / spaces. Building panel:
+  one, no figures until step 5). Top bar: "5 (15 people)", single-person icon "Free N" in PEOPLE (Ibrahim: "dont show free people as family. show individual"; red at 0, warning), housed / spaces. Building panel:
   family icon "Families - 2 / 3 + (6 people)"; cards "Woodcutters: 2 / 3 families (6 people)". People page lists
   families. Old saves: jobs in people -> ceil(/3), named people made again.
 - FAMILY SYSTEM step 3 BUILT (food + fuel). UNITS KEPT (Ibrahim: "go"): 1 game food = 1 person-day, month = 10 days, so
