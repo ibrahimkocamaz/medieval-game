@@ -4,7 +4,7 @@ extends PanelContainer
 ## view switch. Every building uses the same layout, top to bottom:
 ##   1 icon, name, close        2 FAMILY SLOTS: a Wheat tile with the family icon per family working here,
 ##   a dashed tile with + per empty place (click + to add a family, click a family to send it away);
-##   more than 6 places: "- 7 / 10 +"     3 output: goods icon + one big number "+20 per month"
+##   and "- 2 / 3 +" buttons under them (Ibrahim 25 Dec, as the old panel had); > 6 places: only "- 7 / 10 +"     3 output: goods icon + one big number "+20 per month"
 ##   4 storage: a bar and "32 / 50"       5 pause, demolish (asks again first)
 ## Houses show one tile per living space (Wheat = a family lives there). Everything else the old panel
 ## said is in the title's tooltip ("short info, dont write a book"). It reads game data and calls
@@ -23,6 +23,8 @@ var _status: Label
 var _slots: GridContainer
 var _count_row: HBoxContainer
 var _count: Label
+var _minus: Button
+var _plus: Button
 var _out_row: HBoxContainer
 var _out_icon: TextureRect
 var _out_text: Label
@@ -123,20 +125,17 @@ func _init(main_node: Node) -> void:
 	fam.custom_minimum_size = Vector2(UiTheme.ICON, UiTheme.ICON)
 	fam.modulate = UiTheme.WHEAT
 	_count_row.add_child(fam)
-	var minus := Button.new()
-	minus.text = "-"
-	minus.custom_minimum_size = Vector2(UiTheme.BUTTON, UiTheme.BUTTON)
-	minus.focus_mode = Control.FOCUS_NONE
-	minus.tooltip_text = "One family fewer (Shift: 5)"
-	minus.pressed.connect(_step.bind(-1))
+	var minus := UiTheme.icon_button("minus", "One family fewer (Shift: 5)", _step.bind(-1))
 	_count_row.add_child(minus)
+	_minus = minus
 	_count = Label.new()
 	_count.add_theme_font_override("font", UiTheme.big_font())
 	_count.add_theme_font_size_override("font_size", UiTheme.BIG)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count.custom_minimum_size = Vector2(110 * UiTheme.S, 0)
 	_count_row.add_child(_count)
-	_count_row.add_child(UiTheme.icon_button("plus", "One family more (Shift: 5)", _step.bind(1)))
+	_plus = UiTheme.icon_button("plus", "One family more (Shift: 5)", _step.bind(1))
+	_count_row.add_child(_plus)
 	col.add_child(_count_row)
 	# 3 Output.
 	_out_row = HBoxContainer.new()
@@ -269,9 +268,13 @@ func refresh() -> void:
 func _fill_slots(filled: int, places: int, house: bool, paused: bool) -> void:
 	var tiles := places <= MAX_TILES
 	_slots.visible = tiles
-	_count_row.visible = not tiles
+	# - n / places + under the tiles on every workplace (Ibrahim 25 Dec: "show plus or minus as we did in the old
+	# version"); houses have nothing to add.
+	_count_row.visible = not house
+	_count.text = "%d / %d" % [filled, places]
+	for b in [_minus, _plus]:
+		b.disabled = paused
 	if not tiles:
-		_count.text = "%d / %d" % [filled, places]
 		return
 	var want := Vector3i(filled, places, 1 if house else (2 if paused else 0))
 	if want == _shown:

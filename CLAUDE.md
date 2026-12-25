@@ -256,7 +256,7 @@ Game review with proposed changes and open decisions: docs/GAME_REVIEW.md (23 De
     add ui"): scripts/ui/building_panel.gd (BuildingPanel = HUD.details_panel), above the view switch, one panel at a time
     with menu/help/stores. Icon + Grenze name (shrinks to fit) + close; FAMILY SLOTS: Wheat tile with the family icon per
     family, dashed tile with + per empty place (click + adds a family, click a family removes it), > 6 places "- 7 / 10 +";
-    houses show one tile per living space; output = goods icon + "+74 per month" (Economy.output_per_month); storage bar
+    "- 2 / 3 +" buttons under the tiles on every workplace (Ibrahim 25 Dec: "show plus or minus as we did in the old version"; minus.svg drawn in kit style); houses show one tile per living space; output = goods icon + "+74 per month" (Economy.output_per_month); storage bar
     "32 / 50" (stores: their share; workplaces: pile waiting); Pause (Economy.toggle_pause, piece "paused", families go
     free) and Demolish (click twice). The old wordy lines are the title's tooltip. No Move button yet (R still rotates
     on the planning table). Still old style until their step: warnings text (alerts, step 5), tooltips (step 4).
