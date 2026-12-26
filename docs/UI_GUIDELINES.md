@@ -21,7 +21,7 @@ The icons are in `ui/icons/` as white SVG files. Tint them in Godot with `modula
 | Place | Contains | Never contains |
 |---|---|---|
 | Top left | Date, pause, play, fast | Anything else |
-| Top center | Free families / total, living space, approval | Stocks |
+| Top center | Free workers / all workers, lived-in homes / homes, approval | Stocks |
 | Top right | Food, firewood, timber, stone | More than 4 items |
 | Left, under the date | Up to 3 alert icons | Text |
 | Bottom center | 6 build categories | Shortcut lists |
@@ -42,7 +42,7 @@ The icons are in `ui/icons/` as white SVG files. Tint them in Godot with `modula
 | Iron hover | `#4a4d42` | Hover, empty part of a bar |
 | Limewash | `#f0ede3` | Text and icons |
 | Muted | `#bdb9aa` | Less important text |
-| Wheat | `#d9a441` | Selected things and families. Use Iron-colored icons on top |
+| Wheat | `#d9a441` | Selected things and workers. Use Iron-colored icons on top |
 | Madder | `#a93f26` | Danger only |
 | Danger text | `#ff9d7a` | A stock number that is too low |
 | Ink | `#28425a` | Walls and building outlines in Blueprint |
@@ -63,7 +63,7 @@ Color is never the only signal: a problem also gets an alert icon.
 | Top bar | 48 px high |
 | Build button | 56 x 56, icon 30 |
 | Other buttons | 44 x 44 or larger, icon 24 |
-| Family slot | 80 x 80, icon 42 |
+| Worker slot | 80 x 80, icon 42 |
 | Panel | 296 wide, 16 padding, 18 between rows, corners 8 |
 
 ## 5. Building panel
@@ -71,14 +71,14 @@ Color is never the only signal: a problem also gets an alert icon.
 Every building uses the same layout, top to bottom:
 
 1. Icon, name, close button
-2. **Family slots.** Filled = Wheat tile with the family icon. Empty = dashed tile with +. Click + to add a family, click a filled tile to remove it
+2. **Worker slots.** Filled = Wheat tile with the person icon, one per worker. Empty = dashed tile with +. Click + to add a worker, click a filled tile to remove one
 3. **Output:** goods icon and one big number, such as `+20 per month`
 4. **Storage:** a bar and `32 / 50`
 5. Move, pause, demolish. Demolish asks for confirmation
 
-- Never write "2/3 families assigned". The slots already show it.
+- Never write "2/3 workers assigned". The slots already show it.
 - More than 6 slots, as in big fields: show `- 7 / 10 +` instead of tiles.
-- This section replaces the text examples in section 10 of `FAMILY_SYSTEM.md`.
+- This section replaces the text examples in the old family document.
 
 ## 6. Building and dragging
 
@@ -87,22 +87,22 @@ Every building uses the same layout, top to bottom:
 
 | Drawing | Tag shows |
 |---|---|
-| House | `4 x 6`, then 2 family icons |
-| Field | `20 x 16`, then 3 family icons, then food icon and 77 |
+| House | `4 x 6`, then 2 home icons |
+| Field | `20 x 16`, then person icon and 8, then food icon and the yearly harvest |
 | Wall | Length, then stone icon and cost |
 
-- More than 4 families: one icon and a number.
+- More than 4 homes or workers: one icon and a number.
 - Valid area = Wheat. Invalid area = Madder, plus an X on the squares causing the problem.
 - Keep the tag inside the screen and away from the build bar.
 
 ## 7. Blueprint view
 
-It should feel like drawing on squared paper: pale paper, thin blue grid, ink outlines, no 3D shading. Each house shows one family icon per living space.
+It should feel like drawing on squared paper: pale paper, thin blue grid, ink outlines, no 3D shading. Each house shows one home icon per home.
 
 ## 8. Alerts
 
 - An alert is one red square with an icon. Hover explains it in one sentence. Click moves the camera to the problem.
-- Show at most 3, most urgent first: food, firewood, attack, homeless families, building without workers.
+- Show at most 3, most urgent first: food, firewood, attack, homeless people, building without workers.
 - A building with no workers also gets a small icon floating above it.
 - Good news never uses red and disappears by itself after 5 seconds.
 
@@ -116,7 +116,7 @@ It should feel like drawing on squared paper: pale paper, thin blue grid, ink ou
 
 - Make one `Theme` resource with all colors, fonts and sizes. No colors or font sizes inside scripts.
 - Use Control nodes with anchors and containers, so it works at other window sizes. Do not position by hand.
-- Create small reusable scenes: `StatItem` (icon + number), `IconButton`, `FamilySlots`, `BuildingPanel`, `CursorTag`, `AlertIcon`.
+- Create small reusable scenes: `StatItem` (icon + number), `IconButton`, `WorkerSlots`, `BuildingPanel`, `CursorTag`, `AlertIcon`.
 - Put the UI in its own `CanvasLayer` and folder. It reads game data and sends signals. It never changes game rules.
 - Set project stretch mode to `canvas_items` with aspect `expand`.
 

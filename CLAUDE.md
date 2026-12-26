@@ -1,5 +1,25 @@
 # Medieval World Simulation (Godot 4, GDScript)
 
+## READ FIRST: note from another Claude (chat with Ibrahim, 26 Dec 2026)
+Ibrahim did not like the "1 family = 3 adults" system and wants individual people back: names, family trees, births,
+deaths, visible children, single-person jobs, loyalty. The new plan is **docs/FAMILY_SYSTEM.md**. Where it disagrees
+with the FAMILY SYSTEM entries below, the new document wins.
+
+What I changed (documents only, NO game code):
+- docs/FAMILY_SYSTEM.md: new. Rules, numbers, build order in 8 steps, and checks.
+- docs/UI_GUIDELINES.md: worker slots instead of family slots; matching small wording changes.
+- CLAUDE.md: this note.
+
+Before you start:
+- STOP the old plan: do not build FAMILY SYSTEM step 4 (fields) or step 5 (militia).
+- Do NOT revert the family commits (358921f, 433d59f, 575c023). Later UI work sits on top of them. Copy the old named
+  people from `git show a5c9e3b:scripts/sim/folk.gd` instead.
+- `Economy.assign()` refills jobs in JOB_ORDER, so a death can take a worker from another job. Ibrahim wants the place
+  left empty when nobody is free (document, section 6).
+- I read the code but did not run the game. The numbers come from a separate simulation. If the code shows something
+  different, trust the code and tell Ibrahim.
+- Do step 1 only, then let Ibrahim test. When all steps are done, remove this note and update the entries below.
+
 ## Owner
 Ibrahim. New to Godot: explain editor steps plainly, one at a time.
 
